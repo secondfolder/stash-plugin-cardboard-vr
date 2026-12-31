@@ -1,9 +1,20 @@
 /* The Cardboard button's icon, which is in a stylesheet Stash doesn't load. A phone in a headset, to tell it from the VR
    menu's plain headset */
-.cardboard-vr .video-js .vjs-button-vr {
+.cardboard-vr .video-js .vjs-button-vr,
+.cardboard-vr .video-js .cardboard-vr-detect {
   background:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M3 9h18v10h-6l-1.5-3h-3L9 19H3z'/%3E%3Cpath d='M6 9V5h12v4'/%3E%3Ccircle cx='7.5' cy='13.5' r='1.4'/%3E%3Ccircle cx='16.5' cy='13.5' r='1.4'/%3E%3C/svg%3E")
     center / 1.7em no-repeat;
+}
+
+.cardboard-vr-detect:disabled {
+  opacity: 0.4;
+}
+
+/* Only for VR videos, which have the menu, and until the library's own button is there */
+.video-js .vjs-control-bar:not(:has(.vjs-vr-selector)) .cardboard-vr-detect,
+.video-js .vjs-control-bar:has(.vjs-button-vr) .cardboard-vr-detect {
+  display: none;
 }
 
 /* Upright, the bar is too narrow for a video over an hour long, and what falls off its end is the VR buttons. So leave
@@ -16,7 +27,9 @@
     }
 
     .vjs-control:not(.vjs-progress-control, .vjs-time-control, .vjs-playback-rate) {
-      width: 2.2em;
+      flex: 0 1 2.2em;
+      width: auto;
+      min-width: 0;
     }
   }
 }

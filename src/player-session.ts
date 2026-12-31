@@ -1,3 +1,4 @@
+import { detectKind } from "./detect-kind.ts";
 import { hasMotion, readyDisplay } from "./display.ts";
 import { HeadTracker } from "./head-tracking.ts";
 import { askForMotion, motionMessage } from "./motion-permission.ts";
@@ -24,7 +25,8 @@ const SETTLE_AFTER_ENTERING_MS = 1200;
 const SETTLE_AFTER_TURNING_MS = 700;
 
 const VR_CHOICE = ".vjs-vr-selector .vjs-menu-item:not(:last-child)";
-const CARDBOARD_BUTTON = ".vjs-button-vr";
+/** The library's own is only there once a kind of VR has been chosen. Until then, ours takes its place */
+const CARDBOARD_BUTTON = ".vjs-button-vr, .cardboard-vr-detect";
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const isSideways = () => window.innerWidth > window.innerHeight;
@@ -73,6 +75,8 @@ export class PlayerSession {
       queueMicrotask(() => this.dispose());
     });
 
+    this.addDetectButton();
+
     void loadSettings();
     if (vr.initialized_) this.started();
     else void this.useDisplay();
@@ -88,6 +92,46 @@ export class PlayerSession {
       if (message) showMessage(message);
     });
   };
+
+  /** Goes into Cardboard mode in one tap, working out the kind of VR. The stylesheet shows it only when it's of use */
+  private addDetectButton(): void {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "cardboard-vr-detect vjs-control vjs-button";
+    button.title = "Cardboard VR";
+    button.setAttribute("aria-label", button.title);
+    button.addEventListener("click", () => {
+      if (button.disabled) return;
+      button.disabled = true;
+      void this.detectAndEnter().finally(() => {
+        button.disabled = false;
+      });
+    });
+    this.player.el().querySelector(".vjs-control-bar")?.append(button);
+  }
+
+  private async detectAndEnter(): Promise<void> {
+    const video = this.player.el().querySelector("video");
+    if (!video) return;
+    // Now, while it's still the viewer's tap. It may also be needed for there to be a picture to look at
+    if (!this.player.hasStarted?.()) this.player.play()?.catch(() => {});
+    const source = video.currentSrc;
+    const kind = await detectKind(video).catch((error) => warnOnce(`Couldn't look at the video: ${error}`));
+    const isOff = (this.vr.currentProjection_ ?? "NONE") === "NONE";
+    // The viewer chose for themselves meanwhile, or went to another video
+    if (this.disposed || !isOff || (source && video.currentSrc !== source)) return;
+
+    const menu = this.player.el().querySelector(".vjs-vr-selector");
+    const items = [...(menu?.querySelectorAll<HTMLElement>(".vjs-menu-item") ?? [])];
+    const item = kind && items.find(({ textContent }) => textContent?.trim().startsWith(kind));
+    if (!item) {
+      showMessage("Couldn't tell what kind of VR this is. Choose it from the VR menu.");
+      return;
+    }
+    // By way of the menu, so that it shows what was chosen
+    item.click();
+    if (!settings().enterAutomatically) void this.enter();
+  }
 
   /** The VR player has started, or started again, with a new canvas */
   private started(): void {

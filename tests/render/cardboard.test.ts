@@ -133,9 +133,9 @@ test("drags a 180° video by its edge, and not a 360° one", async ({ cardboard 
 
   await cardboard.choose("360");
   await expect.poll(() => cardboard.showingOwnCanvas()).toBe(true);
-  const { left } = await cardboard.cameraFacing();
+  await expect.poll(async () => (await cardboard.cameraFacing()).left).toBe(90);
   await cardboard.turnHead(160);
-  await expect.poll(async () => (await cardboard.cameraFacing()).left).toBe(left + 40);
+  await expect.poll(async () => (await cardboard.cameraFacing()).left).toBe(130);
   expect(cardboard.errors).toEqual([]);
 });
 

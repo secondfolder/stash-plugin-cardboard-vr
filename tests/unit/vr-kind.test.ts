@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import { compareHalves, guessKind } from "../../src/vr-kind.ts";
+
+const VIDEO = { name: "holiday.mp4", width: 3840, height: 1920 };
+
+/** A picture made from what's at each place */
+function picture(width: number, height: number, shade: (x: number, y: number) => number) {
+  const pixels = Array.from({ length: width * height }, (_, i) => shade(i % width, Math.floor(i / width)));
+  return { pixels, width, height };
+}
+const scenery = (x: number, y: number) => 128 + 60 * Math.sin(x / 7 + y / 11) + 40 * Math.sin((x * y) / 90 + 1);
+
+const kindOf = (shade: (x: number, y: number) => number, video = VIDEO) => {
+  const frame = compareHalves(picture(160, 80, shade), 0, 0, 160, 80);
+  return guessKind(frame ? [frame, frame, frame] : [], video);
+};
+
+describe("working out the kind of VR", () => {
+  it("tells side by side, stacked and single pictures apart", () => {
+    // Each eye sees things from slightly to one side
+    expect(kindOf((x, y) => (x < 80 ? scenery(x, y) : scenery(x - 80 + 1, y)))).toBe("180 LR");
+    expect(kindOf((x, y) => (y < 40 ? scenery(x, y) : scenery(x + 1, y - 40)))).toBe("360 TB");
+    expect(kindOf(scenery)).toBe("360 Mono");
+  });
+
+  it("doesn't take an ordinary video for one that goes all the way round", () => {
+    expect(kindOf(scenery, { ...VIDEO, width: 1920, height: 1080 })).toBeUndefined();
+  });
+
+  it("goes by the name when the frames are too plain", () => {
+    expect(kindOf(() => 0)).toBeUndefined();
+    expect(kindOf(() => 0, { ...VIDEO, name: "Trip_180x180_3dh_LR.mp4" })).toBe("180 LR");
+    expect(kindOf(() => 0, { ...VIDEO, name: "trip-360-tb.mp4" })).toBe("360 TB");
+    expect(kindOf(() => 0, { ...VIDEO, name: "tbilisi.mp4" })).toBeUndefined();
+  });
+
+  it("believes the picture over the name", () => {
+    const sideBySide = (x: number, y: number) => scenery(x % 80, y);
+    expect(kindOf(sideBySide, { ...VIDEO, name: "trip_TB.mp4" })).toBe("180 LR");
+  });
+
+  it("isn't put off by one odd frame", () => {
+    const stereo = { leftRight: 0.8, topBottom: 0.1 };
+    expect(guessKind([stereo, { leftRight: 0, topBottom: 0.9 }, stereo], VIDEO)).toBe("180 LR");
+  });
+
+  it("finds a frame's place in a sheet of them", () => {
+    const sheet = picture(320, 80, (x, y) => (x < 160 ? 0 : scenery((x - 160) % 80, y)));
+    expect(compareHalves(sheet, 0, 0, 160, 80)).toBeUndefined();
+    expect(compareHalves(sheet, 160, 0, 160, 80)?.leftRight).toBeCloseTo(1);
+  });
+});
