@@ -1,0 +1,203 @@
+import { test as base, expect, type Page } from "@playwright/test";
+import { PNG } from "pngjs";
+import { serveRepo } from "./server.ts";
+
+/** The libraries each Stash version ships */
+export type Libraries = { videoJs: string; videoJsVr: string };
+
+export interface TestPlayer {
+  vr(): {
+    vrDisplay: { isPresenting: boolean; exitPresent(): Promise<void>; layer_: { source: HTMLCanvasElement } | null };
+    renderedCanvas: HTMLCanvasElement;
+    controls3d: unknown;
+    currentProjection_: string;
+    setProjection(projection: string): void;
+    init(): void;
+  };
+  src(source: { src: string; type: string }): void;
+  muted(muted: boolean): void;
+  loop(loop: boolean): void;
+  play(): Promise<void>;
+  dispose(): void;
+  readyState(): number;
+}
+
+declare global {
+  interface Window {
+    videojs(element: Element, options: object): TestPlayer;
+    /** The player being tested */
+    player: TestPlayer;
+  }
+}
+
+/** Makes the page look like an iPhone's to the VR library. The user agent has to as well: see the Playwright configs */
+export async function poseAsIphone(page: Page, platform = "iPhone"): Promise<void> {
+  await page.addInitScript((platform) => {
+    Object.defineProperty(navigator, "platform", { get: () => platform });
+    // iPhones have neither WebXR nor fullscreen for page elements. With them, the libraries take other paths.
+    // Set to undefined, as WebKit brings a deleted one back
+    const remove = (prototype: object, names: string[]) => {
+      for (const name of names) Object.defineProperty(prototype, name, { value: undefined, configurable: true });
+    };
+    remove(Navigator.prototype, ["xr"]);
+    remove(Element.prototype, ["requestFullscreen", "webkitRequestFullscreen", "webkitRequestFullScreen"]);
+    remove(Document.prototype, ["exitFullscreen", "webkitExitFullscreen", "webkitCancelFullScreen"]);
+    Object.defineProperty(window, "orientation", { get: () => 90 });
+  }, platform);
+}
+
+export class CardboardPage {
+  readonly errors: string[] = [];
+
+  constructor(
+    readonly page: Page,
+    private readonly url: string,
+    private readonly libraries: Libraries,
+  ) {
+    page.on("pageerror", (error) => {
+      // The display's hidden video for keeping the screen on, which Safari won't play. Not the plugin's doing
+      if (!error.message.endsWith("The operation is not supported.")) this.errors.push(error.message);
+    });
+  }
+
+  async open({ plugin = true, platform = "iPhone" } = {}): Promise<void> {
+    await poseAsIphone(this.page, platform);
+    await this.page.goto(this.url);
+    // Before the player, as Stash loads it
+    if (plugin) await this.page.addScriptTag({ url: "/dist/cardboard-vr.js" });
+    await this.page.addStyleTag({ url: `/node_modules/${this.libraries.videoJs}/dist/video-js.css` });
+    await this.page.addScriptTag({ url: `/node_modules/${this.libraries.videoJs}/dist/video.js` });
+    await this.page.addScriptTag({ url: `/node_modules/${this.libraries.videoJsVr}/dist/videojs-vr.js` });
+    await this.addPlayer();
+  }
+
+  /** Makes a player as Stash does: the VR library first, then the VR menu the plugin looks for */
+  async addPlayer(): Promise<void> {
+    await this.page.evaluate(async () => {
+      const page = window;
+      const element = document.createElement("video-js");
+      document.body.append(element);
+      page.player = page.videojs(element, { controls: true, width: 640, height: 320 });
+      page.player.vr();
+      page.player.muted(true);
+      page.player.loop(true);
+      const menu = document.createElement("div");
+      menu.className = "vjs-vr-selector vjs-control";
+      element.querySelector(".vjs-control-bar")?.append(menu);
+    });
+    await this.setSource();
+  }
+
+  async setSource(): Promise<void> {
+    await this.page.evaluate(() => {
+      const { player } = window;
+      player.src({ src: `/tests/assets/pattern.webm?${Math.random()}`, type: "video/webm" });
+      return new Promise<void>((resolve) => {
+        const check = () => (player.readyState() >= 2 ? resolve() : setTimeout(check, 20));
+        void player.play();
+        setTimeout(check, 50);
+      });
+    });
+  }
+
+  /** What Stash's VR menu does */
+  async choose(projection: "180_LR" | "360" | "NONE"): Promise<void> {
+    await this.page.evaluate((projection) => {
+      const vr = window.player.vr();
+      vr.setProjection(projection);
+      vr.init();
+    }, projection);
+    if (projection === "NONE") return;
+    await this.page.waitForFunction(() => {
+      const vr = window.player.vr();
+      return vr.vrDisplay && vr.controls3d;
+    });
+  }
+
+  /** Presses the player's Cardboard button */
+  async pressCardboardButton(): Promise<void> {
+    await this.page.evaluate(() => document.querySelector<HTMLElement>(".vjs-button-vr")?.click());
+  }
+
+  async enter(): Promise<void> {
+    await this.pressCardboardButton();
+    await expect.poll(() => this.presenting()).toBe(true);
+  }
+
+  /** What the on-screen back arrow does */
+  async pressBackArrow(): Promise<void> {
+    await this.page.evaluate(() => window.player.vr().vrDisplay.exitPresent());
+  }
+
+  /** Whether the display is on, which outlives players */
+  async presenting(): Promise<boolean> {
+    return this.page.evaluate(async () => {
+      const { getVRDisplays } = navigator as unknown as { getVRDisplays(): Promise<{ isPresenting: boolean }[]> };
+      return !!(await getVRDisplays.call(navigator))[0]?.isPresenting;
+    });
+  }
+
+  /** Whether the display is showing the player's own canvas, and it's in the page */
+  async showingOwnCanvas(): Promise<boolean> {
+    return this.page.evaluate(() => {
+      const vr = window.player.vr();
+      return vr.vrDisplay?.layer_?.source === vr.renderedCanvas && vr.renderedCanvas.isConnected;
+    });
+  }
+
+  /** What the page looks like apart from the player, which Cardboard mode mustn't leave changed */
+  async pageState(): Promise<object> {
+    return this.page.evaluate(() => ({
+      viewport: document.querySelector<HTMLMetaElement>('meta[name="viewport"]')?.content,
+      overflow: document.documentElement.style.overflow,
+      fullWindow: document.body.classList.contains("vjs-full-window"),
+    }));
+  }
+
+  /** How the canvas is laid out, once the display's delayed resizing is over */
+  async canvasLayout(): Promise<object> {
+    await this.page.waitForTimeout(300);
+    return this.page.evaluate(() => {
+      const { width, height, position, top } = window.player.vr().renderedCanvas.style;
+      return { width, height, position, top };
+    });
+  }
+
+  /** The colours in the middle of the screen's left and right halves */
+  async eyes(): Promise<{ left: string; right: string }> {
+    const image = PNG.sync.read(await this.page.screenshot());
+    const colour = (x: number) => {
+      const at = (Math.floor(image.height / 2) * image.width + Math.floor(image.width * x)) * 4;
+      const [r = 0, g = 0, b = 0] = image.data.subarray(at, at + 3);
+      if (r > 120 && g < 90 && b < 90) return "red";
+      if (b > 120 && r < 90 && g < 90) return "blue";
+      return r + g + b < 60 ? "black" : `rgb(${r}, ${g}, ${b})`;
+    };
+    return { left: colour(0.25), right: colour(0.75) };
+  }
+
+  async expectBothEyes(): Promise<void> {
+    await expect.poll(() => this.eyes()).toEqual({ left: "red", right: "blue" });
+  }
+}
+
+export const test = base.extend<{ cardboard: CardboardPage }, { libraries: Libraries; site: string }>({
+  libraries: [
+    { videoJs: "", videoJsVr: "" },
+    { option: true, scope: "worker" },
+  ],
+  site: [
+    async ({}, use) => {
+      const { url, server } = await serveRepo();
+      await use(url);
+      server.closeAllConnections();
+      server.close();
+    },
+    { scope: "worker" },
+  ],
+  cardboard: async ({ page, site, libraries }, use) => {
+    await use(new CardboardPage(page, site, libraries));
+  },
+});
+
+export { expect };

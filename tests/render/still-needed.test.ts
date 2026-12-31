@@ -1,0 +1,24 @@
+import { expect, test } from "./fixtures.ts";
+
+/** If one of these fails, a library has fixed the bug itself, and our fix can go once no supported Stash needs it */
+
+test("without the plugin, drawing is broken only on newer versions of three.js", async ({ cardboard, libraries }) => {
+  await cardboard.open({ plugin: false });
+  await cardboard.choose("180_LR");
+  await cardboard.enter();
+  if (libraries.videoJsVr === "videojs-vr-1") {
+    await cardboard.expectBothEyes();
+    return;
+  }
+  await expect.poll(() => cardboard.errors.join()).toContain("getInverse");
+  expect(await cardboard.eyes()).not.toEqual({ left: "red", right: "blue" });
+});
+
+test("without the plugin, the page can't scroll after leaving", async ({ cardboard, libraries }) => {
+  test.skip(libraries.videoJsVr === "videojs-vr-1", "Not needed: drawing works, so there's nothing to compare");
+  await cardboard.open({ plugin: false });
+  await cardboard.choose("180_LR");
+  await cardboard.enter();
+  await cardboard.pressBackArrow();
+  expect(await cardboard.pageState()).toMatchObject({ overflow: "hidden", fullWindow: false });
+});

@@ -1,0 +1,7 @@
+name: Cardboard VR
+description: Makes the VR player work in a Google Cardboard style headset on an iPhone.
+url: https://github.com/secondfolder/stash-plugin-cardboard-vr
+version: 0.0.0-version-set-when-releasing
+ui:
+  javascript:
+    - cardboard-vr.js

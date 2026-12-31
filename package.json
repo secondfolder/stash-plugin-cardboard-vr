@@ -1,0 +1,45 @@
+{
+  "name": "stash-plugin-cardboard-vr",
+  "version": "0.0.0-version-set-when-releasing",
+  "description": "Makes Stash's VR player work in a Google Cardboard style headset on an iPhone.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite build --watch",
+    "build": "vite build",
+    "test": "yarn test:unit && yarn test:render",
+    "test:unit": "vitest run",
+    "test:render": "vite build && playwright test",
+    "test:stash": "vite build && playwright test --config playwright.stash.config.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome lint --error-on-warnings",
+    "format": "biome format --write",
+    "format:check": "biome format",
+    "prepare": "husky"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/secondfolder/stash-plugin-cardboard-vr.git"
+  },
+  "author": "secondfolder",
+  "license": "Apache-2.0",
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "@commitlint/cli": "^20.4.1",
+    "@commitlint/config-conventional": "^20.4.1",
+    "@commitlint/types": "^20.4.0",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "@types/pngjs": "^6.0.5",
+    "happy-dom": "^21.0.4",
+    "husky": "^9.1.7",
+    "pngjs": "^7.0.0",
+    "typescript": "^7.1.2",
+    "video.js-7": "npm:video.js@7.21.7",
+    "video.js-8": "npm:video.js@8.24.2",
+    "videojs-vr-1": "npm:videojs-vr@1.8.0",
+    "videojs-vr-3": "npm:@blaineam/videojs-vr@3.3.0",
+    "vite": "^7.1.2",
+    "vitest": "^3.2.7"
+  }
+}
