@@ -7,6 +7,7 @@ import { serveRepo } from "./server.ts";
 export type Libraries = { videoJs: string; videoJsVr: string };
 
 export interface TestPlayer {
+  on(event: string, listener: () => void): void;
   vr(): {
     vrDisplay: {
       isPresenting: boolean;
@@ -224,6 +225,11 @@ export class CardboardPage {
     const degrees = (angle: number) => (angle * 180) / Math.PI;
     const to: [number, number] = [degrees(Math.atan(-x)), degrees(Math.atan(y / Math.hypot(x, 1)))];
     await this.moveHead({ to: [0, 0], ms: 400 }, { to, ms: 500 }, { to, ms });
+  }
+
+  /** Goes on looking at the same place */
+  async keepStill(ms: number): Promise<void> {
+    await this.moveHead({ to: this.head, ms });
   }
 
   /** How far left of the video's centre, and above it, the camera faces */

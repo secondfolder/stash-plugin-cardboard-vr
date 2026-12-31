@@ -172,7 +172,8 @@ export class HeadControls {
     const part = at && page === "timeline" ? timelineAt(at.x, at.y) : undefined;
     const [time, duration] = [player.currentTime(), player.duration() || 0];
 
-    const onTile = this.stare.look(tile?.label, now, tile?.repeats);
+    // Not by its label: Pause becomes Play once chosen, and staring on would choose that too
+    const onTile = this.stare.look(tile && JSON.stringify(tile.action), now, tile?.repeats);
     const onTime = this.timeStare.look(part, now);
     const progress = Math.round(onTile.progress * PROGRESS_STEPS) / PROGRESS_STEPS;
     const drawing = JSON.stringify([

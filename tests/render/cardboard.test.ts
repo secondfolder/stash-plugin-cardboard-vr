@@ -252,7 +252,16 @@ test("pauses, and closes the menu by looking away", async ({ cardboard }, info) 
   await cardboard.flick(0, -20);
   await cardboard.stareAt("main", "Pause", {}, 400);
   await cardboard.page.screenshot({ path: info.outputPath("staring.png") });
-  await cardboard.stareAt("main", "Pause");
+  await cardboard.keepStill(900);
+  expect(await cardboard.page.evaluate(() => window.player.paused())).toBe(true);
+  // Staring on doesn't press Play, which has taken its place
+  const played = await cardboard.page.evaluateHandle(() => {
+    const count = { times: 0 };
+    window.player.on("play", () => count.times++);
+    return count;
+  });
+  await cardboard.keepStill(1500);
+  expect(await played.evaluate((count) => count.times)).toBe(0);
   expect(await cardboard.page.evaluate(() => window.player.paused())).toBe(true);
   await cardboard.moveHead({ to: [70, 0], ms: 500 }, { to: [70, 0], ms: 900 }, { to: [0, 0], ms: 500 });
   // Were it still open, this would press Play
