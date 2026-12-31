@@ -74,10 +74,7 @@ export class CardboardPage {
     private readonly url: string,
     private readonly libraries: Libraries,
   ) {
-    page.on("pageerror", (error) => {
-      // The display's hidden video for keeping the screen on, which Safari won't play. Not the plugin's doing
-      if (!error.message.endsWith("The operation is not supported.")) this.errors.push(error.message);
-    });
+    page.on("pageerror", (error) => this.errors.push(error.message));
   }
 
   async open({ plugin = true, platform = "iPhone" } = {}): Promise<void> {
@@ -85,6 +82,16 @@ export class CardboardPage {
     await this.page.route("**/graphql", (route) =>
       route.fulfill({ json: { data: { configuration: { plugins: { "cardboard-vr": this.settings } } } } }),
     );
+    await this.page.addInitScript(() => {
+      // The display has a hidden video for keeping the screen on. Safari may not play it, and leaving soon after
+      // entering interrupts it. Neither is the plugin's doing, nor does any harm
+      const { play } = HTMLMediaElement.prototype;
+      HTMLMediaElement.prototype.play = function () {
+        const playing = play.call(this);
+        if (!this.isConnected && this.src.startsWith("data:")) playing.catch(() => {});
+        return playing;
+      };
+    });
     await this.page.goto(this.url);
     // Before the player, as Stash loads it
     if (plugin) {
