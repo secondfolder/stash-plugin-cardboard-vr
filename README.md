@@ -2,8 +2,6 @@
 
 A plugin for [Stash](https://github.com/stashapp/stash) that makes its VR player work in a Google Cardboard style headset on an iPhone.
 
-**Not released yet.**
-
 - Tap the player's VR button. It works out what kind of VR the video is and goes into Cardboard mode.
 - Press and hold the VR button for Stash's usual menu, to choose the kind yourself or turn VR off. The menu also opens if it can't tell the kind.
 - The picture follows your head, including when you lean it.
@@ -13,6 +11,14 @@ A plugin for [Stash](https://github.com/stashapp/stash) that makes its VR player
 - The screen stays on.
 
 It does nothing on other devices, so it's safe to have on a Stash that's also used from a computer.
+
+## Installing it
+
+1. In Stash, go to Settings > Plugins, and under Available Plugins press Add Source.
+2. Enter `lewd.toys (develop)` as the name, `https://stashplugins.lewd.toys/develop/index.yml` as the source URL and `lewd.toys/develop` as the local path.
+3. Install Cardboard VR from the new section.
+
+Or download the zip from the [latest release](https://github.com/secondfolder/stash-plugin-cardboard-vr/releases/latest) and unzip it into a folder called `cardboard-vr` in Stash's plugins folder. Then press Reload plugins.
 
 ## Using it
 
@@ -60,6 +66,10 @@ Needs Node, Yarn and, for `yarn test:stash`, Docker. Run `npx playwright install
 | `yarn typecheck`, `yarn lint`, `yarn format` | Checks and formatting                                                                                             |
 
 How the VR libraries behave, and why the plugin does what it does: [docs/vr-internals.md](docs/vr-internals.md).
+
+## Releasing
+
+Pushing to `main` releases a new version once every check passes, if there's been a `feat`, `fix` or `perf` commit since the last one. `develop` does the same for pre-releases. [stash-plugins](https://github.com/secondfolder/stash-plugins) then offers it to Stash, which needs a `CI_GITHUB_TOKEN` secret here that can write to that repo.
 
 ## Licence
 

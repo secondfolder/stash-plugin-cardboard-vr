@@ -1,4 +1,4 @@
-name: Verify
+name: Verify and release
 
 on:
   push:
@@ -10,7 +10,8 @@ permissions:
 
 concurrency:
   group: verify-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Never in the middle of a release
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/develop' }}
 
 jobs:
   check:
@@ -32,6 +33,10 @@ jobs:
       - run: yarn lint
       - run: yarn format:check
       - run: yarn test:unit
+      - uses: actions/upload-artifact@v7
+        with:
+          name: plugin
+          path: dist
 
   render:
     name: Drawing (Safari's engine)
@@ -81,3 +86,31 @@ jobs:
           name: stash-report-${{ matrix.version }}
           path: test-results
           if-no-files-found: ignore
+
+  release:
+    name: Release
+    needs: [check, render, stash]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Works the version out from every commit since the last release
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "lts/*"
+          cache: yarn
+      - run: yarn install --frozen-lockfile
+      - uses: actions/download-artifact@v8
+        with:
+          name: plugin
+          path: dist
+      - run: npx semantic-release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # To update secondfolder/stash-plugins
+          CI_GITHUB_TOKEN: ${{ secrets.CI_GITHUB_TOKEN }}
