@@ -21,6 +21,9 @@ export interface Vr {
     quaternion: { set(x: number, y: number, z: number, w: number): void };
     updateMatrixWorld(): void;
   };
+  scene?: Scene;
+  /** What the video's drawn on. Of two, for stereo video, this is one */
+  movieScreen?: Mesh;
   /** Set some time after `initialized`, once the browser has listed its displays */
   vrDisplay?: Display | null;
   controls3d?: Controls | null;
@@ -29,8 +32,51 @@ export interface Vr {
   initialized_?: boolean;
   /** "NONE" when it's off, and "AUTO" until a video has loaded */
   currentProjection_?: string;
+  setProjection(projection: string): void;
   init(): void;
   on(event: string, listener: () => void): void;
+}
+
+/** The parts of three.js that are used, in either version */
+export interface Scene {
+  add(mesh: Mesh): void;
+}
+export interface BufferAttribute {
+  constructor: new (values: ArrayLike<number>, size: number) => BufferAttribute;
+  array: Float32Array;
+  count: number;
+  needsUpdate: boolean;
+}
+export interface Geometry {
+  attributes: { position: BufferAttribute; uv: BufferAttribute };
+  boundingSphere: unknown;
+  setIndex(index: number[]): void;
+  setAttribute?(name: string, attribute: BufferAttribute): void;
+  /** What it was called before r110 */
+  addAttribute?(name: string, attribute: BufferAttribute): void;
+}
+export interface Texture {
+  needsUpdate: boolean;
+  generateMipmaps: boolean;
+  minFilter: number;
+  colorSpace?: string;
+}
+export interface Material {
+  isMeshBasicMaterial?: boolean;
+  map: Texture;
+  side: number;
+  needsUpdate: boolean;
+}
+export interface Mesh {
+  constructor: new (geometry: Geometry, material: Material) => Mesh;
+  geometry: Geometry;
+  material: Material;
+  position: { set(x: number, y: number, z: number): void };
+  scale: { set(x: number, y: number, z: number): void };
+  quaternion: { set(x: number, y: number, z: number, w: number): void };
+  visible: boolean;
+  renderOrder: number;
+  frustumCulled: boolean;
 }
 
 /** Turns the camera, each time a frame is drawn. A new one each time the VR player starts */
@@ -43,6 +89,19 @@ export interface Controls {
 export interface Player {
   el(): Element;
   play(): Promise<void> | undefined;
+  pause(): void;
+  paused(): boolean;
+  seeking(): boolean;
+  currentTime(): number;
+  currentTime(seconds: number): void;
+  duration(): number;
+  playbackRate(): number;
+  playbackRate(rate: number): void;
+  muted(): boolean;
+  muted(muted: boolean): void;
+  /** Stash's own plugins. Calling them again gives the same object */
+  skipButtons?(): { onNext?: () => void; onPrevious?: () => void };
+  vrMenu?(): VrMenu;
   hasStarted?(): boolean;
   vr?: () => Vr;
   usingPlugin?(name: string): boolean;
@@ -50,6 +109,13 @@ export interface Player {
   isFullWindow?: boolean;
   docOrigOverflow?: string;
   enterFullWindow?(): void;
+}
+
+/** Stash's VR button and its menu */
+export interface VrMenu {
+  showButton?: boolean;
+  /** Stash calls it for each scene, with whether it has the VR tag. Hiding it turns VR off */
+  setShowButton(show: boolean): void;
 }
 
 /** The Cardboard display, from cardboard-vr-display. One for the whole page, whatever players come and go */

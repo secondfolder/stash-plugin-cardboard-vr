@@ -1,16 +1,11 @@
-import { graphql } from "./settings.ts";
-import { compareHalves, guessKind, type Kind, type Likeness, type Picture } from "./vr-kind.ts";
+import { loadScene, loadSprites, type SpriteSheet, sceneOf } from "./scenes.ts";
+import { compareHalves, guessKind, type Likeness, type Picture, type Screening } from "./vr-kind.ts";
 
 /** Fewer than this many usable frames, and one odd one could decide it */
 const ENOUGH_FRAMES = 3;
 const SAMPLE_WIDTH = 160;
 const SAMPLE_EVERY_MS = 300;
 const SAMPLE_FOR_MS = 4000;
-
-type Scene = {
-  files: { basename: string; width: number; height: number }[];
-  paths: { sprite?: string; vtt?: string };
-};
 
 function readPicture(source: CanvasImageSource, width: number, height: number): Picture {
   const canvas = document.createElement("canvas");
@@ -27,30 +22,9 @@ function readPicture(source: CanvasImageSource, width: number, height: number): 
   return { pixels, width, height };
 }
 
-/** Stash can give addresses at another host than the page's, whose pictures the page isn't allowed to read */
-function here(address: string): URL {
-  const { pathname, search } = new URL(address, document.baseURI);
-  return new URL(pathname + search, location.origin);
-}
-
-/** The small frames from all through the video that Stash shows over the progress bar, if they've been generated */
-async function framesFromSprite({ sprite, vtt }: Scene["paths"]): Promise<Likeness[]> {
-  if (!sprite || !vtt) return [];
-  const [layout, picture] = await Promise.all([fetch(here(vtt)), fetch(here(sprite))]);
-  if (!layout.ok || !picture.ok) return [];
-  const image = new Image();
-  const address = URL.createObjectURL(await picture.blob());
-  try {
-    image.src = address;
-    await image.decode();
-    const sheet = readPicture(image, image.naturalWidth, image.naturalHeight);
-    const places = (await layout.text()).matchAll(/xywh=(\d+),(\d+),(\d+),(\d+)/g);
-    return [...places].flatMap(
-      ([, x, y, w, h]) => compareHalves(sheet, Number(x), Number(y), Number(w), Number(h)) ?? [],
-    );
-  } finally {
-    URL.revokeObjectURL(address);
-  }
+function framesFromSheet({ image, frames }: SpriteSheet): Likeness[] {
+  const sheet = readPicture(image, image.naturalWidth, image.naturalHeight);
+  return frames.flatMap(({ x, y, width, height }) => compareHalves(sheet, x, y, width, height) ?? []);
 }
 
 /** Frames of the video as it plays */
@@ -68,23 +42,20 @@ async function framesFromVideo(video: HTMLVideoElement): Promise<Likeness[]> {
   return frames;
 }
 
-/** Which of Stash's scenes the player's video is */
-export const sceneOf = (video: HTMLVideoElement): string | undefined =>
-  /\/scene\/(\d+)\/stream/.exec(video.currentSrc || video.src)?.[1];
-
-/** Works out what kind of VR the player's video is. Undefined if it can't tell */
-export async function detectKind(video: HTMLVideoElement): Promise<Kind | undefined> {
+/** Works out how to show the player's video. Undefined if it can't tell */
+export async function detectKind(video: HTMLVideoElement, tagged: boolean): Promise<Screening | undefined> {
   const id = sceneOf(video);
-  const query = "query ($id: ID!) { findScene(id: $id) { files { basename width height } paths { sprite vtt } } }";
-  const scene = id ? (await graphql<{ findScene?: Scene }>(query, { id })).findScene : undefined;
+  const scene = id ? await loadScene(id) : undefined;
+  const sheet = scene && (await loadSprites(scene));
 
-  let frames = await framesFromSprite(scene?.paths ?? {}).catch(() => []);
+  let frames = sheet ? framesFromSheet(sheet) : [];
   if (frames.length < ENOUGH_FRAMES) frames = await framesFromVideo(video);
   // Stash plays a scene's first file
   const file = scene?.files[0];
-  return guessKind(frames, {
+  const about = {
     name: file?.basename ?? "",
     width: file?.width ?? video.videoWidth,
     height: file?.height ?? video.videoHeight,
-  });
+  };
+  return guessKind(frames, about, tagged);
 }

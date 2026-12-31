@@ -1,0 +1,61 @@
+import { graphql } from "./settings.ts";
+
+/** What Stash knows about a scene */
+export type SceneInfo = {
+  id: string;
+  files: { basename: string; width: number; height: number }[];
+  paths: { sprite?: string; vtt?: string };
+  scene_markers: { seconds: number }[];
+};
+
+/** A picture with small frames from all through the video, which Stash shows over the progress bar */
+export type SpriteSheet = {
+  image: HTMLImageElement;
+  frames: { from: number; x: number; y: number; width: number; height: number }[];
+};
+
+/** Which of Stash's scenes the player's video is */
+export const sceneOf = (video: HTMLVideoElement): string | undefined =>
+  /\/scene\/(\d+)\/stream/.exec(video.currentSrc || video.src)?.[1];
+
+export async function loadScene(id: string): Promise<SceneInfo | undefined> {
+  const query = `query ($id: ID!) {
+    findScene(id: $id) { id files { basename width height } paths { sprite vtt } scene_markers { seconds } }
+  }`;
+  return (await graphql<{ findScene?: SceneInfo }>(query, { id })).findScene;
+}
+
+/** Stash can give addresses at another host than the page's, whose pictures the page isn't allowed to read */
+function here(address: string): URL {
+  const { pathname, search } = new URL(address, document.baseURI);
+  return new URL(pathname + search, location.origin);
+}
+
+const seconds = (time: string) => time.split(":").reduce((total, part) => total * 60 + Number(part), 0);
+
+export function parseSprites(vtt: string): SpriteSheet["frames"] {
+  const cues = vtt.matchAll(/([\d:.]+) --> [\d:.]+[^\n]*\n[^\n]*xywh=(\d+),(\d+),(\d+),(\d+)/g);
+  return [...cues].map(([, from = "", x, y, width, height]) => ({
+    from: seconds(from),
+    x: Number(x),
+    y: Number(y),
+    width: Number(width),
+    height: Number(height),
+  }));
+}
+
+/** Undefined if they haven't been generated */
+export async function loadSprites({ paths: { sprite, vtt } }: SceneInfo): Promise<SpriteSheet | undefined> {
+  if (!sprite || !vtt) return undefined;
+  try {
+    const [layout, picture] = await Promise.all([fetch(here(vtt)), fetch(here(sprite))]);
+    if (!layout.ok || !picture.ok) return undefined;
+    const image = new Image();
+    const address = URL.createObjectURL(await picture.blob());
+    image.src = address;
+    await image.decode().finally(() => URL.revokeObjectURL(address));
+    return { image, frames: parseSprites(await layout.text()) };
+  } catch {
+    return undefined;
+  }
+}

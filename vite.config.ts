@@ -2,6 +2,8 @@ import { defineConfig } from "vite";
 
 // One script, which Stash loads as it is. The manifest is copied from public/
 export default defineConfig({
+  // Not every server says that scripts are UTF-8
+  esbuild: { charset: "ascii" },
   build: {
     target: "safari16",
     minify: false,

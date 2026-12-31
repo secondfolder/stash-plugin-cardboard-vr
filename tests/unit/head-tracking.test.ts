@@ -56,6 +56,14 @@ describe("head tracking", () => {
     expect(up).toBeCloseTo(-30);
   });
 
+  it("can put the video's centre overhead, for lying down", () => {
+    const tracker = new HeadTracker();
+    tracker.recentre(head(40, 60), false);
+    const { left, up } = facing(tracker.camera(head(40, 60)));
+    expect(left).toBeCloseTo(0);
+    expect(up).toBeCloseTo(0);
+  });
+
   it("keeps the old heading when recentred while looking straight up", () => {
     const tracker = new HeadTracker();
     tracker.recentre(head(40));

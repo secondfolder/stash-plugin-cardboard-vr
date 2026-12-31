@@ -1,11 +1,17 @@
-import { detectKind, sceneOf } from "./detect-kind.ts";
+import { isTagged } from "./all-videos.ts";
+import { BIGGEST_SIZE, makeBigScreen, SMALLEST_SIZE } from "./big-screen.ts";
+import { detectKind } from "./detect-kind.ts";
 import { hasMotion, readyDisplay } from "./display.ts";
+import { HeadControls } from "./head-controls.ts";
 import { HeadTracker } from "./head-tracking.ts";
 import { askForMotion, motionMessage } from "./motion-permission.ts";
 import { coverScreen, fillWindowOnce, keepScreenOn, releaseWindow, showMessage, showOnlyVideo } from "./page-chrome.ts";
 import type { Quaternion } from "./quaternion.ts";
 import { addGetInverse } from "./render-fixes.ts";
+import { sceneOf } from "./scenes.ts";
 import { loadSettings, settings } from "./settings.ts";
+import { storage } from "./storage.ts";
+import { VideoActions } from "./video-actions.ts";
 import {
   type Controls,
   type Display,
@@ -17,6 +23,7 @@ import {
 } from "./vr-internals.ts";
 import { applyViewer } from "./viewers.ts";
 import { VrButton } from "./vr-button.ts";
+import type { Screening } from "./vr-kind.ts";
 
 type State = "idle" | "presenting" | "restarting";
 
@@ -26,6 +33,15 @@ const SETTLE_AFTER_ENTERING_MS = 1200;
 const SETTLE_AFTER_TURNING_MS = 700;
 
 const VR_CHOICE = ".vjs-vr-selector .vjs-menu-item:not(:last-child)";
+/** The library's names for them. It has nothing for ordinary videos, so its 360° sphere is made into a screen */
+const PROJECTIONS: Record<Screening, string> = {
+  "180 LR": "180_LR",
+  "360 TB": "360_TB",
+  "360 Mono": "360",
+  Screen: "360",
+};
+const SCREEN_SIZE_KEY = "cardboard-vr-screen-size";
+
 const VR_BUTTON = ".vjs-vr-selector > button";
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -50,6 +66,14 @@ export class PlayerSession {
   /** The scene whose kind of VR was chosen or worked out. Stash keeps the choice for the next one, which may differ */
   private chosenFor?: string;
   private detecting = false;
+  /** Whether it's an ordinary video, on a big screen */
+  private flat = false;
+  private screenSize = Number(storage.get(SCREEN_SIZE_KEY)) || 1;
+  /** What the viewer said each scene is, from the menu in Cardboard mode */
+  private readonly picked = new Map<string, Screening>();
+  /** How many times the VR player has started */
+  private starts = 0;
+  private readonly headControls: HeadControls;
   private entering = false;
   private tracker = new HeadTracker();
   /** Whether the video has been put in front of the viewer since entering */
@@ -64,12 +88,27 @@ export class PlayerSession {
 
     const init = vr.init;
     vr.init = () => {
+      this.starts++;
       init.call(vr);
       // Says nothing when the projection is "Off"
       this.look();
     };
     vr.on("initialized", () => this.started());
-    player.on("loadedmetadata", () => this.look());
+    this.headControls = new HeadControls(new VideoActions(player), {
+      screening: () => this.screening(),
+      show: (as) => {
+        const scene = this.scene();
+        if (scene) this.picked.set(scene, as);
+        this.show(as);
+      },
+      resize: (by) => this.resizeScreen(by),
+      recentre: (head) => this.tracker.recentre(head, false),
+      exit: () => this.exit(),
+    });
+    player.on("loadedmetadata", () => {
+      this.look();
+      void this.showNextVideo();
+    });
     window.addEventListener("vrdisplaypresentchange", this.look);
     // Before the player acts on the tap, so that it's this tap that asks
     for (const type of ["touchend", "click"]) player.el().addEventListener(type, this.tapped, { capture: true });
@@ -90,6 +129,8 @@ export class PlayerSession {
     const target = event.target instanceof Element ? event.target : undefined;
     // Opening the menu, or choosing from it
     if (target?.closest(".vjs-vr-selector")) void loadSettings();
+    // Whatever's chosen there isn't a big screen
+    if (event.type === "click" && target?.closest(VR_CHOICE)) this.flat = false;
     if (!target?.closest(`${VR_CHOICE}, ${VR_BUTTON}`)) return;
     void askForMotion().then((access) => {
       const message = motionMessage(access);
@@ -109,7 +150,7 @@ export class PlayerSession {
     const [scene, projection] = [sceneOf(video), this.chosen()];
     this.detecting = true;
     this.vrButton.busy = true;
-    const kind = await detectKind(video).catch((error) => warnOnce(`Couldn't look at the video: ${error}`));
+    const kind = await this.decide(video);
     this.detecting = false;
     this.vrButton.busy = false;
     // The viewer chose for themselves meanwhile, or went to another video
@@ -117,17 +158,79 @@ export class PlayerSession {
     // A video that hasn't started may not have had its address yet
     if (scene && sceneOf(video) !== scene) return;
 
-    const items = [...this.player.el().querySelectorAll<HTMLElement>(".vjs-vr-selector .vjs-menu-item")];
-    const item = kind && items.find(({ textContent }) => textContent?.trim().startsWith(kind));
-    if (!item) {
+    if (!kind) {
       showMessage("Couldn't tell what kind of VR this is. Choose it from the menu.");
       this.vrButton.openMenu();
       return;
     }
-    // By way of the menu, so that it shows what was chosen
-    item.click();
-    this.chosenFor = sceneOf(video);
+    this.show(kind);
     void this.enter();
+  }
+
+  private scene(): string | undefined {
+    const video = this.player.el().querySelector("video");
+    return video ? sceneOf(video) : undefined;
+  }
+
+  /** How to show this video. Undefined if there's no telling */
+  private async decide(video: HTMLVideoElement): Promise<Screening | undefined> {
+    const picked = this.picked.get(sceneOf(video) ?? "");
+    if (picked) return picked;
+    try {
+      return await detectKind(video, isTagged(this.player));
+    } catch (error) {
+      warnOnce(`Couldn't look at the video: ${error}`);
+      return undefined;
+    }
+  }
+
+  private show(as: Screening): void {
+    const wasFlat = this.flat;
+    const { starts } = this;
+    // By way of the menu if it's there, so that it shows what was chosen
+    const items = [...this.player.el().querySelectorAll<HTMLElement>(".vjs-vr-selector .vjs-menu-item")];
+    items.find(({ textContent }) => textContent?.trim().startsWith(as))?.click();
+    this.flat = as === "Screen";
+    if (this.starts === starts && (this.chosen() !== PROJECTIONS[as] || wasFlat !== this.flat)) {
+      this.vr.setProjection(PROJECTIONS[as]);
+      this.vr.init();
+    }
+    this.chosenFor = this.scene();
+  }
+
+  private screening(): Screening | undefined {
+    if (this.flat) return "Screen";
+    const chosen = this.chosen();
+    return (Object.keys(PROJECTIONS) as Screening[]).find((as) => PROJECTIONS[as] === chosen);
+  }
+
+  /** In Cardboard mode, the next video may need showing another way, and there's no button to press to start it */
+  private async showNextVideo(): Promise<void> {
+    const video = this.player.el().querySelector("video");
+    const scene = this.scene();
+    if (this.state === "idle" || !video || !scene || scene === this.chosenFor) return;
+    this.chosenFor = scene;
+    if (this.player.paused()) this.player.play()?.catch(() => {});
+    const as = await this.decide(video);
+    if (as && this.scene() === scene && this.isInCardboardMode()) this.show(as);
+  }
+
+  private isInCardboardMode(): boolean {
+    return this.state !== "idle" && !this.disposed;
+  }
+
+  private resizeScreen(by: number): void {
+    this.screenSize = Math.max(SMALLEST_SIZE, Math.min(BIGGEST_SIZE, this.screenSize * by));
+    storage.set(SCREEN_SIZE_KEY, this.screenSize.toFixed(3));
+    this.putUpScreen();
+  }
+
+  private putUpScreen(): void {
+    const video = this.player.el().querySelector("video");
+    if (!this.flat || !video) return;
+    if (!makeBigScreen(this.vr, video.videoWidth / video.videoHeight, this.screenSize)) {
+      warnOnce("The VR library has changed, so ordinary videos can't be shown on a big screen.");
+    }
   }
 
   /** The projection, or undefined if VR is off. The library starts with "AUTO", and makes it "NONE" as a video loads */
@@ -152,6 +255,8 @@ export class PlayerSession {
     if (canvas && !this.canvases.has(canvas)) {
       this.canvases.set(canvas, canvas.getAttribute("style"));
     }
+    this.putUpScreen();
+    this.headControls.attach(this.vr);
     void this.useDisplay();
     this.look();
   }
@@ -220,7 +325,17 @@ export class PlayerSession {
     if (this.state === "idle") return;
     this.state = "idle";
     for (const undo of this.undo.splice(0)) undo();
+    this.headControls.close();
     this.keepCanvasStyle();
+    // An ordinary video goes back to being one, once everything else that's leaving is done
+    if (this.flat) setTimeout(() => this.turnOffScreen());
+  }
+
+  private turnOffScreen(): void {
+    if (this.disposed || !this.flat || this.state !== "idle") return;
+    this.flat = false;
+    this.vr.setProjection("NONE");
+    this.vr.init();
   }
 
   private setLenses(): void {
@@ -261,7 +376,9 @@ export class PlayerSession {
     const head = this.head();
     if (!head) return undefined;
     if (!this.centred) this.recentre();
-    const seen = this.vr.currentProjection_?.startsWith("180") && this.display?.deviceInfo_?.getFieldOfViewLeftEye?.();
+    if (settings().headControls) this.headControls.frame(head, (at) => this.tracker.camera(at), performance.now());
+    const draggable = this.vr.currentProjection_?.startsWith("180") && !this.headControls.busy;
+    const seen = draggable && this.display?.deviceInfo_?.getFieldOfViewLeftEye?.();
     return this.tracker.camera(head, seen ? { up: seen.upDegrees, down: seen.downDegrees } : undefined);
   }
 

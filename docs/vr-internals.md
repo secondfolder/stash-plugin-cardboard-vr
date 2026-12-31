@@ -56,3 +56,11 @@ Stash plays VR with [videojs-vr](https://github.com/blaineam/videojs-vr), which 
 - video.js acts on a button's touches, and stops the click that would follow. So `VrButton` keeps the touches from it.
 - On an upright phone the player's bar is too narrow for a long video, and the VR buttons are what falls off.
 - Stash's bottom bar and the player's controls are above the picture in Cardboard mode.
+
+## Ordinary videos, and what's drawn over the video
+
+- **There's no projection for a flat screen** that all the versions have. So the plugin starts the VR player with `360`, and then moves the sphere's points to make a curved screen. The first and last rows of a sphere have only half their triangles, so they're squashed flat.
+- **Stash's VR menu doesn't know about it**, and shows "Off". So leaving Cardboard mode turns VR off as well, as choosing "Off" wouldn't.
+- **Stash hides its VR button** for each scene without the VR tag, which also turns VR off. `watchVrButton` steps in when it's meant to be on all videos, and in Cardboard mode, so that the next video can be an ordinary one.
+- **The menu is in the 3D scene**, not over the page, so that the lens correction and both eyes' views apply to it. Its classes come from the video's own mesh (`findParts`). Each start of the VR player makes a new scene, so it's all made again.
+- **iPhones** can't play backwards, and may not play very fast. `Winder` tries, measures, and jumps along if it has to.

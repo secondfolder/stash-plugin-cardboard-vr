@@ -18,6 +18,9 @@ export default defineConfig<object, { libraries: Libraries }>({
     browserName: "webkit",
     userAgent: IPHONE,
     viewport: { width: 852, height: 393 },
+    // iPhones give its size upright, however they're held
+    screen: { width: 393, height: 852 },
+    deviceScaleFactor: 3,
     screenshot: "only-on-failure",
   },
   projects: [

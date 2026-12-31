@@ -5,17 +5,22 @@ const PLUGIN_ID = "cardboard-vr";
 
 export type Settings = {
   enterAutomatically: boolean;
+  /** Whether videos that aren't tagged as VR get the VR button too */
+  allVideos: boolean;
+  headControls: boolean;
   /** Undefined to use the viewer's own */
   lensDistanceMm?: number;
 };
 
-export const DEFAULT_SETTINGS: Settings = { enterAutomatically: true };
+export const DEFAULT_SETTINGS: Settings = { enterAutomatically: true, allVideos: false, headControls: true };
 
 /** Stash leaves out what's never been saved, and saves 0 for a number that's been cleared */
 export function parseSettings(saved: Record<string, unknown> = {}): Settings {
   const distance = saved.lensDistance;
   return {
     enterAutomatically: saved.stayOut !== true,
+    allVideos: saved.allVideos === true,
+    headControls: saved.noHeadControls !== true,
     lensDistanceMm: typeof distance === "number" && distance > 0 ? distance : undefined,
   };
 }
@@ -29,7 +34,9 @@ export async function graphql<T>(query: string, variables: object = {}): Promise
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ query, variables }),
   });
-  return (await response.json()).data;
+  const { data, errors } = await response.json();
+  if (errors?.length) throw new Error(errors[0].message);
+  return data;
 }
 
 /** Stash doesn't tell open pages when settings change, so call this whenever they may be about to matter */

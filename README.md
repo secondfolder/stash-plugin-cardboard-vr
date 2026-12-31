@@ -5,6 +5,8 @@ A plugin for [Stash](https://github.com/stashapp/stash) that makes its VR player
 - Tap the player's VR button. It works out what kind of VR the video is and goes into Cardboard mode.
 - Press and hold the VR button for Stash's usual menu, to choose the kind yourself or turn VR off. The menu also opens if it can't tell the kind.
 - The picture follows your head, including when you lean it.
+- Ordinary videos can be shown on a big screen in front of you.
+- You can control the video with your head: flick to skip, or nod for a menu.
 - On 180° video, looking past the edge pulls the video along. Use that to move it to wherever is comfortable.
 - The lenses line up on newer iPhones, and you can set the distance between them.
 - Cardboard mode works on Stash v0.32.0, where the screen is otherwise black. It also keeps going when the video changes, and leaves the page as it was.
@@ -28,6 +30,16 @@ Or download the zip from the [latest release](https://github.com/secondfolder/st
 - **Remove any custom JavaScript you added to fix VR**, as the two would get in each other's way.
 - After updating the plugin, close Stash completely and reopen it.
 
+### Controlling it with your head
+
+- **Flick your head left or right**, and straight back, to skip back or forward a minute.
+- **Flick it up or down**, and straight back, for the menu. Stare at something in it for a second to choose it, and look away to close it.
+- **Fast / rewind**, in the menu, goes faster the further you look to the right, and backwards to the left. Look ahead to play normally. Nod, or stare at Done below, when you've finished.
+- **Recentre** puts the video wherever you were facing when you opened the menu, so you can watch lying down.
+- **More** has the video's type, if it was worked out wrong, the big screen's size, the next marker, mute and the O count.
+
+iPhones can't play backwards, and only so fast forwards, so it then jumps along instead.
+
 ### Settings
 
 In Stash, under Settings > Plugins:
@@ -35,13 +47,15 @@ In Stash, under Settings > Plugins:
 | Setting                                  | What it does                                                                                                                                |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | Distance between lenses (mm)             | Measure your headset from the middle of one lens to the middle of the other. 0 is a standard Cardboard (64 mm). Change it if you see double |
+| Show the VR button on all videos         | Not only on ones with the VR tag. Ordinary videos are shown on a big screen                                                                 |
+| Turn off head controls                   | Stops flicks and nods from doing anything                                                                                                   |
 | Don't enter Cardboard mode automatically | Choosing a kind of VR from the menu then only changes the video                                                                             |
 
 The gear in Cardboard mode chooses between the two standard Cardboard headsets and your own lens distance.
 
 ### How it works out the kind of VR
 
-Stash offers three kinds. In 180 LR video the left half of the picture looks like the right, and in 360 TB the top looks like the bottom. It compares them in the small frames Stash generates for the progress bar (sprites), or in the video itself if there are none. After that it goes by words in the file's name, such as `LR` or `TB`. The VR button only shows on videos with the VR tag that's set in Stash's settings.
+Stash offers three kinds. In 180 LR video the left half of the picture looks like the right, and in 360 TB the top looks like the bottom. It compares them in the small frames Stash generates for the progress bar (sprites), or in the video itself if there are none. After that it goes by words in the file's name, such as `LR` or `TB`. The VR button only shows on videos with the VR tag that's set in Stash's settings, unless it's set to show on all of them. A video without the tag is only taken for VR if it's the right shape too.
 
 ### Known problems
 

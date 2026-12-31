@@ -1,3 +1,4 @@
+import { storage } from "./storage.ts";
 import { type Display, type Viewer, warnOnce } from "./vr-internals.ts";
 
 /** Where the display keeps the chosen viewer. If it holds one the library doesn't know, making the display throws */
@@ -5,27 +6,6 @@ const LIBRARY_KEY = "WEBVR_CARDBOARD_VIEWER";
 const OUR_KEY = "cardboard-vr-viewer";
 const DEFAULT = "CardboardV2";
 const CUSTOM = "CardboardVrCustom";
-
-/** Storage can be turned off, and then throws */
-const storage = {
-  get(key: string): string | null {
-    try {
-      return localStorage.getItem(key);
-    } catch {
-      return null;
-    }
-  },
-  set(key: string, value: string): void {
-    try {
-      localStorage.setItem(key, value);
-    } catch {}
-  },
-  remove(key: string): void {
-    try {
-      localStorage.removeItem(key);
-    } catch {}
-  },
-};
 
 /** Call before there's a display */
 export const forgetLibraryViewer = () => storage.remove(LIBRARY_KEY);

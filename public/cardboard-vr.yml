@@ -8,12 +8,21 @@ ui:
   css:
     - cardboard-vr.css
 settings:
+  allVideos:
+    displayName: Show the VR button on all videos
+    description: Not only on ones with the VR tag. Ordinary videos are shown on a big screen in front of you.
+    type: BOOLEAN
   lensDistance:
     displayName: Distance between lenses (mm)
     description: >-
       Measure your headset from the middle of one lens to the middle of the other. Leave at 0 for a standard Cardboard
       (64 mm).
     type: NUMBER
+  noHeadControls:
+    displayName: Turn off head controls
+    description: >-
+      Stops a quick flick of your head from skipping (left or right) or opening the menu (up and down).
+    type: BOOLEAN
   stayOut:
     displayName: Don't enter Cardboard mode automatically
     description: Choosing a kind of VR from the menu then only changes the video. Tapping the VR button still enters.

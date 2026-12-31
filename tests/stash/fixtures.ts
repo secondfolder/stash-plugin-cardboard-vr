@@ -10,7 +10,14 @@ const ROOT = path.resolve(import.meta.dirname, "../..");
 const VR_TAG = "VR";
 
 export type StashOptions = { image: string };
-export type Stash = { url: string; sceneId: string; stereoId: string; generateSprites(): Promise<void> };
+export type Stash = {
+  url: string;
+  sceneId: string;
+  stereoId: string;
+  ordinaryId: string;
+  generateSprites(): Promise<void>;
+  configure(settings: object): Promise<void>;
+};
 
 type Gql = <T>(query: string, variables?: object) => Promise<T>;
 
@@ -24,8 +31,8 @@ async function until<T>(what: string, check: () => Promise<T | undefined | false
   throw new Error(`Timed out waiting for ${what}`);
 }
 
-/** Sets up a new Stash with two VR scenes */
-async function prepare(gql: Gql): Promise<{ sceneId: string; stereoId: string }> {
+/** Sets up a new Stash with two VR scenes, and one that isn't */
+async function prepare(gql: Gql): Promise<{ sceneId: string; stereoId: string; ordinaryId: string }> {
   await gql(`mutation { setup(input: {
     configLocation: "/root/.stash/config.yml", stashes: [{ path: "/media", excludeVideo: false, excludeImage: true }],
     databaseFile: "/root/.stash/go.sqlite", generatedLocation: "/root/.stash/generated",
@@ -38,18 +45,18 @@ async function prepare(gql: Gql): Promise<{ sceneId: string; stereoId: string }>
   const scenes = await until("the scenes", async () => {
     type Found = { findScenes: { scenes: { id: string; files: { basename: string }[] }[] } };
     const { findScenes } = await gql<Found>("{ findScenes { scenes { id files { basename } } } }");
-    return findScenes.scenes.length === 2 && findScenes.scenes;
+    return findScenes.scenes.length === 3 && findScenes.scenes;
   });
   const idOf = (name: string) => scenes.find(({ files }) => files[0]?.basename === name)?.id ?? "";
   const { tagCreate } = await gql<{ tagCreate: { id: string } }>(
     `mutation { tagCreate(input: { name: "${VR_TAG}" }) { id } }`,
   );
-  for (const { id } of scenes) {
+  for (const id of [idOf("pattern.webm"), idOf("stereo.webm")]) {
     await gql("mutation ($input: SceneUpdateInput!) { sceneUpdate(input: $input) { id } }", {
       input: { id, tag_ids: [tagCreate.id] },
     });
   }
-  return { sceneId: idOf("pattern.webm"), stereoId: idOf("stereo.webm") };
+  return { sceneId: idOf("pattern.webm"), stereoId: idOf("stereo.webm"), ordinaryId: idOf("ordinary.webm") };
 }
 
 export const test = base.extend<object, StashOptions & { stash: Stash }>({
@@ -58,7 +65,7 @@ export const test = base.extend<object, StashOptions & { stash: Stash }>({
     async ({ image }, use) => {
       const media = await mkdtemp(path.join(tmpdir(), "cardboard-vr-media-"));
       await mkdir(media, { recursive: true });
-      for (const name of ["pattern.webm", "stereo.webm"]) {
+      for (const name of ["pattern.webm", "stereo.webm", "ordinary.webm"]) {
         await cp(path.join(ROOT, "tests/assets", name), path.join(media, name));
       }
       const plugin = `${path.join(ROOT, "dist")}:/root/.stash/plugins/cardboard-vr:ro`;
@@ -82,7 +89,13 @@ export const test = base.extend<object, StashOptions & { stash: Stash }>({
           return data;
         };
         await until("Stash to start", async () => gql("{ systemStatus { status } }"));
-        const { sceneId, stereoId } = await prepare(gql);
+        const ids = await prepare(gql);
+        const { stereoId } = ids;
+        const configure = async (settings: object) => {
+          await gql(`mutation ($input: Map!) { configurePlugin(plugin_id: "cardboard-vr", input: $input) }`, {
+            input: settings,
+          });
+        };
         const generateSprites = async () => {
           await gql("mutation { metadataGenerate(input: { sprites: true }) }");
           await until("the sprites", async () => {
@@ -92,7 +105,7 @@ export const test = base.extend<object, StashOptions & { stash: Stash }>({
             return (await fetch(new URL(new URL(findScene.paths.sprite).pathname, url))).ok;
           });
         };
-        await use({ url, sceneId, stereoId, generateSprites });
+        await use({ url, ...ids, generateSprites, configure });
       } finally {
         await run("docker", ["stop", "--time", "2", container]);
         await rm(media, { recursive: true, force: true });

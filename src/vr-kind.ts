@@ -1,5 +1,7 @@
 /** The kinds of VR that Stash's menu offers, as it names them */
 export type Kind = "180 LR" | "360 TB" | "360 Mono";
+/** How to show a video: as a kind of VR, or an ordinary one on a big screen */
+export type Screening = Kind | "Screen";
 
 /** A picture in shades of grey, row by row */
 export type Picture = { pixels: ArrayLike<number>; width: number; height: number };
@@ -62,12 +64,22 @@ function kindFromName(name: string): Kind | undefined {
  * Works out the kind of VR. Stereo video has a nearly identical picture for each eye, and Stash has only one kind with
  * them side by side and one with them stacked. The picture counts for more than the name, which people get wrong.
  *
+ * @param tagged Whether Stash has it down as VR. If not, it takes more to believe that it is: 4 in 150 ordinary videos
+ * have halves that are alike, though none of those are the shape of a VR one
  * @returns Undefined if it can't tell
  */
 export function guessKind(
   frames: Likeness[],
   video: { name: string; width: number; height: number },
-): Kind | undefined {
+  tagged = true,
+): Screening | undefined {
+  const shape = video.width / video.height;
+  const allRound = shape > 1.9 && shape < 2.1;
+  if (!tagged) {
+    const guess = frames.length ? guessKind(frames, { ...video, name: "" }) : undefined;
+    const square = shape > 0.9 && shape < 1.1;
+    return (guess === "180 LR" && allRound) || (guess === "360 TB" && square) ? guess : "Screen";
+  }
   const named = kindFromName(video.name);
   if (!frames.length) return named;
   const leftRight = median(frames.map((frame) => frame.leftRight));
@@ -75,8 +87,7 @@ export function guessKind(
   if (leftRight >= ALIKE && leftRight > topBottom + CLEARLY) return "180 LR";
   if (topBottom >= ALIKE && topBottom > leftRight + CLEARLY) return "360 TB";
   if (named) return named;
-  // All the way round is twice as wide as it's high. Otherwise it's more likely not VR at all
-  const shape = video.width / video.height;
-  const allRound = shape > 1.9 && shape < 2.1;
-  return allRound && leftRight < UNLIKE && topBottom < UNLIKE ? "360 Mono" : undefined;
+  if (leftRight >= UNLIKE || topBottom >= UNLIKE) return undefined;
+  // All the way round is twice as wide as it's high. Otherwise it's not VR at all
+  return allRound ? "360 Mono" : "Screen";
 }

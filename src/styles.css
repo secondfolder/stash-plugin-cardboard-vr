@@ -41,6 +41,7 @@
 /* In Cardboard mode there's only the picture. The player's buttons would be across both eyes */
 .cardboard-vr-on .video-js .vjs-control-bar,
 .cardboard-vr-on .video-js .vjs-touch-overlay,
+.cardboard-vr-on .video-js .vjs-loading-spinner,
 .cardboard-vr-on .video-js .vjs-big-play-button {
   display: none !important;
 }

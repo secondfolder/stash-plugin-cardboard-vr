@@ -142,3 +142,44 @@ test("one tap works out the kind of VR and goes in, with or without sprites", as
   expect(sprites).toBeGreaterThan(0);
   expect(cardboard.errors).toEqual([]);
 });
+
+test("shows ordinary videos on a big screen when asked to, and goes on to the next video", async ({ page, stash }) => {
+  await poseAsIphone(page);
+  const { ordinaryId, stereoId } = stash;
+  const cardboard = new CardboardPage(page, stash.url, { videoJs: "", videoJsVr: "" });
+  const open = async () => {
+    await page.goto(`${stash.url}/scenes/${ordinaryId}?qs=${ordinaryId}&qs=${stereoId}`);
+    await page.locator(".video-js .vjs-control-bar").waitFor({ state: "attached" });
+  };
+  await open();
+  await page.waitForTimeout(1000);
+  await expect(page.locator(".vjs-vr-selector")).toHaveCount(0);
+
+  await stash.configure({ allVideos: true });
+  await open();
+  await page.locator(".cardboard-vr-one-button .vjs-vr-selector > button").waitFor({ state: "attached" });
+  await page.evaluate(() => {
+    const element = document.getElementById("VideoJsPlayer") as unknown as { player: Window["player"] };
+    window.player = element.player;
+    window.player.muted(true);
+    document.querySelector<HTMLElement>(".vjs-vr-selector > button")?.click();
+  });
+  const projection = () => page.evaluate(() => window.player.vr().currentProjection_);
+  await expect.poll(() => cardboard.presenting(), { timeout: 10_000 }).toBe(true);
+  expect(await projection()).toBe("360");
+  // The dark around the screen
+  await expect.poll(() => cardboard.colours(0.07, 0.93)).toEqual(["black", "black"]);
+  await page.screenshot({ path: test.info().outputPath("screen.png") });
+
+  await cardboard.wearHeadset();
+  await cardboard.flick(0, 20);
+  await page.screenshot({ path: test.info().outputPath("menu.png") });
+  await cardboard.stareAt("main", "Next", { hasNext: true });
+  await expect.poll(projection, { timeout: 15_000 }).toBe("180_LR");
+  await expect.poll(() => cardboard.showingOwnCanvas()).toBe(true);
+  expect(await cardboard.presenting()).toBe(true);
+  await expect.poll(() => page.evaluate(() => window.player.paused())).toBe(false);
+  await page.screenshot({ path: test.info().outputPath("next.png") });
+  await stash.configure({});
+  expect(cardboard.errors).toEqual([]);
+});

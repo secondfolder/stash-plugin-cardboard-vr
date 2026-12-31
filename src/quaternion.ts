@@ -27,3 +27,11 @@ export function angleBetween(a: Quaternion, b: Quaternion): number {
   const dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
   return 2 * Math.acos(Math.min(1, Math.abs(dot)));
 }
+
+export const inverse = ([x, y, z, w]: Quaternion): Quaternion => [-x, -y, -z, w];
+
+/** How far one rotation's view is to the left of another's, and above it, as the other sees it. In degrees */
+export function offsetFrom(from: Quaternion, to: Quaternion): { left: number; up: number } {
+  const [x, y, z] = forward(multiply(inverse(from), to));
+  return { left: Math.atan2(-x, -z) / DEGREES, up: Math.asin(Math.max(-1, Math.min(1, y))) / DEGREES };
+}

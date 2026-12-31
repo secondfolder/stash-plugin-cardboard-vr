@@ -1,0 +1,90 @@
+import { describe, expect, it } from "vitest";
+import {
+  clock,
+  HEIGHT,
+  type Page,
+  Stare,
+  type Status,
+  TIMELINE,
+  tileAt,
+  tilesFor,
+  timelineAt,
+  WIDTH,
+} from "../../src/menu.ts";
+
+const STATUS: Status = {
+  paused: false,
+  muted: false,
+  hasNext: true,
+  hasPrevious: true,
+  hasMarkers: true,
+  screening: "Screen",
+};
+
+describe("the menu", () => {
+  it.each<Page>(["main", "more", "kind", "timeline", "wind"])("keeps the tiles of %s apart, and in view", (page) => {
+    const tiles = tilesFor(page, STATUS);
+    for (const a of tiles) {
+      expect(a.x >= 0 && a.y >= 0 && a.x + a.width <= WIDTH && a.y + a.height <= HEIGHT).toBe(true);
+      const over = tiles.filter(
+        (b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height,
+      );
+      expect(over).toEqual([a]);
+    }
+  });
+
+  it("has nothing in the middle, where it's looked at as it opens", () => {
+    for (const page of ["main", "more", "kind"] as const) {
+      expect(tileAt(tilesFor(page, STATUS), WIDTH / 2, HEIGHT / 2)).toBeUndefined();
+    }
+  });
+
+  it("leaves out what can't be done", () => {
+    const labels = (page: Page, status: Partial<Status>) =>
+      tilesFor(page, { ...STATUS, ...status }).map((t) => t.label);
+    expect(labels("main", { hasNext: false })).not.toContain("Next");
+    expect(labels("more", { screening: "180 LR" })).not.toContain("Bigger");
+    expect(labels("main", { paused: true })).toContain("Play");
+  });
+
+  it("finds the place on the timeline", () => {
+    const y = TIMELINE.y + 10;
+    expect(timelineAt(TIMELINE.x + TIMELINE.width / 4, y)).toBeCloseTo(0.25);
+    expect(timelineAt(TIMELINE.x - 10, y)).toBe(0);
+    expect(timelineAt(WIDTH / 2, 20)).toBeUndefined();
+  });
+
+  it("writes times", () => {
+    expect([clock(5), clock(605), clock(3723), clock(Number.NaN)]).toEqual(["0:05", "10:05", "1:02:03", "0:00"]);
+  });
+});
+
+describe("staring", () => {
+  it("chooses once, until looking away", () => {
+    const stare = new Stare<string>(1000);
+    expect(stare.look("a", 0).chosen).toBe(false);
+    expect(stare.look("a", 500)).toEqual({ progress: 0.5, chosen: false });
+    expect(stare.look("a", 1000).chosen).toBe(true);
+    expect(stare.look("a", 2500).chosen).toBe(false);
+    stare.look(undefined, 2600);
+    stare.look("a", 2700);
+    expect(stare.look("a", 3700).chosen).toBe(true);
+  });
+
+  it("doesn't choose what turned up where the viewer was already looking", () => {
+    const stare = new Stare<string>(1000);
+    stare.hold();
+    stare.look("a", 0);
+    expect(stare.look("a", 5000).chosen).toBe(false);
+    stare.look("b", 5100);
+    expect(stare.look("b", 6100).chosen).toBe(true);
+  });
+
+  it("starts again for something else, and repeats what's meant to", () => {
+    const stare = new Stare<string>(1000);
+    stare.look("a", 0, true);
+    expect(stare.look("b", 999, true).progress).toBe(0);
+    expect(stare.look("b", 1999, true).chosen).toBe(true);
+    expect(stare.look("b", 2999, true).chosen).toBe(true);
+  });
+});

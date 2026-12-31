@@ -1,5 +1,6 @@
 import { test as base, expect, type Page } from "@playwright/test";
 import { PNG } from "pngjs";
+import { HEIGHT, type Page as MenuPage, type Status, tilesFor, WIDTH } from "../../src/menu.ts";
 import { serveRepo } from "./server.ts";
 
 /** The libraries each Stash version ships */
@@ -29,6 +30,8 @@ export interface TestPlayer {
   muted(muted: boolean): void;
   loop(loop: boolean): void;
   play(): Promise<void>;
+  paused(): boolean;
+  currentTime(): number;
   dispose(): void;
   readyState(): number;
   options(options: object): void;
@@ -62,7 +65,8 @@ export async function poseAsIphone(page: Page, platform = "iPhone"): Promise<voi
 export class CardboardPage {
   readonly errors: string[] = [];
   /** What Stash has saved for the plugin */
-  settings: { lensDistance?: number; stayOut?: boolean } = {};
+  settings: { lensDistance?: number; stayOut?: boolean; noHeadControls?: boolean } = {};
+  source = "pattern.webm";
 
   constructor(
     readonly page: Page,
@@ -114,15 +118,15 @@ export class CardboardPage {
   }
 
   async setSource(): Promise<void> {
-    await this.page.evaluate(() => {
+    await this.page.evaluate((source) => {
       const { player } = window;
-      player.src({ src: `/tests/assets/pattern.webm?${Math.random()}`, type: "video/webm" });
+      player.src({ src: `/tests/assets/${source}?${Math.random()}`, type: "video/webm" });
       return new Promise<void>((resolve) => {
         const check = () => (player.readyState() >= 2 ? resolve() : setTimeout(check, 20));
         void player.play();
         setTimeout(check, 50);
       });
-    });
+    }, this.source);
   }
 
   /** What Stash's VR menu does */
@@ -164,6 +168,62 @@ export class CardboardPage {
     );
     // For it to be drawn
     await this.page.waitForTimeout(100);
+  }
+
+  /** Where the head was last turned to */
+  private head: [number, number] = [0, 0];
+
+  /** Moves the head smoothly through places, each [left, up] in degrees, taking so many ms to get to each */
+  async moveHead(...path: { to: [number, number]; ms: number }[]): Promise<void> {
+    await this.page.evaluate(
+      async ({ from, path }) => {
+        let [left, up] = from;
+        window.player.vr().vrDisplay.poseSensor_.getOrientation = () => {
+          const [y, x] = [(left * Math.PI) / 360, (up * Math.PI) / 360];
+          return [
+            Math.cos(y) * Math.sin(x),
+            Math.sin(y) * Math.cos(x),
+            -Math.sin(y) * Math.sin(x),
+            Math.cos(y) * Math.cos(x),
+          ];
+        };
+        for (const { to, ms } of path) {
+          const [startLeft, startUp, start] = [left, up, performance.now()];
+          for (let part = 0; part < 1; ) {
+            await new Promise(requestAnimationFrame);
+            part = Math.min(1, (performance.now() - start) / ms);
+            const eased = (1 - Math.cos(Math.PI * part)) / 2;
+            left = startLeft + (to[0] - startLeft) * eased;
+            up = startUp + (to[1] - startUp) * eased;
+          }
+        }
+      },
+      { from: this.head, path },
+    );
+    this.head = path.at(-1)?.to ?? this.head;
+  }
+
+  /** Starts the phone's motion with the head straight ahead, and waits for the video to settle there */
+  async wearHeadset(): Promise<void> {
+    await this.turnHead(0);
+    this.head = [0, 0];
+    await this.page.waitForTimeout(1400);
+  }
+
+  async flick(left: number, up = 0): Promise<void> {
+    await this.moveHead({ to: [left, up], ms: 180 }, { to: [0, 0], ms: 180 }, { to: [0, 0], ms: 400 });
+  }
+
+  /** Looks at one of the menu's tiles for long enough to choose it, given the menu was opened looking straight ahead */
+  async stareAt(menu: MenuPage, label: string, status: Partial<Status> = {}, ms = 1300): Promise<void> {
+    const all = { paused: false, muted: true, hasNext: false, hasPrevious: false, hasMarkers: false, ...status };
+    const tile = tilesFor(menu, all).find((tile) => tile.label === label);
+    if (!tile) throw new Error(`The menu has no ${label}`);
+    const unit = Math.tan((25 * Math.PI) / 180) / (WIDTH / 2);
+    const [x, y] = [(tile.x + tile.width / 2 - WIDTH / 2) * unit, (HEIGHT / 2 - tile.y - tile.height / 2) * unit];
+    const degrees = (angle: number) => (angle * 180) / Math.PI;
+    const to: [number, number] = [degrees(Math.atan(-x)), degrees(Math.atan(y / Math.hypot(x, 1)))];
+    await this.moveHead({ to: [0, 0], ms: 400 }, { to, ms: 500 }, { to, ms });
   }
 
   /** How far left of the video's centre, and above it, the camera faces */
@@ -225,17 +285,22 @@ export class CardboardPage {
     });
   }
 
-  /** The colours in the middle of the screen's left and right halves */
-  async eyes(): Promise<{ left: string; right: string }> {
+  /** The colours halfway down the screen, so far across it */
+  async colours(...places: number[]): Promise<string[]> {
     const image = PNG.sync.read(await this.page.screenshot());
-    const colour = (x: number) => {
+    return places.map((x) => {
       const at = (Math.floor(image.height / 2) * image.width + Math.floor(image.width * x)) * 4;
       const [r = 0, g = 0, b = 0] = image.data.subarray(at, at + 3);
       if (r > 120 && g < 90 && b < 90) return "red";
       if (b > 120 && r < 90 && g < 90) return "blue";
       return r + g + b < 60 ? "black" : `rgb(${r}, ${g}, ${b})`;
-    };
-    return { left: colour(0.25), right: colour(0.75) };
+    });
+  }
+
+  /** The colours in the middle of the screen's left and right halves */
+  async eyes(): Promise<{ left?: string; right?: string }> {
+    const [left, right] = await this.colours(0.25, 0.75);
+    return { left, right };
   }
 
   async expectBothEyes(): Promise<void> {

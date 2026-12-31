@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import { type Flick, FlickDetector } from "../../src/flick.ts";
+import { aboutX, aboutY, DEGREES, multiply, type Quaternion } from "../../src/quaternion.ts";
+
+/** Moves through [left, up] places in degrees, taking so many ms for each, easing in and out as a head does */
+function flicksIn(path: { to: [number, number]; ms: number }[], posture: Quaternion = [0, 0, 0, 1]): Flick[] {
+  const detector = new FlickDetector();
+  const flicks: Flick[] = [];
+  let at = 0;
+  let from: [number, number] = [0, 0];
+  for (const { to, ms } of path) {
+    const steps = Math.round(ms / 16);
+    for (let i = 1; i <= steps; i++) {
+      const part = (1 - Math.cos((Math.PI * i) / steps)) / 2;
+      const [left, up] = [from[0] + (to[0] - from[0]) * part, from[1] + (to[1] - from[1]) * part];
+      at += 16;
+      const head = multiply(posture, multiply(aboutY(left * DEGREES), aboutX(up * DEGREES)));
+      const found = detector.add(head, at);
+      if (found) flicks.push(found.flick);
+    }
+    from = to;
+  }
+  return flicks;
+}
+const still = { to: [0, 0] as [number, number], ms: 500 };
+const flick = (left: number, up = 0, ms = 200) => [
+  { to: [left, up] as [number, number], ms },
+  { to: [0, 0] as [number, number], ms },
+];
+
+describe("flicks of the head", () => {
+  it("tells left, right and nods apart", () => {
+    expect(flicksIn([still, ...flick(25), still])).toEqual(["left"]);
+    expect(flicksIn([still, ...flick(-25), still])).toEqual(["right"]);
+    expect(flicksIn([still, ...flick(0, 20), still])).toEqual(["nod"]);
+    expect(flicksIn([still, ...flick(0, -20), still])).toEqual(["nod"]);
+  });
+
+  it("works lying on your back", () => {
+    expect(flicksIn([still, ...flick(25), still], aboutX(85 * DEGREES))).toEqual(["left"]);
+  });
+
+  it("counts one that comes back too far once", () => {
+    const tooFar = [{ to: [25, 0] as [number, number], ms: 200 }, { to: [-12, 0] as [number, number], ms: 220 }, still];
+    expect(flicksIn([still, ...tooFar])).toEqual(["left"]);
+  });
+
+  it("counts two in a row", () => {
+    expect(flicksIn([still, ...flick(-25), still, ...flick(-25), still])).toEqual(["right", "right"]);
+  });
+
+  it("ignores looking around, however far", () => {
+    expect(
+      flicksIn([still, { to: [50, 0], ms: 300 }, { to: [50, 0], ms: 900 }, { to: [0, 0], ms: 300 }, still]),
+    ).toEqual([]);
+    expect(flicksIn([still, ...flick(40, 0, 900), still])).toEqual([]);
+    expect(flicksIn([still, ...flick(5, 0, 90), still])).toEqual([]);
+    expect(flicksIn([still, ...flick(20, 20), still])).toEqual([]);
+  });
+});

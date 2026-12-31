@@ -5,7 +5,7 @@ describe("settings", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("has defaults for what's never been saved", () => {
-    expect(parseSettings(undefined)).toEqual({ enterAutomatically: true, lensDistanceMm: undefined });
+    expect(parseSettings(undefined)).toEqual(DEFAULT_SETTINGS);
   });
 
   it("takes a cleared number as unset", () => {

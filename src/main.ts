@@ -1,4 +1,5 @@
 import "./styles.css";
+import { watchVrButton } from "./all-videos.ts";
 import { watchForMotion } from "./display.ts";
 import { PlayerSession } from "./player-session.ts";
 import { forgetLibraryViewer } from "./viewers.ts";
@@ -6,11 +7,14 @@ import { findVr, type Player, warnOnce } from "./vr-internals.ts";
 
 /** Stash's VR menu, which is there once a player has been set up for VR */
 const VR_MENU = ".vjs-vr-selector";
+const PLAYER = ".video-js";
+
+type PlayerElement = Element & { player?: Player };
 
 const sessions = new WeakMap<Player, PlayerSession>();
 
 function setUp(menu: Element): void {
-  const player = (menu.closest(".video-js") as (Element & { player?: Player }) | null)?.player;
+  const player = menu.closest<PlayerElement>(PLAYER)?.player;
   if (!player || sessions.has(player)) return;
   try {
     const vr = findVr(player);
@@ -18,6 +22,16 @@ function setUp(menu: Element): void {
   } catch (error) {
     warnOnce(`Couldn't set up a player: ${error}`);
   }
+}
+
+/** Sets up what's in part of the page, itself included */
+function setUpIn(part: Element | Document): void {
+  const all = <T extends Element>(selector: string) => [
+    ...(part instanceof Element && part.matches(selector) ? [part as T] : []),
+    ...part.querySelectorAll<T>(selector),
+  ];
+  for (const { player } of all<PlayerElement>(PLAYER)) if (player) watchVrButton(player);
+  for (const menu of all(VR_MENU)) setUp(menu);
 }
 
 function start(): void {
@@ -34,14 +48,10 @@ function start(): void {
 
   new MutationObserver((changes) => {
     for (const { addedNodes } of changes) {
-      for (const node of addedNodes) {
-        if (!(node instanceof Element)) continue;
-        if (node.matches(VR_MENU)) setUp(node);
-        else for (const menu of node.querySelectorAll(VR_MENU)) setUp(menu);
-      }
+      for (const node of addedNodes) if (node instanceof Element) setUpIn(node);
     }
   }).observe(document.documentElement, { childList: true, subtree: true });
-  for (const menu of document.querySelectorAll(VR_MENU)) setUp(menu);
+  setUpIn(document);
 }
 
 start();

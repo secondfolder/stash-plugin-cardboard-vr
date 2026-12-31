@@ -24,11 +24,11 @@ export class HeadTracker {
   private tilt = 0;
   private last?: Quaternion;
 
-  /** Puts the video's centre straight ahead, and level */
-  recentre(head: Quaternion): void {
-    this.tilt = 0;
+  /** Puts the video's centre straight ahead. Level, or wherever the head is facing, for lying down */
+  recentre(head: Quaternion, level = true): void {
     this.last = undefined;
     const [x, y, z] = forward(head);
+    this.tilt = level ? 0 : within(Math.asin(within(y, 1)), MAX_TILT);
     // Looking almost straight up or down, there's no telling which way is ahead
     if (Math.abs(y) < 0.95) this.heading = Math.atan2(-x, -z);
   }

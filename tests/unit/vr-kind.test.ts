@@ -23,8 +23,18 @@ describe("working out the kind of VR", () => {
     expect(kindOf(scenery)).toBe("360 Mono");
   });
 
-  it("doesn't take an ordinary video for one that goes all the way round", () => {
-    expect(kindOf(scenery, { ...VIDEO, width: 1920, height: 1080 })).toBeUndefined();
+  it("puts an ordinary video on a big screen", () => {
+    expect(kindOf(scenery, { ...VIDEO, width: 1920, height: 1080 })).toBe("Screen");
+  });
+
+  it("needs a video that isn't tagged as VR to have a VR video's shape too", () => {
+    const stereo = [{ leftRight: 0.8, topBottom: 0.1 }];
+    const stacked = [{ leftRight: 0.1, topBottom: 0.8 }];
+    expect(guessKind(stereo, VIDEO, false)).toBe("180 LR");
+    expect(guessKind(stereo, { ...VIDEO, width: 1920, height: 1080 }, false)).toBe("Screen");
+    expect(guessKind(stacked, { ...VIDEO, width: 2880, height: 2880 }, false)).toBe("360 TB");
+    expect(guessKind(stacked, { ...VIDEO, width: 1280, height: 720 }, false)).toBe("Screen");
+    expect(guessKind([], { ...VIDEO, name: "holiday LR.mp4" }, false)).toBe("Screen");
   });
 
   it("goes by the name when the frames are too plain", () => {

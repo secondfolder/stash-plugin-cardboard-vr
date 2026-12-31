@@ -1,0 +1,265 @@
+import { drawMenu, drawNote, drawPointer } from "./draw.ts";
+import { FlickDetector } from "./flick.ts";
+import type { IconName } from "./icons.ts";
+import { type Action, clock, HEIGHT, type Page, Stare, tileAt, tilesFor, timelineAt, WIDTH } from "./menu.ts";
+import { Panel } from "./panel.ts";
+import { offsetFrom, type Quaternion } from "./quaternion.ts";
+import { findParts } from "./three-parts.ts";
+import type { VideoActions } from "./video-actions.ts";
+import { type Vr, warnOnce } from "./vr-internals.ts";
+import type { Screening } from "./vr-kind.ts";
+import { speedFor, Winder } from "./winder.ts";
+
+/** What it asks of whatever's showing the video */
+export interface Showing {
+  screening(): Screening | undefined;
+  show(as: Screening): void;
+  resize(by: number): void;
+  recentre(head: Quaternion): void;
+  exit(): void;
+}
+
+const STARE_MS = 1000;
+/** Choosing a time takes more care */
+const TIMELINE_STARE_MS = 1300;
+/** Eyes and heads wander by this much of the timeline */
+const TIMELINE_WANDER = 0.02;
+const LOOKED_AWAY_MS = 700;
+/** How far past the menu's edges counts as looking away, in its pixels. About 9° */
+const AWAY = 200;
+const NOTE_MS = 1000;
+const MENU_DEGREES = 50;
+const RESIZE_STEP = 1.1;
+/** Winding's Done button is this far down, and looking down at it plays normally */
+const DONE_BELOW = 24;
+const LOOKING_DOWN = -12;
+const POINTER_PX = 96;
+const NOTE_PX = { width: 640, height: 88 };
+
+type Panels = { menu: Panel; pointer: Panel; note: Panel };
+
+/** Controls the video by moving the head: flicks to skip, and a menu worked by staring */
+export class HeadControls {
+  private panels?: Panels;
+  private flicks = new FlickDetector();
+  private page?: Page;
+  /** Where the head was when the menu opened */
+  private openedFrom: Quaternion = [0, 0, 0, 1];
+  private stare = new Stare<string>(STARE_MS);
+  private timeStare = new Stare<number>(TIMELINE_STARE_MS, (a, b) => Math.abs(a - b) < TIMELINE_WANDER);
+  private awaySince?: number;
+  private winder?: Winder;
+  private noteUntil = 0;
+  private noteText = "";
+  /** What's drawn, to draw only what's changed */
+  private drawn = "";
+  private pointerStep = -1;
+
+  constructor(
+    private readonly actions: VideoActions,
+    private readonly showing: Showing,
+  ) {}
+
+  /** The VR player has started, with a new scene for it all to be put in */
+  attach(vr: Vr): void {
+    this.close();
+    this.panels = undefined;
+    const parts = findParts(vr);
+    if (!parts) return warnOnce("The VR library has changed, so there are no head controls.");
+    this.panels = {
+      menu: new Panel(parts, vr, WIDTH, HEIGHT, MENU_DEGREES, 10),
+      note: new Panel(parts, vr, NOTE_PX.width, NOTE_PX.height, 26, 11),
+      pointer: new Panel(parts, vr, POINTER_PX, POINTER_PX, 3.5, 12),
+    };
+    this.drawn = "";
+    this.pointerStep = -1;
+    this.noteText = "";
+  }
+
+  /** Whether the head is being used for this, so looking around shouldn't also drag the video */
+  get busy(): boolean {
+    return this.page !== undefined;
+  }
+
+  close(): void {
+    this.winder?.stop();
+    this.winder = undefined;
+    this.page = undefined;
+    if (!this.panels) return;
+    this.panels.menu.visible = false;
+    this.panels.pointer.visible = false;
+    this.panels.note.visible = false;
+  }
+
+  /** Call for every frame, with where the head is and how that becomes where the camera is */
+  frame(head: Quaternion, toCamera: (head: Quaternion) => Quaternion, now: number): void {
+    const { panels } = this;
+    if (!panels) return;
+    const camera = toCamera(head);
+    const found = this.flicks.add(head, now);
+    if (found?.flick === "nod") {
+      if (!this.page) this.open("main", found.from, toCamera(found.from));
+      else if (this.page === "wind") this.close();
+    } else if (found && !this.page) {
+      this.tell(this.actions.skip(found.flick === "right" ? 1 : -1, now), now);
+      panels.note.place(camera, 12);
+    }
+    if (this.page === "wind") this.wind(head, camera, now);
+    if (this.page) this.look(camera, now);
+    if (now > this.noteUntil) panels.note.visible = false;
+  }
+
+  private open(page: Page, from: Quaternion, camera: Quaternion): void {
+    void this.actions.prepare();
+    this.openedFrom = from;
+    this.awaySince = undefined;
+    this.panels?.menu.place(camera);
+    this.turnTo(page);
+  }
+
+  private turnTo(page: Page): void {
+    this.page = page;
+    // Whatever's now under the pointer wasn't what was chosen
+    this.stare = new Stare(STARE_MS);
+    this.stare.hold();
+    this.drawn = "";
+    if (!this.panels) return;
+    this.panels.menu.visible = true;
+    this.panels.pointer.visible = true;
+  }
+
+  private tell(words: string, now: number, icon?: IconName): void {
+    const { note } = this.panels ?? {};
+    if (!note) return;
+    if (`${icon}${words}` !== this.noteText) {
+      drawNote(note.context, note.width, note.height, words, icon);
+      note.drawn();
+      this.noteText = `${icon}${words}`;
+    }
+    note.visible = true;
+    this.noteUntil = now + NOTE_MS;
+  }
+
+  private wind(head: Quaternion, camera: Quaternion, now: number): void {
+    const { left, up } = offsetFrom(this.openedFrom, head);
+    const speed = up < LOOKING_DOWN ? 1 : speedFor(-left);
+    this.winder?.wind(speed, now);
+    const time = clock(this.winder?.time ?? 0);
+    if (speed === 1) this.tell(`Look left or right   ${time}`, now);
+    else this.tell(`${Math.round(Math.abs(speed))}×   ${time}`, now, speed > 0 ? "forward" : "wind");
+    this.panels?.note.place(camera, 10);
+  }
+
+  private look(camera: Quaternion, now: number): void {
+    const { panels, page } = this;
+    if (!panels || !page) return;
+    const { player } = this.actions;
+    const screening = this.showing.screening();
+    const at = panels.menu.lookedAt(camera);
+    if (page !== "wind" && this.lookedAway(at, now)) return this.close();
+
+    const tiles = tilesFor(page, {
+      paused: player.paused(),
+      muted: player.muted(),
+      hasNext: this.actions.hasNext,
+      hasPrevious: this.actions.hasPrevious,
+      hasMarkers: this.actions.hasMarkers,
+      screening,
+    });
+    const tile = at && tileAt(tiles, at.x, at.y);
+    const part = at && page === "timeline" ? timelineAt(at.x, at.y) : undefined;
+    const [time, duration] = [player.currentTime(), player.duration() || 0];
+
+    const drawing = JSON.stringify([
+      page,
+      tiles,
+      tile?.label,
+      part?.toFixed(3),
+      Math.floor(time),
+      duration,
+      !!this.actions.sprites,
+    ]);
+    if (drawing !== this.drawn) {
+      this.drawn = drawing;
+      const { sprites } = this.actions;
+      drawMenu(panels.menu.context, page, tiles, tile, { time, duration, lookedAt: part, sprites, screening });
+      panels.menu.drawn();
+    }
+
+    const onTile = this.stare.look(tile?.label, now, tile?.repeats);
+    const onTime = this.timeStare.look(part, now);
+    this.point(camera, Math.max(onTile.progress, onTime.progress));
+    if (onTime.chosen && part !== undefined) this.actions.seek(part * duration);
+    if (onTile.chosen && tile) this.act(tile.action, camera, now);
+  }
+
+  private lookedAway(at: { x: number; y: number } | undefined, now: number): boolean {
+    const near = at && at.x > -AWAY && at.x < WIDTH + AWAY && at.y > -AWAY && at.y < HEIGHT + AWAY;
+    if (near) this.awaySince = undefined;
+    else this.awaySince ??= now;
+    return this.awaySince !== undefined && now - this.awaySince > LOOKED_AWAY_MS;
+  }
+
+  private point(camera: Quaternion, progress: number): void {
+    const { pointer } = this.panels ?? {};
+    if (!pointer) return;
+    pointer.place(camera);
+    const step = Math.round(progress * 24);
+    if (step === this.pointerStep) return;
+    this.pointerStep = step;
+    drawPointer(pointer.context, POINTER_PX, step / 24);
+    pointer.drawn();
+  }
+
+  private act(action: Action, camera: Quaternion, now: number): void {
+    const { actions, showing } = this;
+    const say = (words: string | undefined) => {
+      if (!words) return;
+      this.tell(words, performance.now());
+      this.panels?.note.place(camera, 12);
+    };
+    switch (action.do) {
+      case "open":
+        return this.turnTo(action.page);
+      case "close":
+        return this.close();
+      case "pause":
+        return actions.togglePlaying();
+      case "mute":
+        return actions.toggleMuted();
+      case "marker":
+        return say(actions.nextMarker());
+      case "o":
+        return void actions.addO().then(say);
+      case "bigger":
+        return showing.resize(RESIZE_STEP);
+      case "smaller":
+        return showing.resize(1 / RESIZE_STEP);
+      case "next":
+        this.close();
+        return actions.next();
+      case "previous":
+        this.close();
+        return actions.previous();
+      case "recentre":
+        this.close();
+        return showing.recentre(this.openedFrom);
+      case "exit":
+        this.close();
+        return showing.exit();
+      case "show":
+        this.close();
+        return showing.show(action.as);
+      case "wind":
+        this.winder = new Winder(actions.player);
+        this.panels?.menu.place(this.menuFacing(camera), DONE_BELOW);
+        this.turnTo("wind");
+        return this.wind(this.openedFrom, camera, now);
+    }
+  }
+
+  /** Where the camera faces when the head is where it was as the menu opened */
+  private menuFacing(camera: Quaternion): Quaternion {
+    return this.panels?.menu.direction ?? camera;
+  }
+}
