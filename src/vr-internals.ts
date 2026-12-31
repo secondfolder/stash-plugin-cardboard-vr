@@ -27,7 +27,7 @@ export interface Vr {
   /** Made anew each time the VR player starts, and still set after it's been removed from the page */
   renderedCanvas?: HTMLCanvasElement;
   initialized_?: boolean;
-  /** "NONE" when it's off */
+  /** "NONE" when it's off, and "AUTO" until a video has loaded */
   currentProjection_?: string;
   init(): void;
   on(event: string, listener: () => void): void;

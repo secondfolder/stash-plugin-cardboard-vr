@@ -68,9 +68,13 @@ async function framesFromVideo(video: HTMLVideoElement): Promise<Likeness[]> {
   return frames;
 }
 
+/** Which of Stash's scenes the player's video is */
+export const sceneOf = (video: HTMLVideoElement): string | undefined =>
+  /\/scene\/(\d+)\/stream/.exec(video.currentSrc || video.src)?.[1];
+
 /** Works out what kind of VR the player's video is. Undefined if it can't tell */
 export async function detectKind(video: HTMLVideoElement): Promise<Kind | undefined> {
-  const id = /\/scene\/(\d+)\/stream/.exec(video.currentSrc || video.src)?.[1];
+  const id = sceneOf(video);
   const query = "query ($id: ID!) { findScene(id: $id) { files { basename width height } paths { sprite vtt } } }";
   const scene = id ? (await graphql<{ findScene?: Scene }>(query, { id })).findScene : undefined;
 

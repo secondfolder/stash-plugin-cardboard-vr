@@ -68,13 +68,20 @@ test("everything can be tapped with the phone upright, even for a long video", a
     expect(button.width).toBeGreaterThan(20);
     expect(button.x + button.width).toBeLessThanOrEqual(bar.x + bar.width + 0.5);
   };
-  await fits(".cardboard-vr-detect");
+  await fits(".vjs-fullscreen-control");
   await page.screenshot({ path: test.info().outputPath("off.png") });
   // The narrowest iPhone with a current iOS
   await page.setViewportSize({ width: 375, height: 667 });
-  await fits(".cardboard-vr-detect");
+  await fits(".vjs-fullscreen-control");
   await page.setViewportSize({ width: 393, height: 852 });
-  await click(".vjs-vr-selector > button");
+  await page.locator(".vjs-vr-selector > button").evaluate(async (button) => {
+    button.dispatchEvent(new Event("touchstart", { bubbles: true, cancelable: true }));
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    const end = new Event("touchend", { bubbles: true, cancelable: true });
+    button.dispatchEvent(end);
+    // As a browser does
+    if (!end.defaultPrevented) (button as HTMLElement).click();
+  });
   await page.screenshot({ path: test.info().outputPath("menu.png") });
   await click(".vjs-vr-selector .vjs-menu-item:has-text('180 LR')");
   await expect.poll(() => cardboard.presenting()).toBe(true);
@@ -83,9 +90,9 @@ test("everything can be tapped with the phone upright, even for a long video", a
 
   await page.evaluate(() => window.player.userActive(true));
   await page.screenshot({ path: test.info().outputPath("bar.png") });
-  await expect(page.locator(".cardboard-vr-detect")).toBeHidden();
-  await fits(".vjs-button-vr");
-  await click(".vjs-button-vr");
+  await expect(page.locator(".vjs-button-vr")).toBeHidden();
+  await fits(".vjs-vr-selector");
+  await click(".vjs-vr-selector > button");
   await expect.poll(() => cardboard.presenting()).toBe(true);
   expect(cardboard.errors).toEqual([]);
 });
@@ -100,13 +107,13 @@ test("one tap works out the kind of VR and goes in, with or without sprites", as
   const cardboard = new CardboardPage(page, stash.url, { videoJs: "", videoJsVr: "" });
   const tapDetect = async (id: string) => {
     await page.goto(`${stash.url}/scenes/${id}`);
-    await page.locator(".cardboard-vr-detect").waitFor({ state: "attached" });
+    await page.locator(".cardboard-vr-one-button .vjs-vr-selector > button").waitFor({ state: "attached" });
     await page.evaluate(() => {
       const element = document.getElementById("VideoJsPlayer") as unknown as { player: Window["player"] };
       window.player = element.player;
       window.player.muted(true);
       window.player.loop(true);
-      document.querySelector<HTMLElement>(".cardboard-vr-detect")?.click();
+      document.querySelector<HTMLElement>(".vjs-vr-selector > button")?.click();
     });
   };
   const projection = () => page.evaluate(() => window.player.vr().currentProjection_);
@@ -120,6 +127,11 @@ test("one tap works out the kind of VR and goes in, with or without sprites", as
   const generated = stash.generateSprites();
   await tapDetect(stash.sceneId);
   await expect(page.getByText("Couldn't tell what kind of VR this is")).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator(".vjs-vr-selector .vjs-menu-content")).toBeVisible();
+  // It'd be in the bar, faded out with it, once the video's been playing a while
+  await expect(page.locator(".video-js")).toHaveClass(/vjs-user-inactive/);
+  await expect(page.locator(".vjs-control-bar")).toHaveCSS("opacity", "1");
+  await page.screenshot({ path: test.info().outputPath("unsure.png") });
   expect(await cardboard.presenting()).toBe(false);
   await generated;
 

@@ -4,7 +4,8 @@ A plugin for [Stash](https://github.com/stashapp/stash) that makes its VR player
 
 **Not released yet.**
 
-- The Cardboard button, at the end of the player's bar, works out what kind of VR the video is and goes into Cardboard mode, in one tap. If it can't tell, or gets it wrong, choose the kind from the player's VR menu.
+- Tap the player's VR button. It works out what kind of VR the video is and goes into Cardboard mode.
+- Press and hold the VR button for Stash's usual menu, to choose the kind yourself or turn VR off. The menu also opens if it can't tell the kind.
 - The picture follows your head, including when you lean it.
 - On 180° video, looking past the edge pulls the video along. Use that to move it to wherever is comfortable.
 - The lenses line up on newer iPhones, and you can set the distance between them.
@@ -28,13 +29,13 @@ In Stash, under Settings > Plugins:
 | Setting                                  | What it does                                                                                                                                |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | Distance between lenses (mm)             | Measure your headset from the middle of one lens to the middle of the other. 0 is a standard Cardboard (64 mm). Change it if you see double |
-| Don't enter Cardboard mode automatically | Choosing a kind of VR then only changes the video                                                                                           |
+| Don't enter Cardboard mode automatically | Choosing a kind of VR from the menu then only changes the video                                                                             |
 
 The gear in Cardboard mode chooses between the two standard Cardboard headsets and your own lens distance.
 
 ### How it works out the kind of VR
 
-Stash offers three kinds. In 180 LR video the left half of the picture looks like the right, and in 360 TB the top looks like the bottom. It compares them in the small frames Stash generates for the progress bar (sprites), or in the video itself if there are none. After that it goes by words in the file's name, such as `LR` or `TB`. The buttons only show on videos with the VR tag that's set in Stash's settings.
+Stash offers three kinds. In 180 LR video the left half of the picture looks like the right, and in 360 TB the top looks like the bottom. It compares them in the small frames Stash generates for the progress bar (sprites), or in the video itself if there are none. After that it goes by words in the file's name, such as `LR` or `TB`. The VR button only shows on videos with the VR tag that's set in Stash's settings.
 
 ### Known problems
 

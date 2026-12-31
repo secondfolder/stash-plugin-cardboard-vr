@@ -1,4 +1,4 @@
-import { detectKind } from "./detect-kind.ts";
+import { detectKind, sceneOf } from "./detect-kind.ts";
 import { hasMotion, readyDisplay } from "./display.ts";
 import { HeadTracker } from "./head-tracking.ts";
 import { askForMotion, motionMessage } from "./motion-permission.ts";
@@ -16,6 +16,7 @@ import {
   warnOnce,
 } from "./vr-internals.ts";
 import { applyViewer } from "./viewers.ts";
+import { VrButton } from "./vr-button.ts";
 
 type State = "idle" | "presenting" | "restarting";
 
@@ -25,8 +26,7 @@ const SETTLE_AFTER_ENTERING_MS = 1200;
 const SETTLE_AFTER_TURNING_MS = 700;
 
 const VR_CHOICE = ".vjs-vr-selector .vjs-menu-item:not(:last-child)";
-/** The library's own is only there once a kind of VR has been chosen. Until then, ours takes its place */
-const CARDBOARD_BUTTON = ".vjs-button-vr, .cardboard-vr-detect";
+const VR_BUTTON = ".vjs-vr-selector > button";
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const isSideways = () => window.innerWidth > window.innerHeight;
@@ -47,6 +47,10 @@ export class PlayerSession {
   private undo: (() => void)[] = [];
   private undoWhenEntering?: () => void;
   private projection?: string;
+  /** The scene whose kind of VR was chosen or worked out. Stash keeps the choice for the next one, which may differ */
+  private chosenFor?: string;
+  private detecting = false;
+  private entering = false;
   private tracker = new HeadTracker();
   /** Whether the video has been put in front of the viewer since entering */
   private centred = false;
@@ -75,7 +79,7 @@ export class PlayerSession {
       queueMicrotask(() => this.dispose());
     });
 
-    this.addDetectButton();
+    this.vrButton = new VrButton(player.el(), () => void this.enterFromButton());
 
     void loadSettings();
     if (vr.initialized_) this.started();
@@ -85,52 +89,60 @@ export class PlayerSession {
   private readonly tapped = (event: Event): void => {
     const target = event.target instanceof Element ? event.target : undefined;
     // Opening the menu, or choosing from it
-    if (target?.closest(`.vjs-vr-selector, ${CARDBOARD_BUTTON}`)) void loadSettings();
-    if (!target?.closest(`${VR_CHOICE}, ${CARDBOARD_BUTTON}`)) return;
+    if (target?.closest(".vjs-vr-selector")) void loadSettings();
+    if (!target?.closest(`${VR_CHOICE}, ${VR_BUTTON}`)) return;
     void askForMotion().then((access) => {
       const message = motionMessage(access);
       if (message) showMessage(message);
     });
   };
 
-  /** Goes into Cardboard mode in one tap, working out the kind of VR. The stylesheet shows it only when it's of use */
-  private addDetectButton(): void {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "cardboard-vr-detect vjs-control vjs-button";
-    button.title = "Cardboard VR";
-    button.setAttribute("aria-label", button.title);
-    button.addEventListener("click", () => {
-      if (button.disabled) return;
-      button.disabled = true;
-      void this.detectAndEnter().finally(() => {
-        button.disabled = false;
-      });
-    });
-    this.player.el().querySelector(".vjs-control-bar")?.append(button);
-  }
+  private readonly vrButton: VrButton;
 
-  private async detectAndEnter(): Promise<void> {
+  /** Goes into Cardboard mode in one tap, working out the kind of VR if this video's hasn't been chosen yet */
+  private async enterFromButton(): Promise<void> {
     const video = this.player.el().querySelector("video");
-    if (!video) return;
+    if (!video || this.detecting) return;
+    if (this.isOn() && this.chosenFor === sceneOf(video)) return this.enter();
     // Now, while it's still the viewer's tap. It may also be needed for there to be a picture to look at
-    if (!this.player.hasStarted?.()) this.player.play()?.catch(() => {});
-    const source = video.currentSrc;
+    this.startPlaying();
+    const [scene, projection] = [sceneOf(video), this.chosen()];
+    this.detecting = true;
+    this.vrButton.busy = true;
     const kind = await detectKind(video).catch((error) => warnOnce(`Couldn't look at the video: ${error}`));
-    const isOff = (this.vr.currentProjection_ ?? "NONE") === "NONE";
+    this.detecting = false;
+    this.vrButton.busy = false;
     // The viewer chose for themselves meanwhile, or went to another video
-    if (this.disposed || !isOff || (source && video.currentSrc !== source)) return;
+    if (this.disposed || this.chosen() !== projection) return;
+    // A video that hasn't started may not have had its address yet
+    if (scene && sceneOf(video) !== scene) return;
 
-    const menu = this.player.el().querySelector(".vjs-vr-selector");
-    const items = [...(menu?.querySelectorAll<HTMLElement>(".vjs-menu-item") ?? [])];
+    const items = [...this.player.el().querySelectorAll<HTMLElement>(".vjs-vr-selector .vjs-menu-item")];
     const item = kind && items.find(({ textContent }) => textContent?.trim().startsWith(kind));
     if (!item) {
-      showMessage("Couldn't tell what kind of VR this is. Choose it from the VR menu.");
+      showMessage("Couldn't tell what kind of VR this is. Choose it from the menu.");
+      this.vrButton.openMenu();
       return;
     }
     // By way of the menu, so that it shows what was chosen
     item.click();
-    if (!settings().enterAutomatically) void this.enter();
+    this.chosenFor = sceneOf(video);
+    void this.enter();
+  }
+
+  /** The projection, or undefined if VR is off. The library starts with "AUTO", and makes it "NONE" as a video loads */
+  private chosen(): string | undefined {
+    const projection = this.vr.currentProjection_;
+    return projection === "NONE" || projection === "AUTO" ? undefined : projection;
+  }
+
+  private isOn(): boolean {
+    return this.chosen() !== undefined;
+  }
+
+  /** Only a tap can start a video, so this has to come before waiting for anything */
+  private startPlaying(): void {
+    if (!this.player.hasStarted?.()) this.player.play()?.catch(() => {});
   }
 
   /** The VR player has started, or started again, with a new canvas */
@@ -169,14 +181,18 @@ export class PlayerSession {
     const projection = this.vr.currentProjection_;
     if (projection === this.projection) return;
     this.projection = projection;
-    if (projection && projection !== "NONE" && settings().enterAutomatically) void this.enter();
+    const video = this.player.el().querySelector("video");
+    this.chosenFor = video ? sceneOf(video) : undefined;
+    if (this.isOn() && settings().enterAutomatically) void this.enter();
   }
 
   private async enter(): Promise<void> {
-    if (this.state !== "idle") return;
-    // Now, while it's still the viewer's tap. Without one, the browser won't
-    if (!this.player.hasStarted?.()) this.player.play()?.catch(() => {});
-    if ((await this.ready()) && this.state === "idle" && !presentedCanvas(this.display)) {
+    if (this.state !== "idle" || this.entering) return;
+    this.startPlaying();
+    this.entering = true;
+    const ready = await this.ready();
+    this.entering = false;
+    if (ready && this.state === "idle" && !presentedCanvas(this.display)) {
       window.dispatchEvent(new Event("vrdisplayactivate"));
     }
   }

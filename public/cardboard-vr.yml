@@ -16,5 +16,5 @@ settings:
     type: NUMBER
   stayOut:
     displayName: Don't enter Cardboard mode automatically
-    description: Choosing a kind of VR then only changes the video. Use the player's Cardboard button to enter.
+    description: Choosing a kind of VR from the menu then only changes the video. Tapping the VR button still enters.
     type: BOOLEAN

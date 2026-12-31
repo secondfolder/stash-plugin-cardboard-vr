@@ -52,6 +52,7 @@ Stash plays VR with [videojs-vr](https://github.com/blaineam/videojs-vr), which 
 
 ## Stash's page
 
-- Stash doesn't load the VR library's stylesheet, so the Cardboard button has no icon.
+- Stash doesn't load the VR library's stylesheet, so its Cardboard button has no icon. The plugin hides it, as Stash's VR button does its job.
+- video.js acts on a button's touches, and stops the click that would follow. So `VrButton` keeps the touches from it.
 - On an upright phone the player's bar is too narrow for a long video, and the VR buttons are what falls off.
 - Stash's bottom bar and the player's controls are above the picture in Cardboard mode.
