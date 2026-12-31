@@ -33,6 +33,8 @@ const RESIZE_STEP = 1.1;
 /** Winding's Done button is this far down, and looking down at it plays normally */
 const DONE_BELOW = 24;
 const LOOKING_DOWN = -12;
+/** Each one draws the whole menu again */
+const PROGRESS_STEPS = 24;
 const POINTER_PX = 96;
 const NOTE_PX = { width: 640, height: 88 };
 
@@ -170,8 +172,12 @@ export class HeadControls {
     const part = at && page === "timeline" ? timelineAt(at.x, at.y) : undefined;
     const [time, duration] = [player.currentTime(), player.duration() || 0];
 
+    const onTile = this.stare.look(tile?.label, now, tile?.repeats);
+    const onTime = this.timeStare.look(part, now);
+    const progress = Math.round(onTile.progress * PROGRESS_STEPS) / PROGRESS_STEPS;
     const drawing = JSON.stringify([
       page,
+      progress,
       tiles,
       tile?.label,
       part?.toFixed(3),
@@ -182,13 +188,19 @@ export class HeadControls {
     if (drawing !== this.drawn) {
       this.drawn = drawing;
       const { sprites } = this.actions;
-      drawMenu(panels.menu.context, page, tiles, tile, { time, duration, lookedAt: part, sprites, screening });
+      drawMenu(
+        panels.menu.context,
+        page,
+        tiles,
+        tile,
+        { time, duration, lookedAt: part, sprites, screening },
+        progress,
+      );
       panels.menu.drawn();
     }
 
-    const onTile = this.stare.look(tile?.label, now, tile?.repeats);
-    const onTime = this.timeStare.look(part, now);
-    this.point(camera, Math.max(onTile.progress, onTime.progress));
+    // Tiles have a bar of their own
+    this.point(camera, onTime.progress);
     if (onTime.chosen && part !== undefined) this.actions.seek(part * duration);
     if (onTile.chosen && tile) this.act(tile.action, camera, now);
   }
@@ -204,10 +216,10 @@ export class HeadControls {
     const { pointer } = this.panels ?? {};
     if (!pointer) return;
     pointer.place(camera);
-    const step = Math.round(progress * 24);
+    const step = Math.round(progress * PROGRESS_STEPS);
     if (step === this.pointerStep) return;
     this.pointerStep = step;
-    drawPointer(pointer.context, POINTER_PX, step / 24);
+    drawPointer(pointer.context, POINTER_PX, step / PROGRESS_STEPS);
     pointer.drawn();
   }
 

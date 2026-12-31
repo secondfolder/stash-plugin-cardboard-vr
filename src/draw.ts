@@ -88,12 +88,30 @@ function drawTimeline(context: CanvasRenderingContext2D, timeline: Timeline): vo
   text(context, clock(at), Math.max(100, Math.min(WIDTH - 100, place)), 212, 38);
 }
 
+const BAR = { height: 14, margin: 22 };
+
+/** Along the bottom of a tile */
+function drawProgress(context: CanvasRenderingContext2D, tile: Tile, progress: number): void {
+  const { height, margin } = BAR;
+  const width = tile.width - 2 * margin;
+  const bar = { x: tile.x + margin, y: tile.y + tile.height - margin - height / 2, width, height };
+  context.fillStyle = "rgb(255 255 255 / 30%)";
+  roundedBox(context, bar, height / 2);
+  context.fill();
+  if (!progress) return;
+  context.fillStyle = "white";
+  roundedBox(context, { ...bar, width: Math.max(height, width * progress) }, height / 2);
+  context.fill();
+}
+
 export function drawMenu(
   context: CanvasRenderingContext2D,
   page: Page,
   tiles: Tile[],
   lookedAt: Tile | undefined,
   timeline: Timeline,
+  /** How much of the time it takes to choose it has passed */
+  progress: number,
 ): void {
   context.clearRect(0, 0, WIDTH, HEIGHT);
   for (const tile of tiles) {
@@ -106,8 +124,9 @@ export function drawMenu(
       context.stroke();
     }
     const [x, y] = [tile.x + tile.width / 2, tile.y + tile.height / 2];
-    if (tile.icon) icon(context, tile.icon, x, y - 24, 80);
-    text(context, tile.label, x, tile.icon ? y + 58 : y, 34);
+    if (tile.icon) icon(context, tile.icon, x, y - 32, 80);
+    text(context, tile.label, x, tile.icon ? y + 42 : y - 6, 34);
+    if (tile === lookedAt) drawProgress(context, tile, progress);
   }
   if (page === "timeline") drawTimeline(context, timeline);
   else if (page !== "wind") {

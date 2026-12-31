@@ -36,6 +36,21 @@ describe("flicks of the head", () => {
     expect(flicksIn([still, ...flick(0, -20), still])).toEqual(["nod"]);
   });
 
+  it("takes smaller, slower and less straight nods than it does flicks to the side", () => {
+    expect(flicksIn([still, ...flick(0, 8), still])).toEqual(["nod"]);
+    expect(flicksIn([still, ...flick(0, -15, 420), still])).toEqual(["nod"]);
+    expect(flicksIn([still, ...flick(10, 15), still])).toEqual(["nod"]);
+    expect(flicksIn([still, ...flick(8, 0), still])).toEqual([]);
+    expect(flicksIn([still, ...flick(15, 0, 420), still])).toEqual([]);
+    expect(flicksIn([still, ...flick(15, 10), still])).toEqual([]);
+  });
+
+  it("doesn't take looking down for a nod", () => {
+    const down = (ms: number) => ({ to: [0, -25] as [number, number], ms });
+    expect(flicksIn([still, down(400), down(900), { to: [0, 0], ms: 400 }, still])).toEqual([]);
+    expect(flicksIn([still, ...flick(0, 4), still])).toEqual([]);
+  });
+
   it("works lying on your back", () => {
     expect(flicksIn([still, ...flick(25), still], aboutX(85 * DEGREES))).toEqual(["left"]);
   });
