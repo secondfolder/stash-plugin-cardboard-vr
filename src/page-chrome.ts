@@ -19,6 +19,31 @@ export function coverScreen(): () => void {
   };
 }
 
+/** Lets the stylesheet know that Cardboard mode is on, and holds the hint it shows while the phone is upright */
+export function showOnlyVideo(): () => void {
+  const root = document.documentElement;
+  const hint = document.createElement("div");
+  hint.className = "cardboard-vr-turn";
+  hint.textContent = "Turn your phone sideways";
+  document.body.append(hint);
+  root.classList.add("cardboard-vr-on");
+  return () => {
+    root.classList.remove("cardboard-vr-on");
+    hint.remove();
+  };
+}
+
+const MESSAGE_MS = 8000;
+export function showMessage(text: string): void {
+  document.querySelector(".cardboard-vr-message")?.remove();
+  const message = document.createElement("div");
+  message.className = "cardboard-vr-message";
+  message.setAttribute("role", "status");
+  message.textContent = text;
+  document.body.append(message);
+  setTimeout(() => message.remove(), MESSAGE_MS);
+}
+
 /**
  * Entering Cardboard mode makes the player fill the window twice over. The second time, video.js takes "no scrolling" to
  * be the page's normal state, and goes back to that on leaving, so the page can't scroll any more. So only do it once.

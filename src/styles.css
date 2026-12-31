@@ -1,0 +1,71 @@
+/* The Cardboard button's icon, which is in a stylesheet Stash doesn't load. A phone in a headset, to tell it from the VR
+   menu's plain headset */
+.cardboard-vr .video-js .vjs-button-vr {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M3 9h18v10h-6l-1.5-3h-3L9 19H3z'/%3E%3Cpath d='M6 9V5h12v4'/%3E%3Ccircle cx='7.5' cy='13.5' r='1.4'/%3E%3Ccircle cx='16.5' cy='13.5' r='1.4'/%3E%3C/svg%3E")
+    center / 1.7em no-repeat;
+}
+
+/* Upright, the bar is too narrow for a video over an hour long, and what falls off its end is the VR buttons. So leave
+   out how long the video is, and close the rest up */
+@media (max-width: 576px) {
+  .cardboard-vr .video-js .vjs-control-bar:has(.vjs-vr-selector) {
+    .vjs-duration,
+    .vjs-time-divider {
+      display: none;
+    }
+
+    .vjs-control:not(.vjs-progress-control, .vjs-time-control, .vjs-playback-rate) {
+      width: 2.2em;
+    }
+  }
+}
+
+/* In Cardboard mode there's only the picture. The player's buttons would be across both eyes */
+.cardboard-vr-on .video-js .vjs-control-bar,
+.cardboard-vr-on .video-js .vjs-touch-overlay,
+.cardboard-vr-on .video-js .vjs-big-play-button {
+  display: none !important;
+}
+
+.cardboard-vr-on .top-nav {
+  z-index: 0 !important;
+}
+
+.cardboard-vr-turn,
+.cardboard-vr-message {
+  position: fixed;
+  z-index: 2147483647;
+  color: white;
+  font:
+    600 1.1rem / 1.4 -apple-system,
+    sans-serif;
+  text-align: center;
+  pointer-events: none;
+}
+
+.cardboard-vr-turn {
+  display: none;
+}
+
+@media (orientation: portrait) {
+  /* Leaves the back arrow, top left, in the clear */
+  .cardboard-vr-on .cardboard-vr-turn {
+    display: grid;
+    place-content: center;
+    inset: 90px 0 0;
+    padding: 2rem;
+    background: rgb(0 0 0 / 80%);
+  }
+}
+
+.cardboard-vr-message {
+  right: 1rem;
+  bottom: calc(1rem + env(safe-area-inset-bottom));
+  left: 1rem;
+  max-width: 30rem;
+  margin: auto;
+  padding: 0.8rem 1rem;
+  border-radius: 0.6rem;
+  background: rgb(0 0 0 / 85%);
+}

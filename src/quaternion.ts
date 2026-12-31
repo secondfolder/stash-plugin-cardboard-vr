@@ -1,0 +1,29 @@
+/** Rotations as [x, y, z, w], and only the sums head tracking needs. x points right, y up and z backwards */
+export type Quaternion = readonly [number, number, number, number];
+export type Vector = readonly [number, number, number];
+
+export const DEGREES = Math.PI / 180;
+
+export function multiply(a: Quaternion, b: Quaternion): Quaternion {
+  return [
+    a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+    a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+    a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+    a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
+  ];
+}
+
+export const aboutX = (angle: number): Quaternion => [Math.sin(angle / 2), 0, 0, Math.cos(angle / 2)];
+export const aboutY = (angle: number): Quaternion => [0, Math.sin(angle / 2), 0, Math.cos(angle / 2)];
+export const aboutZ = (angle: number): Quaternion => [0, 0, Math.sin(angle / 2), Math.cos(angle / 2)];
+
+/** Which way it faces */
+export function forward([x, y, z, w]: Quaternion): Vector {
+  return [-2 * (x * z + w * y), -2 * (y * z - w * x), 2 * (x * x + y * y) - 1];
+}
+
+/** The angle between two rotations */
+export function angleBetween(a: Quaternion, b: Quaternion): number {
+  const dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+  return 2 * Math.acos(Math.min(1, Math.abs(dot)));
+}

@@ -1,11 +1,33 @@
-import { coverScreen, fillWindowOnce, keepScreenOn, releaseWindow } from "./page-chrome.ts";
-import { addGetInverse, guardVertexArray } from "./render-fixes.ts";
-import { type Display, findDisplay, type Player, presentedCanvas, type Vr, warnOnce } from "./vr-internals.ts";
+import { hasMotion, readyDisplay } from "./display.ts";
+import { HeadTracker } from "./head-tracking.ts";
+import { askForMotion, motionMessage } from "./motion-permission.ts";
+import { coverScreen, fillWindowOnce, keepScreenOn, releaseWindow, showMessage, showOnlyVideo } from "./page-chrome.ts";
+import type { Quaternion } from "./quaternion.ts";
+import { addGetInverse } from "./render-fixes.ts";
+import { loadSettings, settings } from "./settings.ts";
+import {
+  type Controls,
+  type Display,
+  headOrientation,
+  type Player,
+  presentedCanvas,
+  type Vr,
+  warnOnce,
+} from "./vr-internals.ts";
+import { applyViewer } from "./viewers.ts";
 
 type State = "idle" | "presenting" | "restarting";
 
-const RESTART_TIMEOUT_MS = 5000;
+const READY_TIMEOUT_MS = 5000;
+/** How long the phone takes to be put where it'll stay, after entering and after being turned sideways */
+const SETTLE_AFTER_ENTERING_MS = 1200;
+const SETTLE_AFTER_TURNING_MS = 700;
+
+const VR_CHOICE = ".vjs-vr-selector .vjs-menu-item:not(:last-child)";
+const CARDBOARD_BUTTON = ".vjs-button-vr";
+
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const isSideways = () => window.innerWidth > window.innerHeight;
 
 /**
  * Looks after one player's Cardboard mode, from when the player is found until it's disposed.
@@ -19,14 +41,20 @@ export class PlayerSession {
   private disposed = false;
   /** The canvases this player has drawn on, to tell its Cardboard mode from another player's */
   private readonly canvases = new WeakMap<HTMLCanvasElement, string | null>();
+  private readonly ourControls = new WeakSet<Controls>();
   private undo: (() => void)[] = [];
   private undoWhenEntering?: () => void;
+  private projection?: string;
+  private tracker = new HeadTracker();
+  /** Whether the video has been put in front of the viewer since entering */
+  private centred = false;
 
   constructor(
     private readonly player: Player,
     private readonly vr: Vr,
   ) {
     fillWindowOnce(player);
+    this.projection = vr.currentProjection_;
 
     const init = vr.init;
     vr.init = () => {
@@ -37,37 +65,52 @@ export class PlayerSession {
     vr.on("initialized", () => this.started());
     player.on("loadedmetadata", () => this.look());
     window.addEventListener("vrdisplaypresentchange", this.look);
+    // Before the player acts on the tap, so that it's this tap that asks
+    for (const type of ["touchend", "click"]) player.el().addEventListener(type, this.tapped, { capture: true });
     player.on("dispose", () => {
       this.disposed = true;
       // Leaving Cardboard mode in the middle of this makes the player's Cardboard button throw
       queueMicrotask(() => this.dispose());
     });
 
+    void loadSettings();
     if (vr.initialized_) this.started();
     else void this.useDisplay();
   }
+
+  private readonly tapped = (event: Event): void => {
+    const target = event.target instanceof Element ? event.target : undefined;
+    // Opening the menu, or choosing from it
+    if (target?.closest(`.vjs-vr-selector, ${CARDBOARD_BUTTON}`)) void loadSettings();
+    if (!target?.closest(`${VR_CHOICE}, ${CARDBOARD_BUTTON}`)) return;
+    void askForMotion().then((access) => {
+      const message = motionMessage(access);
+      if (message) showMessage(message);
+    });
+  };
 
   /** The VR player has started, or started again, with a new canvas */
   private started(): void {
     addGetInverse(this.vr);
     const canvas = this.vr.renderedCanvas;
-    if (canvas) this.canvases.set(canvas, canvas.getAttribute("style"));
+    if (canvas && !this.canvases.has(canvas)) {
+      this.canvases.set(canvas, canvas.getAttribute("style"));
+    }
     void this.useDisplay();
     this.look();
   }
 
   private async useDisplay(): Promise<void> {
     try {
-      this.display ??= await findDisplay();
+      this.display ??= await readyDisplay();
     } catch (error) {
       warnOnce(`Couldn't find the Cardboard display: ${error}`);
     }
-    if (!this.display) return;
-    guardVertexArray(this.display);
-    this.look();
+    if (this.display) this.look();
   }
 
   private readonly look = (): void => {
+    this.enterForNewProjection();
     if (this.state === "restarting" || this.disposed) return;
     const shown = presentedCanvas(this.display);
     if (!shown || !this.canvases.has(shown)) return this.left();
@@ -77,11 +120,40 @@ export class PlayerSession {
     else this.exit();
   };
 
+  /** Choosing a kind of VR goes straight into Cardboard mode. A new video of the same kind doesn't */
+  private enterForNewProjection(): void {
+    const projection = this.vr.currentProjection_;
+    if (projection === this.projection) return;
+    this.projection = projection;
+    if (projection && projection !== "NONE" && settings().enterAutomatically) void this.enter();
+  }
+
+  private async enter(): Promise<void> {
+    if (this.state !== "idle") return;
+    // Now, while it's still the viewer's tap. Without one, the browser won't
+    if (!this.player.hasStarted?.()) this.player.play()?.catch(() => {});
+    if ((await this.ready()) && this.state === "idle" && !presentedCanvas(this.display)) {
+      window.dispatchEvent(new Event("vrdisplayactivate"));
+    }
+  }
+
+  /** Waits for a VR player that's just started to be able to go into Cardboard mode */
+  private async ready(): Promise<boolean> {
+    const giveUpAt = Date.now() + READY_TIMEOUT_MS;
+    const isReady = () => !!(this.display && this.vr.vrDisplay && this.vr.controls3d);
+    while (!isReady() && this.vr.initialized_ && !this.disposed && Date.now() < giveUpAt) await wait(20);
+    return isReady() && !!this.vr.initialized_ && !this.disposed;
+  }
+
   private entered(): void {
     if (this.state === "presenting") return;
     this.state = "presenting";
     this.undoWhenEntering?.();
-    if (!this.undo.length) this.undo = [coverScreen(), keepScreenOn()];
+    this.takeOverControls();
+    this.setLenses();
+    if (!this.undo.length) {
+      this.undo = [coverScreen(), keepScreenOn(), showOnlyVideo(), this.recentreAsItSettles()];
+    }
   }
 
   private left(): void {
@@ -89,6 +161,72 @@ export class PlayerSession {
     this.state = "idle";
     for (const undo of this.undo.splice(0)) undo();
     this.keepCanvasStyle();
+  }
+
+  private setLenses(): void {
+    const apply = () => {
+      if (this.display) applyViewer(this.display, settings().lensDistanceMm);
+    };
+    apply();
+    const before = settings().lensDistanceMm;
+    void loadSettings().then(({ lensDistanceMm }) => {
+      if (lensDistanceMm !== before && this.state === "presenting") apply();
+    });
+  }
+
+  /**
+   * In Cardboard mode, points the camera where the head is. The library's controls turn it half as far again, stop short
+   * of a 180° video's edges, and ignore the head's tilt.
+   */
+  private takeOverControls(): void {
+    const { controls3d: controls, camera } = this.vr;
+    if (!controls || this.ourControls.has(controls)) return;
+    this.ourControls.add(controls);
+    const update = controls.update;
+    controls.update = () => {
+      const facing = this.state === "idle" ? undefined : this.cameraOrientation();
+      if (!facing || !camera) return update.call(controls);
+      // Otherwise the view jumps by however far the head has moved, when these controls take over again
+      delete controls.lastAngle_;
+      camera.quaternion.set(...facing);
+      camera.updateMatrixWorld();
+    };
+  }
+
+  private head(): Quaternion | undefined {
+    return hasMotion() ? headOrientation(this.display) : undefined;
+  }
+
+  private cameraOrientation(): Quaternion | undefined {
+    const head = this.head();
+    if (!head) return undefined;
+    if (!this.centred) this.recentre();
+    const seen = this.vr.currentProjection_?.startsWith("180") && this.display?.deviceInfo_?.getFieldOfViewLeftEye?.();
+    return this.tracker.camera(head, seen ? { up: seen.upDegrees, down: seen.downDegrees } : undefined);
+  }
+
+  private recentre(): void {
+    const head = this.head();
+    if (!head) return;
+    this.tracker.recentre(head);
+    this.centred = true;
+  }
+
+  private recentreAsItSettles(): () => void {
+    this.centred = false;
+    let timer = setTimeout(() => this.recentre(), SETTLE_AFTER_ENTERING_MS);
+    let sideways = isSideways();
+    const resized = () => {
+      if (isSideways() === sideways) return;
+      sideways = isSideways();
+      clearTimeout(timer);
+      if (sideways) timer = setTimeout(() => this.recentre(), SETTLE_AFTER_TURNING_MS);
+    };
+    window.addEventListener("resize", resized);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("resize", resized);
+    };
   }
 
   /**
@@ -115,14 +253,13 @@ export class PlayerSession {
   /** Moves Cardboard mode over to the new canvas */
   private async restart(): Promise<void> {
     this.state = "restarting";
-    const giveUpAt = Date.now() + RESTART_TIMEOUT_MS;
-    const ready = () => this.vr.vrDisplay && this.vr.controls3d;
-    while (!ready() && this.vr.initialized_ && !this.disposed && Date.now() < giveUpAt) await wait(20);
+    const ready = await this.ready();
     if (this.disposed) return;
     const wasPresenting = this.display?.isPresenting;
     window.dispatchEvent(new Event("vrdisplaydeactivate"));
     // Not if the viewer left meanwhile, or if the VR player went off
-    if (wasPresenting && ready() && this.vr.initialized_) window.dispatchEvent(new Event("vrdisplayactivate"));
+    if (wasPresenting && ready) window.dispatchEvent(new Event("vrdisplayactivate"));
+    this.takeOverControls();
     // So that whatever happened is taken in as a change
     this.state = "presenting";
     this.look();

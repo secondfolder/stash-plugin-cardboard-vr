@@ -7,8 +7,19 @@ export type Libraries = { videoJs: string; videoJsVr: string };
 
 export interface TestPlayer {
   vr(): {
-    vrDisplay: { isPresenting: boolean; exitPresent(): Promise<void>; layer_: { source: HTMLCanvasElement } | null };
+    vrDisplay: {
+      isPresenting: boolean;
+      exitPresent(): Promise<void>;
+      layer_: { source: HTMLCanvasElement } | null;
+      poseSensor_: { getOrientation(): ArrayLike<number> };
+      deviceInfo_: {
+        viewer: { id: string; interLensDistance: number };
+        device: { widthMeters: number; heightMeters: number; bevelMeters: number };
+      };
+      viewerSelector_: { show(root: Element): void; dialog: HTMLElement };
+    };
     renderedCanvas: HTMLCanvasElement;
+    camera: { quaternion: { x: number; y: number; z: number; w: number } };
     controls3d: unknown;
     currentProjection_: string;
     setProjection(projection: string): void;
@@ -20,6 +31,8 @@ export interface TestPlayer {
   play(): Promise<void>;
   dispose(): void;
   readyState(): number;
+  options(options: object): void;
+  userActive(active: boolean): void;
 }
 
 declare global {
@@ -48,6 +61,8 @@ export async function poseAsIphone(page: Page, platform = "iPhone"): Promise<voi
 
 export class CardboardPage {
   readonly errors: string[] = [];
+  /** What Stash has saved for the plugin */
+  settings: { lensDistance?: number; stayOut?: boolean } = {};
 
   constructor(
     readonly page: Page,
@@ -62,14 +77,24 @@ export class CardboardPage {
 
   async open({ plugin = true, platform = "iPhone" } = {}): Promise<void> {
     await poseAsIphone(this.page, platform);
+    await this.page.route("**/graphql", (route) =>
+      route.fulfill({ json: { data: { configuration: { plugins: { "cardboard-vr": this.settings } } } } }),
+    );
     await this.page.goto(this.url);
     // Before the player, as Stash loads it
-    if (plugin) await this.page.addScriptTag({ url: "/dist/cardboard-vr.js" });
+    if (plugin) {
+      const loaded = platform === "iPhone" && this.page.waitForResponse("**/graphql");
+      await this.page.addStyleTag({ url: "/dist/cardboard-vr.css" });
+      await this.page.addScriptTag({ url: "/dist/cardboard-vr.js" });
+      this.settingsLoaded = loaded || undefined;
+    }
     await this.page.addStyleTag({ url: `/node_modules/${this.libraries.videoJs}/dist/video-js.css` });
     await this.page.addScriptTag({ url: `/node_modules/${this.libraries.videoJs}/dist/video.js` });
     await this.page.addScriptTag({ url: `/node_modules/${this.libraries.videoJsVr}/dist/videojs-vr.js` });
     await this.addPlayer();
+    await this.settingsLoaded;
   }
+  private settingsLoaded?: Promise<unknown>;
 
   /** Makes a player as Stash does: the VR library first, then the VR menu the plugin looks for */
   async addPlayer(): Promise<void> {
@@ -111,6 +136,43 @@ export class CardboardPage {
     await this.page.waitForFunction(() => {
       const vr = window.player.vr();
       return vr.vrDisplay && vr.controls3d;
+    });
+  }
+
+  /** Chooses a kind of VR, and waits for the plugin to go into Cardboard mode by itself */
+  async chooseAndEnter(projection: "180_LR" | "360"): Promise<void> {
+    await this.choose(projection);
+    await expect.poll(() => this.presenting()).toBe(true);
+  }
+
+  /** Turns the phone, by degrees left and up. The first time also starts its motion, as on a phone */
+  async turnHead(left: number, up = 0): Promise<void> {
+    await this.page.evaluate(
+      ([left, up]) => {
+        const [y, x] = [(left * Math.PI) / 360, (up * Math.PI) / 360];
+        const [sy, cy, sx, cx] = [Math.sin(y), Math.cos(y), Math.sin(x), Math.cos(x)];
+        const q = [cy * sx, sy * cx, -sy * sx, cy * cx];
+        window.player.vr().vrDisplay.poseSensor_.getOrientation = () => q;
+        const motion = new Event("devicemotion");
+        Object.assign(motion, {
+          rotationRate: { alpha: 0, beta: 0, gamma: 0 },
+          accelerationIncludingGravity: { x: 0, y: 0, z: -9.8 },
+        });
+        window.dispatchEvent(motion);
+      },
+      [left, up] as const,
+    );
+    // For it to be drawn
+    await this.page.waitForTimeout(100);
+  }
+
+  /** How far left of the video's centre, and above it, the camera faces */
+  async cameraFacing(): Promise<{ left: number; up: number }> {
+    return this.page.evaluate(() => {
+      const { x, y, z, w } = window.player.vr().camera.quaternion;
+      const ahead = [-2 * (x * z + w * y), -2 * (y * z - w * x), 2 * (x * x + y * y) - 1] as const;
+      const degrees = (angle: number) => Math.round((angle * 180) / Math.PI) + 0;
+      return { left: degrees(Math.atan2(-ahead[0], -ahead[2])), up: degrees(Math.asin(ahead[1])) };
     });
   }
 

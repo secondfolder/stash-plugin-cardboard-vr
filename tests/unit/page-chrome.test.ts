@@ -38,7 +38,7 @@ describe("filling the window", () => {
       document.documentElement.style.overflow = "hidden";
       document.body.classList.add("vjs-full-window");
     });
-    return { player: { on() {}, enterFullWindow } as Player, enterFullWindow };
+    return { player: { on() {}, enterFullWindow } as unknown as Player, enterFullWindow };
   };
   beforeEach(() => {
     document.documentElement.style.overflow = "";

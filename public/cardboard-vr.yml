@@ -5,3 +5,16 @@ version: 0.0.0-version-set-when-releasing
 ui:
   javascript:
     - cardboard-vr.js
+  css:
+    - cardboard-vr.css
+settings:
+  lensDistance:
+    displayName: Distance between lenses (mm)
+    description: >-
+      Measure your headset from the middle of one lens to the middle of the other. Leave at 0 for a standard Cardboard
+      (64 mm).
+    type: NUMBER
+  stayOut:
+    displayName: Don't enter Cardboard mode automatically
+    description: Choosing a kind of VR then only changes the video. Use the player's Cardboard button to enter.
+    type: BOOLEAN

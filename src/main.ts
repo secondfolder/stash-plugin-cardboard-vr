@@ -1,4 +1,7 @@
+import "./styles.css";
+import { watchForMotion } from "./display.ts";
 import { PlayerSession } from "./player-session.ts";
+import { forgetLibraryViewer } from "./viewers.ts";
 import { findVr, type Player, warnOnce } from "./vr-internals.ts";
 
 /** Stash's VR menu, which is there once a player has been set up for VR */
@@ -24,6 +27,10 @@ function start(): void {
   const page = window as { __cardboardVr?: boolean };
   if (page.__cardboardVr) return;
   page.__cardboardVr = true;
+
+  document.documentElement.classList.add("cardboard-vr");
+  forgetLibraryViewer();
+  watchForMotion();
 
   new MutationObserver((changes) => {
     for (const { addedNodes } of changes) {

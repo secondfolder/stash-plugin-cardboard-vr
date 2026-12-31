@@ -36,3 +36,22 @@ Stash plays VR with [videojs-vr](https://github.com/blaineam/videojs-vr), which 
 - **Scrolling.** Entering calls video.js's `enterFullWindow()` twice. The second call saves "no scrolling" as the page's normal state. A player that goes away while filling the window never gives scrolling back at all.
 - **The canvas's style**, which the display replaces. It also has a delayed Safari workaround that resizes the canvas about 100 ms after a resize, even once Cardboard mode is over. So the plugin watches the canvas until the next time.
 - **The screen.** The display keeps it on with a hidden video, which iPhones refuse to play ("The operation is not supported").
+
+## Following the head
+
+- **The library's own controls** turn the camera half as far again as the head, stop before a 180° video's edges and ignore leaning. So in Cardboard mode the plugin replaces `controls3d.update`, which is a new object each time the VR player starts. Out of Cardboard mode they work as usual.
+- **`controls3d.lastAngle_`** is the angle they compare the next one with. If it's kept while they're not in use, the view jumps when they take over again.
+- **Where the head is** comes from the display's `poseSensor_`, which predicts a little ahead. It gives an answer even when it has had no motion, so the plugin ignores it until there's been a real `devicemotion` event.
+- **Motion access** can only be asked for from a tap, and the library never asks. A listener added before it's given works afterwards.
+
+## Lenses
+
+- **The screen's size** comes from a list (`dpdb_`) that stops at older iPhones, and takes newer ones for a much smaller iPhone 6. It may be replaced by an online copy at any time, so the plugin overrides the lookup and not the list.
+- **The headsets** are in `DeviceInfo.Viewers`. The gear's menu is made once, so it has to be made again after adding one.
+- **`WEBVR_CARDBOARD_VIEWER`** in local storage is the library's own memory of the choice. If it names a headset the library doesn't have, making the display throws on every page. So the plugin keeps the choice under its own key and removes this one.
+
+## Stash's page
+
+- Stash doesn't load the VR library's stylesheet, so the Cardboard button has no icon.
+- On an upright phone the player's bar is too narrow for a long video, and the VR buttons are what falls off.
+- Stash's bottom bar and the player's controls are above the picture in Cardboard mode.

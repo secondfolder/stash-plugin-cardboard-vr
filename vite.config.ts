@@ -5,6 +5,12 @@ export default defineConfig({
   build: {
     target: "safari16",
     minify: false,
-    lib: { entry: "src/main.ts", formats: ["iife"], name: "CardboardVr", fileName: () => "cardboard-vr.js" },
+    lib: {
+      entry: "src/main.ts",
+      formats: ["iife"],
+      name: "CardboardVr",
+      fileName: () => "cardboard-vr.js",
+      cssFileName: "cardboard-vr",
+    },
   },
 });

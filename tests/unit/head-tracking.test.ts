@@ -1,0 +1,125 @@
+import { describe, expect, it } from "vitest";
+import { HeadTracker } from "../../src/head-tracking.ts";
+import { aboutX, aboutY, aboutZ, angleBetween, DEGREES, forward, multiply } from "../../src/quaternion.ts";
+
+/** What an iPhone 15 Pro shows of the video in a standard Cardboard */
+const REACH = { up: 52, down: 51 };
+
+/** A head turned left and tilted up, in degrees */
+const head = (left: number, up = 0, lean = 0) =>
+  multiply(multiply(aboutY(left * DEGREES), aboutX(up * DEGREES)), aboutZ(lean * DEGREES));
+
+const facing = (camera: ReturnType<typeof head>) => {
+  const [x, y, z] = forward(camera);
+  return { left: Math.atan2(-x, -z) / DEGREES, up: Math.asin(y) / DEGREES };
+};
+
+/** Moves smoothly, as the phone reports it, and returns where the camera ends up facing */
+function sweep(tracker: HeadTracker, from: [number, number], to: [number, number], reach: typeof REACH | undefined) {
+  let camera = head(0);
+  for (let i = 0; i <= 200; i++) {
+    const at = (k: 0 | 1) => from[k] + ((to[k] - from[k]) * i) / 200;
+    camera = tracker.camera(head(at(0), at(1)), reach);
+  }
+  return facing(camera);
+}
+
+/** The same "random" numbers each time */
+function random(seed: number) {
+  let state = seed;
+  return () => {
+    state = (state * 1103515245 + 12345) % 2147483648;
+    return state / 2147483648;
+  };
+}
+
+describe("head tracking", () => {
+  it("shows the video's centre straight ahead after recentring, whichever way that is", () => {
+    const tracker = new HeadTracker();
+    tracker.recentre(head(130));
+    const { left, up } = facing(tracker.camera(head(130), REACH));
+    expect(left).toBeCloseTo(0);
+    expect(up).toBeCloseTo(0);
+  });
+
+  it("turns, looks up and leans exactly as far as the head does", () => {
+    const tracker = new HeadTracker();
+    tracker.recentre(head(130));
+    expect(angleBetween(tracker.camera(head(160, 20, 15)), head(30, 20, 15))).toBeCloseTo(0);
+  });
+
+  it("keeps the horizon level when recentred while looking down", () => {
+    const tracker = new HeadTracker();
+    tracker.recentre(head(40, -30));
+    const { left, up } = facing(tracker.camera(head(40, -30)));
+    expect(left).toBeCloseTo(0);
+    expect(up).toBeCloseTo(-30);
+  });
+
+  it("keeps the old heading when recentred while looking straight up", () => {
+    const tracker = new HeadTracker();
+    tracker.recentre(head(40));
+    tracker.recentre(head(200, 89));
+    expect(facing(tracker.camera(head(40))).left).toBeCloseTo(0);
+  });
+});
+
+describe("dragging a 180° video by its edge", () => {
+  it("stops at the edge sideways, and gives way at once when turning back", () => {
+    const tracker = new HeadTracker();
+    expect(sweep(tracker, [0, 0], [150, 0], REACH).left).toBeCloseTo(90);
+    expect(sweep(tracker, [150, 0], [60, 0], REACH).left).toBeCloseTo(0);
+  });
+
+  it("starts as the edge comes into view when looking up or down", () => {
+    expect(sweep(new HeadTracker(), [0, 0], [0, 70], REACH).up).toBeCloseTo(90 - REACH.up);
+    expect(sweep(new HeadTracker(), [0, 0], [0, -70], REACH).up).toBeCloseTo(REACH.down - 90);
+  });
+
+  it("doesn't drag a video that goes all the way round", () => {
+    expect(sweep(new HeadTracker(), [0, 0], [150, 0], undefined).left).toBeCloseTo(150);
+  });
+
+  it("doesn't slant the video when looking up while facing its side", () => {
+    for (const side of [60, 75, 90]) {
+      const tracker = new HeadTracker();
+      sweep(tracker, [0, 0], [side, 0], REACH);
+      sweep(tracker, [side, 0], [side, 80], REACH);
+      // Back at the middle, the video would be tilted if it had been slanted
+      expect(Math.abs(facing(tracker.camera(head(0), undefined)).up)).toBeLessThan(0.1);
+    }
+  });
+
+  it("never creeps while the head is still, or moves the video much further than the head", () => {
+    const next = random(1);
+    let creep = 0;
+    let ratio = 0;
+    for (let run = 0; run < 200; run++) {
+      const tracker = new HeadTracker();
+      let at: [number, number] = [0, 0];
+      let last = head(0);
+      tracker.camera(last, REACH);
+      for (let move = 0; move < 6; move++) {
+        const from = at;
+        const to: [number, number] = [next() * 360 - 180, next() * 178 - 89];
+        for (let i = 1; i <= 60; i++) {
+          at = [from[0] + ((to[0] - from[0]) * i) / 60, from[1] + ((to[1] - from[1]) * i) / 60];
+          const now = head(...at);
+          // How the video moved, going by where the camera would be with the head held still
+          const before = tracker.camera(last, undefined);
+          tracker.camera(now, REACH);
+          const after = tracker.camera(last, undefined);
+          const moved = angleBetween(last, now) / DEGREES;
+          if (moved > 0.05) ratio = Math.max(ratio, angleBetween(before, after) / DEGREES / moved);
+          last = now;
+        }
+        const settled = tracker.camera(last, REACH);
+        for (let i = 0; i < 50; i++) tracker.camera(last, REACH);
+        creep = Math.max(creep, angleBetween(settled, tracker.camera(last, REACH)) / DEGREES);
+      }
+    }
+    expect(creep).toBeLessThan(0.01);
+    // Each of the two directions can go 1.5 times as far. The turn does so along the ground, which is further overhead
+    expect(ratio).toBeLessThan(5.5);
+  });
+});
