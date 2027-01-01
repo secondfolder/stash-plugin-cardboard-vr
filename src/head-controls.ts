@@ -30,7 +30,7 @@ import {
   WIDTH,
 } from "./menu.ts";
 import { Panel } from "./panel.ts";
-import { multiply, type Quaternion } from "./quaternion.ts";
+import { angleBetween, DEGREES, multiply, type Quaternion } from "./quaternion.ts";
 import { Queue } from "./queue.ts";
 import { type Push, type Range, Scroller } from "./scroller.ts";
 import { Spin } from "./spin.ts";
@@ -82,8 +82,12 @@ const SAYS_ITSELF: (Page | undefined)[] = ["main", "more", "display", "skipped",
 const DIMMED: (Page | undefined)[] = ["main", "more", "queue", "browse", "filter"];
 /** The timeline goes away by itself this long after skipping, unless it's looked at */
 const SKIPPED_MS = 3000;
-/** How much further down the timeline is then than in the menu, to be out of the way of the video */
-const SKIPPED_BELOW = 6;
+/** How much further up the timeline is then than in the menu. It's about 10° below the middle, which is quick to look at */
+const SKIPPED_ABOVE = 5;
+/** Having moved this far since, in degrees, the viewer may be looking for it, so they're shown where they're looking */
+const LOOKING_FOR = 3;
+/** Not while the head's still coming to rest from the flick */
+const FLICK_OVER_MS = 300;
 /** Looking down at the timeline and back up is much like a nod, and along it like a flick. So neither counts for so long */
 const GLANCED_MS = 700;
 const RESIZE_STEP = 1.1;
@@ -97,7 +101,7 @@ const NOTE_BELOW = 13.5;
 /** Each one draws the whole menu again */
 const PROGRESS_STEPS = 24;
 const POINTER_PX = 96;
-const NOTE_DEGREES = 39;
+const NOTE_DEGREES = 52;
 /** The note's timeline is drawn again for each one */
 const PLAYED_STEPS = 400;
 
@@ -120,6 +124,9 @@ export class HeadControls {
   private awaySince?: number;
   private head: Quaternion = [0, 0, 0, 1];
   private skippedAt = 0;
+  private skippedFrom: Quaternion = [0, 0, 0, 1];
+  /** Whether the pointer's shown along with the timeline that comes up after skipping */
+  private pointing = false;
   /** When the timeline was last looked at, if it's there by itself */
   private aimedAt = -Infinity;
   private winder?: Winder;
@@ -293,8 +300,10 @@ export class HeadControls {
   private skip(direction: 1 | -1, from: Quaternion, camera: Quaternion, now: number): void {
     this.say(this.actions.skip(direction, now), now, undefined, undefined, SKIPPED_MS);
     this.skippedAt = now;
+    this.skippedFrom = from;
+    if (!isAside(this.page)) this.pointing = false;
     this.spin = new Spin(from);
-    this.panels?.menu.place(camera, SKIPPED_BELOW);
+    this.panels?.menu.place(camera, -SKIPPED_ABOVE);
     if (!isAside(this.page)) this.turnTo("skipped");
   }
 
@@ -477,10 +486,14 @@ export class HeadControls {
     const part = aim?.part;
     if (isAside(page)) {
       if (aim || tile) this.aimedAt = now;
-      panels.pointer.visible = !!aim || !!tile;
+      const isLooking = angleBetween(this.head, this.skippedFrom) > LOOKING_FOR * DEGREES;
+      if (isLooking && now - this.skippedAt > FLICK_OVER_MS) this.pointing = true;
+      panels.pointer.visible = this.pointing || !!aim || !!tile;
       if (aim && page === "skipped") return this.turnTo("kept");
     }
     const names = aim?.marker?.names.join(", ");
+    const frameAddress = aim?.marker?.picture;
+    const picture = frameAddress ? this.covers.frame(frameAddress, screening) : undefined;
     const markers = this.markerParts();
     const [time, duration] = [player.currentTime(), player.duration() || 0];
 
@@ -515,6 +528,7 @@ export class HeadControls {
       Math.floor(time),
       duration,
       !!this.actions.sprites,
+      !!picture,
       middle,
       // Each is drawn once it's loaded
       list && tiles.map((each) => !!coverOf(each)),
@@ -527,7 +541,7 @@ export class HeadControls {
         page,
         tiles,
         lit,
-        { time, duration, lookedAt: part, markers, names, sprites, screening },
+        { time, duration, lookedAt: part, markers, names, sprites, picture, screening },
         progress,
         middle,
         coverOf,

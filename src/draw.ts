@@ -91,16 +91,31 @@ export type Timeline = {
   /** The names of those that are looked at */
   names?: string;
   sprites?: SpriteSheet;
+  /** One eye's view of exactly what's there, if there is one, rather than the closest of those */
+  picture?: HTMLCanvasElement;
   screening?: Screening;
 };
+
+/** One eye's view of the video at a time */
+function frameAt(
+  { picture, sprites, screening }: Timeline,
+  time: number,
+): (Box & { image: CanvasImageSource }) | undefined {
+  if (picture) return { image: picture, x: 0, y: 0, width: picture.width, height: picture.height };
+  const frame = sprites?.frames.findLast(({ from }) => from <= time);
+  if (!sprites || !frame) return undefined;
+  const { x, y, width, height } = frame;
+  const wide = screening === "180 LR" ? width / 2 : width;
+  return { image: sprites.image, x, y, width: wide, height: screening === "360 TB" ? height / 2 : height };
+}
 
 /**
  * What's at the time that's looked at, above the timeline: one eye's view of its frame, if there is one, the time, and the
  * names of any markers
  */
 function preview(context: CanvasRenderingContext2D, timeline: Timeline, time: number, place: number): void {
-  const { sprites, screening, names } = timeline;
-  const frame = sprites?.frames.findLast(({ from }) => from <= time);
+  const { names } = timeline;
+  const frame = frameAt(timeline, time);
   context.font = `600 32px ${FONT}`;
   const named = names && shorten(context, names, 560);
   const namesWide = named ? context.measureText(named).width + 40 : 0;
@@ -113,16 +128,15 @@ function preview(context: CanvasRenderingContext2D, timeline: Timeline, time: nu
   context.fill();
   text(context, clock(time), x, bottom - 31, 38);
   if (named) text(context, named, x, bottom - 75, 32, MARKER);
-  if (!sprites || !frame) return;
-  const width = screening === "180 LR" ? frame.width / 2 : frame.width;
-  const height = screening === "360 TB" ? frame.height / 2 : frame.height;
+  if (!frame) return;
+  const { width, height } = frame;
   const scale = Math.min(300 / width, 170 / height);
   const [wide, high] = [width * scale, height * scale];
   const picture = { x: x - wide / 2, y: bottom - words - high, width: wide, height: high };
   context.save();
   roundedBox(context, picture, 12);
   context.clip();
-  context.drawImage(sprites.image, frame.x, frame.y, width, height, picture.x, picture.y, wide, high);
+  context.drawImage(frame.image, frame.x, frame.y, width, height, picture.x, picture.y, wide, high);
   context.restore();
 }
 
@@ -452,8 +466,22 @@ export type Note = {
   markers?: readonly number[];
 };
 
-/** The words' part of the note, and how much there is below them for a timeline */
+/**
+ * How much there is for the words, and below them for a timeline. Without a timeline the words can have all of it. Phones
+ * in headsets show little detail, so they're big
+ */
 export const NOTE = { width: 960, height: 88, timeline: 74 };
+const NOTE_LINE = 72;
+
+/** In two lines if it's too long for one */
+function noteLines(context: CanvasRenderingContext2D, words: string, room: number): string[] {
+  if (context.measureText(words).width <= room) return [words];
+  const all = words.split(" ");
+  const breaks = all.map((_, i) => [all.slice(0, i).join(" "), all.slice(i).join(" ")] as const).slice(1);
+  const longest = (lines: readonly string[]) => Math.max(...lines.map((line) => context.measureText(line).width));
+  const evenest = breaks.sort((a, b) => longest(a) - longest(b))[0];
+  return evenest ? [...evenest] : [words];
+}
 
 export function drawNote(
   context: CanvasRenderingContext2D,
@@ -461,16 +489,22 @@ export function drawNote(
 ): void {
   const { width, height, timeline } = NOTE;
   const middle = width / 2;
+  const timed = played !== undefined;
   context.clearRect(0, 0, width, height + timeline);
-  context.font = `600 48px ${FONT}`;
-  const wordsWide = context.measureText(words).width;
-  const across = played === undefined ? Math.min(width, wordsWide + (picture ? 150 : 80)) : width;
+  const size = timed ? 48 : 60;
+  context.font = `600 ${size}px ${FONT}`;
+  const padding = picture ? 150 : 80;
+  const lines = timed ? [words] : noteLines(context, words, width - padding);
+  const wordsWide = Math.max(...lines.map((line) => context.measureText(line).width));
+  const scale = Math.min(1, (width - padding) / wordsWide);
+  const across = timed ? width : wordsWide * scale + padding;
+  const down = timed ? height + timeline : height + (lines.length - 1) * NOTE_LINE;
   context.fillStyle = "rgb(0 0 0 / 70%)";
-  const down = played === undefined ? height : height + timeline;
   roundedBox(context, { x: middle - across / 2, y: 0, width: across, height: down }, height / 2);
   context.fill();
-  if (picture) icon(context, picture, middle - wordsWide / 2 - 10, height / 2, 52);
-  text(context, words, middle + (picture ? 32 : 0), height / 2, 48);
-  if (played === undefined) return;
+  if (picture) icon(context, picture, middle - (wordsWide * scale) / 2 - 10, height / 2, 52);
+  const x = middle + (picture ? 32 : 0);
+  for (const [i, line] of lines.entries()) text(context, line, x, height / 2 + i * NOTE_LINE, size * scale);
+  if (!timed) return;
   drawTimelineBar(context, { x: 50, y: height + 14, width: width - 100, height: 28 }, played, played, markers);
 }

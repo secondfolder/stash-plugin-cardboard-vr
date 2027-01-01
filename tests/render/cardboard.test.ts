@@ -636,15 +636,15 @@ async function inLongVideo(cardboard: CardboardPage): Promise<() => Promise<numb
   await cardboard.wearHeadset();
   return () => cardboard.page.evaluate(() => window.player.currentTime());
 }
-/** The timeline's this much lower than in the menu after skipping */
-const LOWER = -6;
+/** The timeline's this much higher than in the menu after skipping */
+const HIGHER = 5;
 
 test("shows the timeline for a while after skipping", async ({ cardboard }, info) => {
   const time = await inLongVideo(cardboard);
   await cardboard.flick(-25);
   await cardboard.page.screenshot({ path: info.outputPath("skipped.png") });
   await cardboard.keepStill(3200);
-  await cardboard.stareAt("kept", "Timeline", {}, 1800, LOWER);
+  await cardboard.stareAt("kept", "Timeline", {}, 1800, HIGHER);
   expect(await time()).toBe(660);
   expect(cardboard.errors).toEqual([]);
 });
@@ -652,7 +652,7 @@ test("shows the timeline for a while after skipping", async ({ cardboard }, info
 test("keeps the timeline once it's been looked at, until it's hidden", async ({ cardboard }, info) => {
   const time = await inLongVideo(cardboard);
   await cardboard.flick(-25);
-  await cardboard.stareAt("kept", "Timeline", {}, 1500, LOWER);
+  await cardboard.stareAt("kept", "Timeline", {}, 1500, HIGHER);
   expect(Math.abs((await time()) - 1800)).toBeLessThan(40);
   await cardboard.page.screenshot({ path: info.outputPath("kept.png") });
   // Looking back up isn't a nod, and it stays however long that is
@@ -662,9 +662,9 @@ test("keeps the timeline once it's been looked at, until it's hidden", async ({ 
   await cardboard.flick(-25);
   expect(await time()).toBe(before + 60);
 
-  await cardboard.stareAt("kept", "Hide timeline", {}, 1200, LOWER);
+  await cardboard.stareAt("kept", "Hide timeline", {}, 1200, HIGHER);
   await cardboard.page.screenshot({ path: info.outputPath("hidden.png") });
-  await cardboard.stareAt("kept", "Timeline", {}, 1500, LOWER);
+  await cardboard.stareAt("kept", "Timeline", {}, 1500, HIGHER);
   expect(await time()).toBe(before + 60);
   expect(cardboard.errors).toEqual([]);
 });

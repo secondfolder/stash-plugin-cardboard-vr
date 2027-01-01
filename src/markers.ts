@@ -1,7 +1,12 @@
 import type { SceneInfo } from "./scenes.ts";
 
 /** Markers at about the same time, which count as one */
-export type MarkerGroup = { seconds: number; names: string[] };
+export type MarkerGroup = {
+  seconds: number;
+  names: string[];
+  /** Where the picture of the first one is, which Stash may not have made */
+  picture?: string;
+};
 
 /** Markers this close to the first of a group are part of it */
 const TOGETHER = 2;
@@ -12,11 +17,12 @@ const JUST_AFTER = 3;
 
 export function groupMarkers(markers: SceneInfo["scene_markers"]): MarkerGroup[] {
   const groups: MarkerGroup[] = [];
-  for (const { seconds, title, primary_tag: tag } of [...markers].sort((a, b) => a.seconds - b.seconds)) {
+  for (const { seconds, title, primary_tag: tag, screenshot } of [...markers].sort((a, b) => a.seconds - b.seconds)) {
     // Stash calls markers without a name by their tag's too
     const name = title || tag?.name || "Marker";
     const last = groups.at(-1);
-    if (!last || seconds - last.seconds > TOGETHER) groups.push({ seconds, names: [name] });
+    if (!last || seconds - last.seconds > TOGETHER)
+      groups.push({ seconds, names: [name], ...(screenshot && { picture: screenshot }) });
     else if (!last.names.includes(name)) last.names.push(name);
   }
   return groups;

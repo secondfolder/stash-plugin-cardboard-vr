@@ -6,7 +6,7 @@ export type SceneInfo = {
   title?: string;
   files: { basename: string; width: number; height: number }[];
   paths: { sprite?: string; vtt?: string };
-  scene_markers: { seconds: number; title: string; primary_tag?: { name: string } }[];
+  scene_markers: { seconds: number; title: string; primary_tag?: { name: string }; screenshot?: string }[];
 };
 
 /** A picture with small frames from all through the video, which Stash shows over the progress bar */
@@ -22,7 +22,8 @@ export const sceneOf = (video: HTMLVideoElement): string | undefined =>
 export async function loadScene(id: string): Promise<SceneInfo | undefined> {
   const query = `query ($id: ID!) {
     findScene(id: $id) {
-      id title files { basename width height } paths { sprite vtt } scene_markers { seconds title primary_tag { name } }
+      id title files { basename width height } paths { sprite vtt } 
+      scene_markers { seconds title screenshot primary_tag { name } }
     }
   }`;
   return (await graphql<{ findScene?: SceneInfo }>(query, { id })).findScene;
