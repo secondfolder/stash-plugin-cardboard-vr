@@ -128,8 +128,9 @@ test("drags a 180° video by its edge, and not a 360° one", async ({ cardboard 
   await cardboard.chooseAndEnter("180_LR");
   await cardboard.turnHead(0);
   await cardboard.page.waitForTimeout(1400);
-  for (let left = 0; left <= 120; left += 30) await cardboard.turnHead(left);
-  expect((await cardboard.cameraFacing()).left).toBe(90);
+  // Not by way of 90, which would look like having been dragged if the last turn hadn't been drawn yet
+  for (let left = 0; left <= 120; left += 40) await cardboard.turnHead(left);
+  await expect.poll(async () => (await cardboard.cameraFacing()).left).toBe(90);
 
   await cardboard.choose("360");
   await expect.poll(() => cardboard.showingOwnCanvas()).toBe(true);
