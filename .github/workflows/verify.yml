@@ -39,10 +39,16 @@ jobs:
           path: dist
 
   render:
-    name: Drawing (Safari's and Chrome's engines)
+    name: Drawing (${{ matrix.engine }})
     # A Mac, as the engine there is the closest to an iPhone's
     runs-on: macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { engine: webkit, projects: "stash-*" }
+          - { engine: chromium, projects: "android-*" }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -51,13 +57,13 @@ jobs:
           cache: yarn
       - run: yarn install --frozen-lockfile
       # It sometimes hangs
-      - run: npx playwright install webkit chromium || npx playwright install webkit chromium
+      - run: npx playwright install ${{ matrix.engine }} || npx playwright install ${{ matrix.engine }}
         timeout-minutes: 5
-      - run: yarn test:render
+      - run: yarn test:render --project='${{ matrix.projects }}'
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: render-report
+          name: render-report-${{ matrix.engine }}
           path: |
             playwright-report
             test-results
