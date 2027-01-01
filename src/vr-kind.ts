@@ -14,18 +14,56 @@ const PLAIN = 6;
 const ALIKE = 0.6;
 const UNLIKE = 0.5;
 const CLEARLY = 0.2;
+/** Alike enough that there's no need to look at the details */
+const VERY_ALIKE = 0.7;
+/** A stereo video's halves have details in common, at 0.2 or more. Others come out at 0.1 or less */
+const SAME_DETAILS = 0.15;
+/** How far around it a shade is compared with, to find the details */
+const NEARBY = 4;
 
 function spread(shades: number[]): { mean: number; deviation: number } {
   const mean = shades.reduce((sum, shade) => sum + shade, 0) / shades.length;
   return { mean, deviation: Math.sqrt(shades.reduce((sum, shade) => sum + (shade - mean) ** 2, 0) / shades.length) };
 }
 
-/** Undefined if there's too little in them to say */
-function likeness(a: number[], b: number[]): number | undefined {
+/** Undefined if either varies less than this */
+function correlation(a: number[], b: number[], plain: number): number | undefined {
   const [one, two] = [spread(a), spread(b)];
-  if (!a.length || one.deviation < PLAIN || two.deviation < PLAIN) return undefined;
+  if (!a.length || one.deviation < plain || two.deviation < plain) return undefined;
   const together = a.reduce((sum, shade, i) => sum + (shade - one.mean) * ((b[i] ?? 0) - two.mean), 0) / a.length;
   return together / (one.deviation * two.deviation);
+}
+
+/** How each shade differs from the average of those around it, which leaves out a bright sky over dark ground */
+function details(shades: number[], width: number): number[] {
+  const height = shades.length / width;
+  // Each is the sum of everything above and to the left, so that any block's sum takes four of them
+  const sums = new Float64Array((width + 1) * (height + 1));
+  const sumAt = (x: number, y: number) => sums[y * (width + 1) + x] ?? 0;
+  shades.forEach((shade, i) => {
+    const [x, y] = [i % width, Math.floor(i / width)];
+    sums[(y + 1) * (width + 1) + x + 1] = shade + sumAt(x, y + 1) + sumAt(x + 1, y) - sumAt(x, y);
+  });
+  return shades.map((shade, i) => {
+    const [x, y] = [i % width, Math.floor(i / width)];
+    const [left, right] = [Math.max(0, x - NEARBY), Math.min(width, x + NEARBY + 1)];
+    const [top, bottom] = [Math.max(0, y - NEARBY), Math.min(height, y + NEARBY + 1)];
+    const around = sumAt(right, bottom) - sumAt(left, bottom) - sumAt(right, top) + sumAt(left, top);
+    return shade - around / ((right - left) * (bottom - top));
+  });
+}
+
+/**
+ * Two different views can be fairly alike overall, as with the same sky over the same ground, so those only count as
+ * alike if their details are too.
+ *
+ * @returns Undefined if there's too little in them to say
+ */
+function likeness(a: number[], b: number[], width: number): number | undefined {
+  const overall = correlation(a, b, PLAIN);
+  if (overall === undefined || overall < UNLIKE || overall >= VERY_ALIKE) return overall;
+  const inDetail = correlation(details(a, width), details(b, width), 1);
+  return inDetail === undefined || inDetail >= SAME_DETAILS ? overall : inDetail;
 }
 
 /** Compares a frame's halves, for one at (left, top) in the picture. Undefined if it's too plain, as when faded out */
@@ -44,20 +82,21 @@ export function compareHalves(
     }
     return shades;
   };
-  const leftRight = likeness(part(0, 0, halfWidth, height), part(width - halfWidth, 0, halfWidth, height));
-  const topBottom = likeness(part(0, 0, width, halfHeight), part(0, height - halfHeight, width, halfHeight));
+  const leftRight = likeness(part(0, 0, halfWidth, height), part(width - halfWidth, 0, halfWidth, height), halfWidth);
+  const topBottom = likeness(part(0, 0, width, halfHeight), part(0, height - halfHeight, width, halfHeight), width);
   return leftRight === undefined || topBottom === undefined ? undefined : { leftRight, topBottom };
 }
 
 const median = (values: number[]) => values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
 
 /** What the file's name says, going by the usual endings */
-function kindFromName(name: string): Kind | undefined {
+function kindFromName(name: string, allRound: boolean): Kind | undefined {
   const says = (words: string, flags = "i") =>
     new RegExp(`(^|[^a-zA-Z0-9])(${words})([^a-zA-Z0-9]|$)`, flags).test(name);
   const sideBySide = says("lr|sbs|3dh|mkx\\d+|vrca\\d+|fisheye\\d*");
   // In small letters it's a word in French
   const topBottom = says("tb|3dv") || says("OU", "");
+  if (!sideBySide && !topBottom && says("360") && (allRound || says("mono"))) return "360 Mono";
   if (sideBySide === topBottom) return undefined;
   return sideBySide ? "180 LR" : "360 TB";
 }
@@ -82,18 +121,20 @@ export function guessKind(
 ): Screening | undefined {
   const shape = video.width / video.height;
   const allRound = shape > 1.9 && shape < 2.1;
+  const square = shape > 0.9 && shape < 1.1;
   if (!tagged) {
     const guess = frames.length ? guessKind(frames, { ...video, name: "" }) : undefined;
-    const square = shape > 0.9 && shape < 1.1;
     return (guess === "180 LR" && allRound) || (guess === "360 TB" && square) ? guess : "Screen";
   }
-  const named = kindFromName(video.name);
+  const named = kindFromName(video.name, allRound);
   if (!frames.length) return named;
   const leftRight = median(frames.map((frame) => frame.leftRight));
   const topBottom = median(frames.map((frame) => frame.topBottom));
   if (leftRight >= ALIKE && leftRight > topBottom + CLEARLY) return "180 LR";
   if (topBottom >= ALIKE && topBottom > leftRight + CLEARLY) return "360 TB";
   if (named) return named;
+  // A place that looks the same all round has halves that are alike both ways
+  if (leftRight >= ALIKE && topBottom >= ALIKE && square) return "360 TB";
   if (leftRight >= UNLIKE || topBottom >= UNLIKE) return undefined;
   // All the way round is twice as wide as it's high. Otherwise it's not VR at all
   return allRound ? "360 Mono" : "Screen";

@@ -54,6 +54,26 @@ describe("working out the kind of VR", () => {
     expect(kindOf(sideBySide, { ...VIDEO, name: "trip_TB.mp4" })).toBe("180 LR");
   });
 
+  it("isn't fooled by two views with the same sky and ground", () => {
+    const sky = (y: number) => 190 - 1.5 * y;
+    const shade = (x: number, y: number) => sky(y) + 0.75 * (scenery(x, y) - 128);
+    const frame = compareHalves(picture(160, 80, shade), 0, 0, 160, 80);
+    expect(frame?.leftRight).toBeLessThan(0.2);
+    expect(kindOf(shade)).toBe("360 Mono");
+  });
+
+  it("goes by the shape when it looks the same all round", () => {
+    const same = (x: number, y: number) => scenery(x % 80, y % 40);
+    expect(kindOf(same, { ...VIDEO, width: 1080, height: 1080 })).toBe("360 TB");
+  });
+
+  it("knows a name that says it's all round, with one picture", () => {
+    expect(kindOf(() => 0, { ...VIDEO, name: "Lake 360_Mono.webm" })).toBe("360 Mono");
+    expect(kindOf(() => 0, { ...VIDEO, name: "lake 360.mp4" })).toBe("360 Mono");
+    expect(kindOf(() => 0, { ...VIDEO, name: "lake 360.mp4", width: 1920, height: 1080 })).toBeUndefined();
+    expect(kindOf(() => 0, { ...VIDEO, name: "lake_360_TB.mp4" })).toBe("360 TB");
+  });
+
   it("isn't put off by one odd frame", () => {
     const stereo = { leftRight: 0.8, topBottom: 0.1 };
     expect(guessKind([stereo, { leftRight: 0, topBottom: 0.9 }, stereo], VIDEO)).toBe("180 LR");
