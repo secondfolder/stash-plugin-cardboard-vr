@@ -46,6 +46,11 @@ Stash plays VR with [videojs-vr](https://github.com/blaineam/videojs-vr), which 
 - **Where the head is** comes from the display's `poseSensor_`, which predicts a little ahead. It gives an answer even when it has had no motion, so the plugin ignores it until there's been a real `devicemotion` event.
 - **Motion access** can only be asked for from a tap, and the library never asks. A listener added before it's given works afterwards.
 
+## Going on after a reload
+
+- **Without a tap**, a page may only play video with no sound, and can't ask for motion access. `PlayerSession.resume` tries both, and says to tap the screen if either is refused. iPhones are thought to remember that motion was allowed until Stash is closed, but that hasn't been checked.
+- **Chrome on Android loads nothing of a video** until it's played, not even how long it is. So resuming can't wait for `loadedmetadata`.
+
 ## Lenses
 
 - **The screen's size** comes from a list (`dpdb_`) that stops at older iPhones, and takes newer ones for a much smaller iPhone 6. It may be replaced by an online copy at any time, so the plugin overrides the lookup and not the list. **Display settings** in the menu changes the picture's size by changing the answer (`withPicture`), and `recalculateDeviceParams_()` then updates the lens correction and each eye's view at once.
@@ -71,6 +76,7 @@ No real Android phone has been tried. This is from reading the libraries, and fr
 - video.js acts on a button's touches, and stops the click that would follow. So `VrButton` keeps the touches from it, and acts on them itself. The click comes up to 0.7 s after the finger is lifted, by when the prompt for motion access is over the page.
 - Stash has its own play, pause and seek buttons for touchscreens (`.vjs-big-button-group`), which show whenever the video is paused.
 - On an upright phone the player's bar is too narrow for a long video, and the VR buttons are what falls off.
+- The queue is only in Stash's own React state, and in its list beside the video (`#queue-content`), which is in the page even when its tab isn't open. `Queue` reads that list, and clicks its links, so that the queue carries on from there.
 - Stash's bottom bar and the player's controls are above the picture in Cardboard mode.
 
 ## Upright pages

@@ -5,6 +5,8 @@ import { watchForMotion } from "./display.ts";
 import { phone } from "./platform.ts";
 import { PlayerSession } from "./player-session.ts";
 import { forgetLibraryViewer } from "./viewers.ts";
+import { leaveToResume } from "./resume.ts";
+import { watchForNewBuild } from "./test-builds.ts";
 import { findVr, type Player, warnOnce } from "./vr-internals.ts";
 
 /** Stash's VR menu, which is there once a player has been set up for VR */
@@ -14,13 +16,16 @@ const PLAYER = ".video-js";
 type PlayerElement = Element & { player?: Player };
 
 const sessions = new WeakMap<Player, PlayerSession>();
+let latest: PlayerSession | undefined;
 
 function setUp(menu: Element): void {
   const player = menu.closest<PlayerElement>(PLAYER)?.player;
   if (!player || sessions.has(player)) return;
   try {
     const vr = findVr(player);
-    if (vr) sessions.set(player, new PlayerSession(player, vr));
+    if (!vr) return;
+    latest = new PlayerSession(player, vr);
+    sessions.set(player, latest);
   } catch (error) {
     warnOnce(`Couldn't set up a player: ${error}`);
   }
@@ -54,6 +59,11 @@ function start(): void {
     }
   }).observe(document.documentElement, { childList: true, subtree: true });
   setUpIn(document);
+  void watchForNewBuild(() => {
+    const resume = latest?.toResume();
+    if (resume) leaveToResume(resume);
+    location.reload();
+  });
 }
 
 start();

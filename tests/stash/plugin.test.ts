@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { CardboardPage, poseAsPhone } from "../render/fixtures.ts";
 import { expect, test } from "./fixtures.ts";
 
@@ -252,6 +253,79 @@ test("shows ordinary videos on a big screen when asked to, and goes on to the ne
   await cardboard.wait(300);
   await cardboard.pushStick(0, 1);
   await cardboard.poll(scene).toBe(stereoId);
+  await stash.configure({});
+  expect(cardboard.errors).toEqual([]);
+});
+
+/** Finds the player, once there is one */
+async function findPlayer(page: Page): Promise<void> {
+  await page.locator(".vjs-vr-selector").waitFor({ state: "attached" });
+  await page.evaluate(() => {
+    window.player = (document.getElementById("VideoJsPlayer") as unknown as { player: Window["player"] }).player;
+  });
+}
+const sceneIn = (page: Page) =>
+  page.evaluate(() => /scene\/(\d+)/.exec(document.querySelector("video")?.currentSrc ?? "")?.[1]);
+const tapVrButton = (page: Page) =>
+  page.evaluate(() => {
+    window.player.muted(true);
+    document.querySelector<HTMLElement>(".vjs-vr-selector > button")?.click();
+  });
+
+test("goes to another video in the queue", async ({ page, stash }) => {
+  await stash.configure({ allVideos: true });
+  await poseAsPhone(page);
+  const cardboard = new CardboardPage(page, stash.url, { videoJs: "", videoJsVr: "" });
+  const ids = [stash.stereoId, stash.sceneId, stash.ordinaryId];
+  await page.goto(`${stash.url}/scenes/${stash.stereoId}?${ids.map((id) => `qs=${id}`).join("&")}`);
+  await findPlayer(page);
+  await tapVrButton(page);
+  await cardboard.poll(() => cardboard.presenting()).toBe(true);
+  await cardboard.wearHeadset();
+  await cardboard.tap(0.3, 0.3);
+  await cardboard.tapTile("left", "main", "More", { hasNext: true });
+  await cardboard.tapTile("left", "more", "Queue", { hasQueue: true });
+  const titles = await page.locator(".queue-scene-title").allTextContents();
+  const items = titles.map((title, i) => ({ number: i + 1, title, current: false }));
+  await cardboard.wait(1000);
+  await page.screenshot({ path: test.info().outputPath("queue.png") });
+  await cardboard.tapTile("right", "queue", `3. ${titles[2]}`, { queue: { items, earlier: false, later: false } });
+  await cardboard.poll(() => sceneIn(page)).toBe(ids[2]);
+  await cardboard.poll(() => cardboard.showingOwnCanvas()).toBe(true);
+  await cardboard.poll(() => page.evaluate(() => window.player.paused())).toBe(false);
+  expect(await cardboard.presenting()).toBe(true);
+  await stash.configure({});
+  expect(cardboard.errors).toEqual([]);
+});
+
+test("reloads for a new test build, and goes on where it was", async ({ page, stash }) => {
+  await stash.configure({ allVideos: true });
+  await poseAsPhone(page);
+  let version = "0.0.0-dev.1.a";
+  await page.route("**/graphql", (route) => {
+    if (route.request().postDataJSON()?.query !== "{ plugins { id version } }") return route.fallback();
+    return route.fulfill({ json: { data: { plugins: [{ id: "cardboard-vr", version }] } } });
+  });
+  const cardboard = new CardboardPage(page, stash.url, { videoJs: "", videoJsVr: "" });
+  await page.goto(`${stash.url}/scenes/${stash.ordinaryId}`);
+  await findPlayer(page);
+  await tapVrButton(page);
+  await cardboard.poll(() => cardboard.presenting()).toBe(true);
+  await page.evaluate(() => (window.player.currentTime as (to: number) => void)(20));
+  await cardboard.wait(500);
+
+  const reloaded = page.waitForEvent("load");
+  version = "0.0.0-dev.2.b";
+  await reloaded;
+  await findPlayer(page);
+  await cardboard.poll(() => cardboard.presenting()).toBe(true);
+  await cardboard.poll(() => cardboard.showingOwnCanvas()).toBe(true);
+  expect(await page.evaluate(() => window.player.vr().currentProjection_)).toBe("360");
+  await cardboard.poll(() => page.evaluate(() => window.player.paused())).toBe(false);
+  const time = await page.evaluate(() => window.player.currentTime());
+  expect(time).toBeGreaterThanOrEqual(20);
+  expect(time).toBeLessThan(35);
+  await page.screenshot({ path: test.info().outputPath("resumed.png") });
   await stash.configure({});
   expect(cardboard.errors).toEqual([]);
 });

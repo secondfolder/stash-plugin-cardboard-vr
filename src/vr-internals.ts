@@ -109,6 +109,7 @@ export interface Player {
   pause(): void;
   paused(): boolean;
   seeking(): boolean;
+  readyState(): number;
   currentTime(): number;
   currentTime(seconds: number): void;
   duration(): number;

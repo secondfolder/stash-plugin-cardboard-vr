@@ -46,6 +46,7 @@ Or download the zip from the [latest release](https://github.com/secondfolder/st
 - **Video type**, under **More**, changes how the video is shown, if it was worked out wrong.
 - **The timeline**, along the bottom of the menu, goes to wherever on it you stare at or tap. The rest of the menu then gets out of the way, so you can see the video while you look for the right place. **Back** brings it back. The scene's markers are marked on it in yellow, and looking at one shows its name.
 - **Previous marker** and **Next marker** are there if the scene has markers. The marker's name shows in the middle of the menu once you're at it, or all the names if there are several together.
+- **Queue**, under **More**, lists the videos in Stash's queue, to go straight to one of them.
 - **More** also has the big screen's size, and the O count. Once you've added to the count, the same button takes it back.
 
 ![Going forward at 18 times the speed, with a timeline of how far through the video it is](docs/images/winding.webp)
@@ -110,6 +111,8 @@ Needs Node, Yarn and, for `yarn test:stash`, Docker. Run `npx playwright install
 | `yarn test:stash`                            | The built plugin in a real Stash of each version                                                                               |
 | `yarn push:test`                             | Installs the build in the Stash at `STASH_TEST_URL` (set it in `.env`), which must be able to reach this computer              |
 | `yarn typecheck`, `yarn lint`, `yarn format` | Checks and formatting                                                                                                          |
+
+After `yarn push:test`, phones with that Stash open reload by themselves and go on where they were. That only happens from one test build to another, and never for released versions.
 
 Committing checks the formatting and lint of what's staged, and the types. Those hooks are set up by `yarn install`, which each new worktree needs too.
 

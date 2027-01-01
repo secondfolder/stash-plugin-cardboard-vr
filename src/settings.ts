@@ -1,7 +1,7 @@
 import { warnOnce } from "./vr-internals.ts";
 
 /** The plugin's id, which is its manifest's file name */
-const PLUGIN_ID = "cardboard-vr";
+export const PLUGIN_ID = "cardboard-vr";
 
 export type Settings = {
   enterAutomatically: boolean;

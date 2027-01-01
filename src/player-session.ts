@@ -12,6 +12,7 @@ import type { Quaternion } from "./quaternion.ts";
 import { addGetInverse, keepColours, showVideoNotPoster } from "./render-fixes.ts";
 import { KIND_LABELS, LENSES_MM } from "./menu.ts";
 import { throughLens } from "./optics.ts";
+import { type Resume, takeResume } from "./resume.ts";
 import { sceneOf } from "./scenes.ts";
 import { ScreenTaps } from "./screen-taps.ts";
 import { loadSettings, setLensDistance, settings } from "./settings.ts";
@@ -53,6 +54,9 @@ const GUESS_WITHIN_MS = 200;
 /** The video stutters as it changes, so there's longer to read what it changed to */
 const CHANGED_EXTRA_MS = 2000;
 const SCREEN_SIZE_KEY = "cardboard-vr-screen-size";
+
+/** How far off where it was is near enough */
+const RESUMED_WITHIN_S = 5;
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -103,6 +107,8 @@ export class PlayerSession {
   );
   private recentring?: ReturnType<typeof setTimeout>;
   private tracker = new HeadTracker();
+  /** What was being watched before the page was reloaded, until this has gone on with it */
+  private unfinished = takeResume();
   /** Whether the video has been put in front of the viewer since entering */
   private centred = false;
 
@@ -141,7 +147,8 @@ export class PlayerSession {
     player.on("loadstart", () => this.detect());
     player.on("loadedmetadata", () => {
       this.look();
-      void this.showNextVideo();
+      if (this.unfinished) void this.resume();
+      else void this.showNextVideo();
     });
     player.on("timeupdate", () => {
       if (!player.paused()) showVideoNotPoster(vr);
@@ -161,6 +168,60 @@ export class PlayerSession {
     void loadSettings();
     if (vr.initialized_) this.started();
     else void this.useDisplay();
+    // Chrome on Android loads nothing of a video until it's played, so there may be nothing to wait for
+    if (this.unfinished && this.scene()) void this.resume();
+  }
+
+  /** What there is to go on with if the page is reloaded */
+  toResume(): Resume | undefined {
+    const scene = this.scene();
+    if (!scene || this.disposed || !this.player.hasStarted?.()) return undefined;
+    const { player } = this;
+    const as = this.state === "idle" ? undefined : this.screening();
+    return { scene, time: player.currentTime(), paused: player.paused(), muted: player.muted(), as };
+  }
+
+  /** Goes on where the last page left off */
+  private async resume(): Promise<void> {
+    const { unfinished: left, player } = this;
+    this.unfinished = undefined;
+    if (!left || this.scene() !== left.scene) return;
+    const goBack = () => player.currentTime(left.time);
+    player.muted(left.muted);
+    goBack();
+    if (left.as) {
+      this.picked.set(left.scene, left.as);
+      this.chosenByViewer();
+      this.show(left.as);
+      void this.enter();
+    }
+    // There's been no tap in this page, and without one it may only play with no sound
+    let silenced = false;
+    await player.play()?.catch(async () => {
+      silenced = !left.muted;
+      player.muted(true);
+      await player.play()?.catch(() => {});
+    });
+    // Stash goes to where it last saved, and that can be after this has
+    if (Math.abs(player.currentTime() - left.time) > RESUMED_WITHIN_S) goBack();
+    if (left.paused) player.pause();
+    const access = left.as ? await askForMotion() : "granted";
+    this.untilTapped({ silenced, still: access === "refused" });
+  }
+
+  /** What the browser only allows from a tap, and the last page had */
+  private untilTapped({ silenced, still }: { silenced: boolean; still: boolean }): void {
+    if (this.disposed || !(silenced || still)) return;
+    const words = `Tap the screen for ${[still && "head tracking", silenced && "sound"].filter(Boolean).join(" and ")}`;
+    this.headControls.status = words;
+    const tapped = () => {
+      window.removeEventListener("touchend", tapped, { capture: true });
+      if (this.headControls.status === words) this.headControls.status = undefined;
+      if (this.disposed) return;
+      if (silenced) this.player.muted(false);
+      if (still) this.askForMotion();
+    };
+    window.addEventListener("touchend", tapped, { capture: true });
   }
 
   private readonly tapped = (event: Event): void => {
