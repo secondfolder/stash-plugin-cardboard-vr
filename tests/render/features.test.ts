@@ -41,7 +41,13 @@ test("keeps the screen on until Cardboard mode is left", { tag: "@once" }, async
   await page.addInitScript(() => {
     const held = new Set<object>();
     const request = async () => {
-      const lock = { release: async () => void held.delete(lock) };
+      const lock = {
+        released: false,
+        release: async () => {
+          lock.released = true;
+          held.delete(lock);
+        },
+      };
       held.add(lock);
       return lock;
     };
