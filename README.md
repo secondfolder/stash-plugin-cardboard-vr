@@ -2,7 +2,7 @@
 
 A plugin for [Stash](https://github.com/stashapp/stash) that makes its VR player work in a Google Cardboard style headset on an iPhone.
 
-![A lake at sunset, once for each eye, with a menu in front of it: Previous, Fast / rewind, Pause, Next, Exit VR, Timeline, Mute and More](docs/images/menu.jpg)
+![On the iPhone, a lake at sunset once for each eye, and next to it the single picture that makes in the headset. In front of it is a menu, with Pause being chosen](docs/images/menu.webp)
 
 - Tap the player's VR button to go straight into Cardboard mode. It works out what kind of VR the video is by itself.
 - Press and hold the VR button for Stash's usual menu, to choose the kind yourself or turn VR off.
@@ -46,7 +46,7 @@ Or download the zip from the [latest release](https://github.com/secondfolder/st
 - **Video type**, also there, changes how the video is shown, if it was worked out wrong.
 - **More** also has the big screen's size, the O count and, if the scene has markers, the next one.
 
-![Going forward at 18 times the speed, with a timeline of how far through the video it is](docs/images/winding.jpg)
+![Going forward at 18 times the speed, with a timeline of how far through the video it is](docs/images/winding.webp)
 
 iPhones can't play backwards, and only so fast forwards, so it then jumps along instead.
 
@@ -54,7 +54,7 @@ iPhones can't play backwards, and only so fast forwards, so it then jumps along 
 
 They're shown on a big screen. Look past any of its edges to pull it along, and change its size under **More** in the menu.
 
-![An ordinary video on a big screen in the dark, once for each eye](docs/images/screen.jpg)
+![An ordinary video on a big screen in the dark, on the iPhone and in the headset](docs/images/screen.webp)
 
 ### Controlling it with a gamepad
 
