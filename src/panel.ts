@@ -14,8 +14,19 @@ export class Panel {
   /** Where the camera was facing when it was put there */
   private from: Quaternion = [0, 0, 0, 1];
   private below = 0;
+  /** Where it's been put, before it's hung lower */
+  private put: Quaternion = [0, 0, 0, 1];
+  private away = USUAL;
+
   /** How far away it seems, in metres */
-  distance = USUAL;
+  get distance(): number {
+    return this.away;
+  }
+  set distance(distance: number) {
+    if (distance === this.away) return;
+    this.away = distance;
+    this.hang(this.put);
+  }
 
   get placedFrom(): Quaternion {
     return this.from;
@@ -59,6 +70,7 @@ export class Panel {
   }
 
   private hang(from: Quaternion): void {
+    this.put = from;
     this.facing = multiply(from, aboutX(-this.below * DEGREES));
     const [x, y, z] = forward(this.facing);
     this.mesh.position.set(x * this.distance, y * this.distance, z * this.distance);

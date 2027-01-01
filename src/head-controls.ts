@@ -1,6 +1,6 @@
 import { Browse } from "./browse.ts";
 import { Covers } from "./covers.ts";
-import { MenuDepth } from "./depth.ts";
+import { type Looking, MenuDepth } from "./depth.ts";
 import { DepthTest } from "./depth-test.ts";
 import { Dimmer } from "./dimmer.ts";
 import { drawMenu, drawNote, drawPointer, NOTE, type Note } from "./draw.ts";
@@ -192,6 +192,7 @@ export class HeadControls {
     this.close();
     this.view.reset();
     this.panels = undefined;
+    this.depth.forget();
     const parts = findParts(vr);
     if (!parts) return warnOnce("The VR library has changed, so there are no head controls.");
     this.panels = {
@@ -247,7 +248,7 @@ export class HeadControls {
     const seen = this.view.look(head, now);
     const camera = toCamera(seen);
     const isCovered = !!this.page && !isAside(this.page) && this.page !== "wind";
-    this.panels.spinner.frame(this.actions.video, isCovered, camera, this.depth.distance, now);
+    this.panels.spinner.frame(this.actions.video, isCovered, camera, this.depth.now, now);
     const found = flicks ? this.flicks.add(head, now) : undefined;
     if (this.depthTest) {
       this.testDepth(this.depthTest, head, camera, now);
@@ -350,14 +351,23 @@ export class HeadControls {
 
   /** Has the menu seem to be just in front of what it's over */
   private matchDepth(camera: Quaternion): void {
-    const eyesApart = this.showing.fit().lensesMm / 1000;
-    this.depth.match(this.actions.video, this.showing.screening(), camera, eyesApart);
+    this.depth.match(this.lookingAt(camera), performance.now());
     this.setDepth();
+  }
+
+  /** Keeps it there as the video plays */
+  private followDepth(camera: Quaternion, now: number): void {
+    if (this.depth.follow(this.lookingAt(camera), now)) this.setDepth();
+  }
+
+  private lookingAt(camera: Quaternion): Looking {
+    const eyesApart = this.showing.fit().lensesMm / 1000;
+    return { video: this.actions.video, screening: this.showing.screening(), camera, eyesApart };
   }
 
   private setDepth(): void {
     const { menu, pointer, note } = this.panels ?? {};
-    for (const panel of [menu, pointer, note]) if (panel) panel.distance = this.depth.distance;
+    for (const panel of [menu, pointer, note]) if (panel) panel.distance = this.depth.now;
   }
 
   /** With nothing showing but the pointer, and words about it */
@@ -370,6 +380,7 @@ export class HeadControls {
       this.close();
       this.say(about(), now, undefined, undefined, RESULT_MS);
     } else if (step.is === "aiming") {
+      this.followDepth(camera, now);
       this.say("Look at something in the video and keep still", now);
     } else if (step.is === "placed") {
       this.view.lock(head);
@@ -512,6 +523,8 @@ export class HeadControls {
     const screening = this.showing.screening();
     // The view doesn't turn with the head while winding, so it's the right way up already
     if (page !== "wind" && !this.stopped) panels.menu.spin(this.spin.since(this.head));
+    // By what's behind the middle of the menu, rather than by which of its buttons is looked at
+    this.followDepth(panels.menu.placedFrom, now);
     const at = panels.menu.lookedAt(camera);
     if (!tapped && page !== "wind" && !isAside(page) && this.lookedAway(at, now)) return this.close();
 
