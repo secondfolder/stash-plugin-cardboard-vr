@@ -24,9 +24,9 @@ test("Stash loads the plugin, and Cardboard mode draws and leaves cleanly", asyn
   await cardboard.expectBothEyes();
   await expect(page.locator(".vjs-control-bar")).toBeHidden();
 
-  // Upright, there's the hint, with nothing of Stash's over it
+  // Upright, the picture's turned, with nothing of Stash's over it
   await page.setViewportSize({ width: 393, height: 852 });
-  await expect(page.getByText("Turn your phone sideways")).toBeVisible();
+  await expect.poll(() => cardboard.coloursAt([0.5, 0.25], [0.5, 0.75])).toEqual(["red", "blue"]);
   const onTop = () => page.evaluate(() => document.elementFromPoint(innerWidth / 2, innerHeight - 10)?.closest("nav"));
   expect(await onTop()).toBeNull();
   await page.screenshot({ path: test.info().outputPath("upright.png") });

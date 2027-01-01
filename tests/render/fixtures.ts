@@ -60,7 +60,7 @@ export async function poseAsIphone(page: Page, platform = "iPhone"): Promise<voi
     };
   });
   await page.addInitScript((platform) => {
-    Object.defineProperty(navigator, "platform", { get: () => platform });
+    Object.defineProperty(navigator, "platform", { get: () => platform, configurable: true });
     // iPhones have neither WebXR nor fullscreen for page elements. With them, the libraries take other paths.
     // Set to undefined, as WebKit brings a deleted one back
     const remove = (prototype: object, names: string[]) => {
@@ -69,7 +69,10 @@ export async function poseAsIphone(page: Page, platform = "iPhone"): Promise<voi
     remove(Navigator.prototype, ["xr"]);
     remove(Element.prototype, ["requestFullscreen", "webkitRequestFullscreen", "webkitRequestFullScreen"]);
     remove(Document.prototype, ["exitFullscreen", "webkitExitFullscreen", "webkitCancelFullScreen"]);
-    Object.defineProperty(window, "orientation", { get: () => (innerWidth > innerHeight ? 90 : 0) });
+    Object.defineProperty(window, "orientation", {
+      get: () => (innerWidth > innerHeight ? 90 : 0),
+      configurable: true,
+    });
   }, platform);
 }
 
@@ -176,6 +179,42 @@ export class CardboardPage {
     );
     // For it to be drawn
     await this.page.waitForTimeout(100);
+  }
+
+  /**
+   * The phone's own motion, for so long: which way is down, and how fast it's turning about each of its axes, in degrees
+   * a second. x is towards its right side and y towards its top, as iPhones have it
+   */
+  async holdPhone(down: [number, number, number], ms: number, turning: [number, number, number] = [0, 0, 0]) {
+    await this.page.evaluate(
+      async ({ down: [x, y, z], turning: [alpha, beta, gamma], ms }) => {
+        const until = performance.now() + ms;
+        while (performance.now() < until) {
+          const motion = new Event("devicemotion");
+          Object.assign(motion, {
+            rotationRate: { alpha, beta, gamma },
+            accelerationIncludingGravity: { x: x * 9.8, y: y * 9.8, z: z * 9.8 },
+          });
+          window.dispatchEvent(motion);
+          await new Promise(requestAnimationFrame);
+        }
+      },
+      { down, turning, ms },
+    );
+  }
+
+  /** The page turning on its side or upright, as it does when the phone's rotation isn't locked */
+  async turnPage(size: { width: number; height: number }): Promise<void> {
+    await this.page.setViewportSize(size);
+    await this.page.evaluate(() => window.dispatchEvent(new Event("orientationchange")));
+  }
+
+  /** Which way is up on the camera: [right, up] */
+  async cameraUp(): Promise<[number, number]> {
+    return this.page.evaluate(() => {
+      const { x, y, z, w } = window.player.vr().camera.quaternion;
+      return [Math.round(10 * 2 * (x * y - w * z)) / 10 + 0, Math.round(10 * (1 - 2 * (x * x + z * z))) / 10 + 0];
+    });
   }
 
   /** Where the head was last turned to */
@@ -311,9 +350,14 @@ export class CardboardPage {
 
   /** The colours halfway down the screen, so far across it */
   async colours(...places: number[]): Promise<string[]> {
+    return this.coloursAt(...places.map((x): [number, number] => [x, 0.5]));
+  }
+
+  /** The colours so far across the screen and down it */
+  async coloursAt(...places: [number, number][]): Promise<string[]> {
     const image = PNG.sync.read(await this.page.screenshot());
-    return places.map((x) => {
-      const at = (Math.floor(image.height / 2) * image.width + Math.floor(image.width * x)) * 4;
+    return places.map(([x, y]) => {
+      const at = (Math.floor(image.height * y) * image.width + Math.floor(image.width * x)) * 4;
       const [r = 0, g = 0, b = 0] = image.data.subarray(at, at + 3);
       if (r > 120 && g < 90 && b < 90) return "red";
       if (b > 120 && r < 90 && g < 90) return "blue";

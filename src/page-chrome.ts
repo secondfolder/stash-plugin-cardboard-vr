@@ -19,18 +19,11 @@ export function coverScreen(): () => void {
   };
 }
 
-/** Lets the stylesheet know that Cardboard mode is on, and holds the hint it shows while the phone is upright */
+/** Lets the stylesheet know that Cardboard mode is on */
 export function showOnlyVideo(): () => void {
   const root = document.documentElement;
-  const hint = document.createElement("div");
-  hint.className = "cardboard-vr-turn";
-  hint.textContent = "Turn your phone sideways";
-  document.body.append(hint);
   root.classList.add("cardboard-vr-on");
-  return () => {
-    root.classList.remove("cardboard-vr-on");
-    hint.remove();
-  };
+  return () => root.classList.remove("cardboard-vr-on");
 }
 
 const MESSAGE_MS = 8000;

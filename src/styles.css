@@ -46,7 +46,6 @@
   z-index: 0 !important;
 }
 
-.cardboard-vr-turn,
 .cardboard-vr-message {
   position: fixed;
   z-index: 2147483647;
@@ -58,19 +57,98 @@
   pointer-events: none;
 }
 
-.cardboard-vr-turn {
+/* Turned on its side on an upright screen. `!important`, as the display sets the canvas's own style. See TurnedPicture */
+.cardboard-vr-on.cardboard-vr-upright .video-js > canvas {
+  position: absolute !important;
+  top: var(--cardboard-vr-middle) !important;
+  left: 50% !important;
+  width: var(--cardboard-vr-length) !important;
+  height: 100vw !important;
+  transform: translate(-50%, -50%) rotate(var(--cardboard-vr-turn));
+}
+
+/* In the picture's top left corner, or as near as the status bar lets it be */
+.cardboard-vr-back {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 6px);
+  right: 2px;
+  z-index: 2147483647;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border: 0;
+  background: none;
+  rotate: 90deg;
+}
+
+.cardboard-vr-back[hidden] {
   display: none;
 }
 
-@media (orientation: portrait) {
-  /* Leaves the back arrow, top left, in the clear */
-  .cardboard-vr-on .cardboard-vr-turn {
-    display: grid;
-    place-content: center;
-    inset: 90px 0 0;
-    padding: 2rem;
-    background: rgb(0 0 0 / 80%);
-  }
+.cardboard-vr-back::before {
+  content: "";
+  display: block;
+  width: 14px;
+  height: 14px;
+  margin: auto;
+  border: solid white;
+  border-width: 0 0 4px 4px;
+  rotate: 45deg;
+}
+
+.cardboard-vr-message {
+  position: fixed;
+  z-index: 2147483647;
+  color: white;
+  font:
+    600 1.1rem / 1.4 -apple-system,
+    sans-serif;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* Turned on its side on an upright screen. `!important`, as the display sets the canvas's own style. See TurnedPicture */
+.cardboard-vr-on.cardboard-vr-upright .video-js > canvas {
+  position: absolute !important;
+  top: var(--cardboard-vr-middle) !important;
+  left: 50% !important;
+  width: var(--cardboard-vr-length) !important;
+  height: 100vw !important;
+  transform: translate(-50%, -50%) rotate(var(--cardboard-vr-turn));
+}
+
+/* In the picture's top left corner, or as near as the status bar lets it be */
+.cardboard-vr-back {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 6px);
+  right: 2px;
+  z-index: 2147483647;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border: 0;
+  background: none;
+  rotate: 90deg;
+}
+
+.cardboard-vr-back[hidden] {
+  display: none;
+}
+
+.cardboard-vr-back::before {
+  content: "";
+  display: block;
+  width: 14px;
+  height: 14px;
+  margin: auto;
+  border: solid white;
+  border-width: 0 0 4px 4px;
+  rotate: 45deg;
+}
+
+/* Turned the other way, the display's own arrow is at the bottom of the screen, clear of the status bar */
+.cardboard-vr-upright:not(.cardboard-vr-anticlockwise) .cardboard-vr-back {
+  display: block;
 }
 
 .cardboard-vr-message {

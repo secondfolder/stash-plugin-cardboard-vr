@@ -2,11 +2,12 @@
 
 A plugin for [Stash](https://github.com/stashapp/stash) that makes its VR player work in a Google Cardboard style headset on an iPhone.
 
-- Tap the player's VR button. It works out what kind of VR the video is and goes into Cardboard mode.
-- Press and hold the VR button for Stash's usual menu, to choose the kind yourself or turn VR off. The menu also opens if it can't tell the kind.
+- Tap the player's VR button to go straight into Cardboard mode. It works out what kind of VR the video is by itself.
+- Press and hold the VR button for Stash's usual menu, to choose the kind yourself or turn VR off.
 - The picture follows your head, including when you lean it.
 - Ordinary videos can be shown on a big screen in front of you.
-- You can control the video with your head: flick to skip, or nod for a menu.
+- You can control the video with your head: flick to skip, or nod for a menu. Or use a gamepad.
+- It works with the phone's rotation locked.
 - On 180° video, looking past the edge pulls the video along. Use that to move it to wherever is comfortable.
 - The lenses line up on newer iPhones, and you can set the distance between them.
 - Cardboard mode works on Stash v0.32.0, where the screen is otherwise black. It also keeps going when the video changes, and leaves the page as it was.
@@ -17,8 +18,10 @@ It does nothing on other devices, so it's safe to have on a Stash that's also us
 ## Installing it
 
 1. In Stash, go to Settings > Plugins, and under Available Plugins press Add Source.
-2. Enter `lewd.toys (develop)` as the name, `https://stashplugins.lewd.toys/develop/index.yml` as the source URL and `lewd.toys/develop` as the local path.
+2. Enter `lewd.toys (stable)` as the name, `https://stashplugins.lewd.toys/stable/index.yml` as the source URL and `lewd.toys/stable` as the local path.
 3. Install Cardboard VR from the new section.
+
+To try changes before they're released, use `develop` in place of `stable` in all three. Only install it from one of the two at a time.
 
 Or download the zip from the [latest release](https://github.com/secondfolder/stash-plugin-cardboard-vr/releases/latest) and unzip it into a folder called `cardboard-vr` in Stash's plugins folder. Then press Reload plugins.
 
@@ -27,18 +30,27 @@ Or download the zip from the [latest release](https://github.com/secondfolder/st
 - **Open Stash at an `https://` address.** iPhones only share their motion with secure pages, so at `http://` the picture won't follow your head.
 - **Add Stash to your Home Screen** and open it from there. In Safari itself, its bars take up some of the picture.
 - **Allow motion access** when asked. If you said no, close Stash completely and reopen it to be asked again.
+- **Lock the phone's rotation** (Portrait Orientation Lock) if you look straight up a lot, as the page otherwise turns around then. Cardboard mode's picture goes sideways by itself, whichever way you turn the phone. The status bar then stays on, over one end of the picture.
 - **Remove any custom JavaScript you added to fix VR**, as the two would get in each other's way.
 - After updating the plugin, close Stash completely and reopen it.
 
 ### Controlling it with your head
 
 - **Flick your head left or right**, and straight back, to skip back or forward a minute.
-- **Flick it up or down**, and straight back, for the menu. Stare at something in it for a second to choose it, and look away to close it.
-- **Fast / rewind**, in the menu, goes faster the further you look to the right, and backwards to the left. Look ahead to play normally. Nod, or stare at Done below, when you've finished.
+- **Flick it up or down**, and straight back, for the menu. Stare at something in it for a second to choose it. To close it, look away or stare at **Close menu**.
+- **Fast / rewind**, in the menu, goes faster the further you look to the right, and backwards to the left. The view stays still meanwhile. Look ahead to play normally. Nod, or stare at Done below, when you've finished.
 - **Recentre** puts the video wherever you were facing when you opened the menu, so you can watch lying down.
-- **More** has the video's type, if it was worked out wrong, the big screen's size, the next marker, mute and the O count.
+- **Video type** changes how the video is shown, if it was worked out wrong.
+- **More** has the big screen's size, the next marker, the O count, mute and Exit VR.
 
 iPhones can't play backwards, and only so fast forwards, so it then jumps along instead.
+
+### Controlling it with a gamepad
+
+Pair it with the iPhone, and press any button on it once Stash is open. In Cardboard mode, the right stick:
+
+- **Left or right** rewinds or goes forward, faster the further you push it.
+- **Up or down**, nearly all the way, goes to the previous or next video in the queue.
 
 ### Settings
 
@@ -55,7 +67,9 @@ The gear in Cardboard mode chooses between the two standard Cardboard headsets a
 
 ### How it works out the kind of VR
 
-Stash offers three kinds. In 180 LR video the left half of the picture looks like the right, and in 360 TB the top looks like the bottom. It compares them in the small frames Stash generates for the progress bar (sprites), or in the video itself if there are none. After that it goes by words in the file's name, such as `LR` or `TB`. The VR button only shows on videos with the VR tag that's set in Stash's settings, unless it's set to show on all of them. A video without the tag is only taken for VR if it's the right shape too.
+Stash offers three kinds. In 180 LR video the left half of the picture looks like the right, and in 360 TB the top looks like the bottom. It compares them in the small frames Stash generates for the progress bar (sprites), or in the video itself if there are none. It starts within 0.2 seconds with its best guess so far, which is 180 LR if there's nothing to go by. If that turns out wrong once the rest has loaded, it changes. If it can't tell, it asks.
+
+After the pictures it goes by words in the file's name, such as `LR` or `TB`. The VR button only shows on videos with the VR tag that's set in Stash's settings, unless it's set to show on all of them. A video without the tag is only taken for VR if it's the right shape too.
 
 ### Known problems
 
@@ -83,7 +97,7 @@ How the VR libraries behave, and why the plugin does what it does: [docs/vr-inte
 
 ## Releasing
 
-Pushing to `main` releases a new version once every check passes, if there's been a `feat`, `fix` or `perf` commit since the last one. `develop` does the same for pre-releases. [stash-plugins](https://github.com/secondfolder/stash-plugins) then offers it to Stash, which needs a `CI_GITHUB_TOKEN` secret here that can write to that repo.
+Pushing to `main` releases a new version once every check passes, if there's been a `feat`, `fix` or `perf` commit since the last one. `develop` does the same for pre-releases. [stash-plugins](https://github.com/secondfolder/stash-plugins) then offers it to Stash: releases from `main` in its stable channel, and whichever version is highest, pre-releases included, in its develop channel. That needs a `CI_GITHUB_TOKEN` secret here that can write to that repo.
 
 ## Licence
 

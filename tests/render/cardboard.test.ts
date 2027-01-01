@@ -185,15 +185,102 @@ test("uses a standard Cardboard's lenses unless told otherwise", async ({ cardbo
   expect(await lenses(cardboard)).toMatchObject({ viewer: "CardboardV2", apart: 0.064 });
 });
 
-test("says to turn the phone sideways while it's upright", async ({ cardboard }) => {
+const UPRIGHT = { width: 393, height: 852 };
+const SIDEWAYS = { width: 852, height: 393 };
+
+test("turns the picture on an upright screen to suit how the phone's held", async ({ cardboard }, info) => {
+  test.slow();
+  // Opened from the Home Screen, where the page starts below the status bar
+  await cardboard.page.addInitScript(() => {
+    Object.defineProperty(navigator, "standalone", { get: () => true });
+    Object.defineProperty(screen, "height", { get: () => 852 });
+  });
+  await cardboard.page.setViewportSize({ width: 393, height: 793 });
   await cardboard.open();
-  const hint = cardboard.page.getByText("Turn your phone sideways");
+  const page = await cardboard.pageState();
+  const eyes = () => cardboard.coloursAt([0.5, 0.25], [0.5, 0.75]);
   await cardboard.chooseAndEnter("180_LR");
-  await expect(hint).toBeHidden();
-  await cardboard.page.setViewportSize({ width: 393, height: 852 });
-  await expect(hint).toBeVisible();
-  await cardboard.pressBackArrow();
-  await expect(hint).toHaveCount(0);
+  // Its right side up, so the left eye is at its top
+  await cardboard.holdPhone([-1, 0, 0], 1600);
+  expect(await eyes()).toEqual(["red", "blue"]);
+  expect(await cardboard.cameraUp()).toEqual([0, 1]);
+  // As long as the whole screen, and with its end at the screen's, for the lenses to line up
+  const box = await cardboard.page.locator("canvas").boundingBox();
+  expect(box).toEqual({ x: 0, y: -59, width: 393, height: 852 });
+  await cardboard.page.screenshot({ path: info.outputPath("clockwise.png") });
+  // The gear is in the middle of the picture's bottom edge
+  const choosing = () => cardboard.page.evaluate(() => window.player.vr().vrDisplay.viewerSelector_.dialog.isConnected);
+  const gearShown = () =>
+    cardboard.page.evaluate(() => window.player.vr().vrDisplay.viewerSelector_.dialog.getClientRects().length > 0);
+  expect(await gearShown()).toBe(false);
+  await cardboard.page.mouse.click(10, 367);
+  expect(await choosing()).toBe(true);
+  expect(await gearShown()).toBe(true);
+  await cardboard.page.getByRole("button", { name: "Save" }).click();
+
+  // Pointing straight up doesn't change anything, and neither does a moment the other way up
+  await cardboard.holdPhone([0, 0, 1], 600);
+  await cardboard.holdPhone([1, 0, 0], 500);
+  expect(await eyes()).toEqual(["red", "blue"]);
+  await cardboard.holdPhone([1, 0, 0], 2000);
+  expect(await eyes()).toEqual(["blue", "red"]);
+  await cardboard.page.screenshot({ path: info.outputPath("anticlockwise.png") });
+
+  // The display's own back arrow is at the picture's top left
+  await cardboard.page.mouse.click(10, 783);
+  expect(await cardboard.presenting()).toBe(false);
+  expect(await cardboard.pageState()).toEqual(page);
+  expect(await cardboard.page.evaluate(() => document.documentElement.className)).toBe("cardboard-vr");
+
+  // It's remembered, until it's clear
+  await cardboard.enter();
+  await cardboard.holdPhone([1, 0, 0], 1600);
+  expect(await eyes()).toEqual(["blue", "red"]);
+  await cardboard.holdPhone([-1, 0, 0], 2200);
+  expect(await eyes()).toEqual(["red", "blue"]);
+  await cardboard.page.getByRole("button", { name: "Leave Cardboard mode" }).click();
+  expect(await cardboard.presenting()).toBe(false);
+  await expect(cardboard.page.getByRole("button", { name: "Leave Cardboard mode" })).toHaveCount(0);
+  expect(cardboard.errors).toEqual([]);
+});
+
+test("follows the head the same way, whichever way the page is", async ({ cardboard }) => {
+  const turned: { left: number; up: number }[] = [];
+  const looked: { left: number; up: number }[] = [];
+  for (const size of [SIDEWAYS, UPRIGHT]) {
+    await cardboard.page.setViewportSize(size);
+    await cardboard.open();
+    await cardboard.chooseAndEnter("180_LR");
+    await cardboard.holdPhone([-1, 0, 0], 1600);
+    expect(await cardboard.cameraFacing()).toEqual({ left: 0, up: 0 });
+    expect(await cardboard.cameraUp()).toEqual([0, 1]);
+    // Its right side is up, so turning about that is turning the head
+    await cardboard.holdPhone([-1, 0, 0], 500, [60, 0, 0]);
+    turned.push(await cardboard.cameraFacing());
+    // Gravity goes towards its back as it points down
+    await cardboard.holdPhone([-0.8, 0, -0.6], 1500);
+    looked.push(await cardboard.cameraFacing());
+  }
+  for (const { left, up } of turned) {
+    expect(left).toBeGreaterThan(20);
+    expect(left).toBeLessThan(40);
+    expect(Math.abs(up)).toBeLessThan(4);
+  }
+  for (const { up } of looked) expect(up).toBeLessThan(-15);
+  expect(Math.abs((looked[0]?.up ?? 0) - (looked[1]?.up ?? 99))).toBeLessThan(5);
+  expect(cardboard.errors).toEqual([]);
+});
+
+test("stays as it was when the page turns upright from pointing straight up", async ({ cardboard }) => {
+  await cardboard.open();
+  await cardboard.chooseAndEnter("180_LR");
+  await cardboard.holdPhone([-1, 0, 0], 1600);
+  await cardboard.turnPage(UPRIGHT);
+  await cardboard.holdPhone([-1, 0, 0], 300);
+  expect(await cardboard.coloursAt([0.5, 0.25], [0.5, 0.75])).toEqual(["red", "blue"]);
+  expect(await cardboard.cameraFacing()).toEqual({ left: 0, up: 0 });
+  expect(await cardboard.cameraUp()).toEqual([0, 1]);
+  expect(cardboard.errors).toEqual([]);
 });
 
 test("shows an ordinary video on a big screen, chosen by staring at the menu", async ({ cardboard }, info) => {

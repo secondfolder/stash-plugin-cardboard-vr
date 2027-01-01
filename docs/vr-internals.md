@@ -57,10 +57,19 @@ Stash plays VR with [videojs-vr](https://github.com/blaineam/videojs-vr), which 
 - On an upright phone the player's bar is too narrow for a long video, and the VR buttons are what falls off.
 - Stash's bottom bar and the player's controls are above the picture in Cardboard mode.
 
+## Upright pages
+
+- **The display draws for a phone on its side** whatever the page does, so on an upright page only the canvas has to be turned (`TurnedPicture`). Everything there is to see in Cardboard mode is drawn in it.
+- **The lenses only line up if the canvas is exactly as long as the screen.** Stash's app on the Home Screen starts below the status bar, with no inset to say so. The canvas then starts above the page, and that end of it is hidden.
+- **The sensor goes by `window.orientation`**, so on an upright page it takes the phone to be upright too. The plugin adds the quarter turn that the display would have.
+- **Which way the phone's turned** comes from gravity, `accelerationIncludingGravity`, which on iPhones points towards the ground and not away from it as the standard says.
+- **The display's arrow and gear** go by where on the page a tap is, so taps are moved to where they'd be on a page that had turned. Its arrow can be under the status bar, and the plugin then adds its own.
+
 ## Ordinary videos, and what's drawn over the video
 
 - **There's no projection for a flat screen** that all the versions have. So the plugin starts the VR player with `360`, and then moves the sphere's points to make a curved screen. The first and last rows of a sphere have only half their triangles, so they're squashed flat.
 - **Stash's VR menu doesn't know about it**, and shows "Off". So leaving Cardboard mode turns VR off as well, as choosing "Off" wouldn't.
 - **Stash hides its VR button** for each scene without the VR tag, which also turns VR off. `watchVrButton` steps in when it's meant to be on all videos, and in Cardboard mode, so that the next video can be an ordinary one.
 - **The menu is in the 3D scene**, not over the page, so that the lens correction and both eyes' views apply to it. Its classes come from the video's own mesh (`findParts`). Each start of the VR player makes a new scene, so it's all made again.
+- **Stash's security policy** refuses pictures from `blob:` addresses, so sprites have to come straight from Stash.
 - **iPhones** can't play backwards, and may not play very fast. `Winder` tries, measures, and jumps along if it has to.

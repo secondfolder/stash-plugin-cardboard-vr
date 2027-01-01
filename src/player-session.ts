@@ -12,6 +12,7 @@ import { KIND_LABELS } from "./menu.ts";
 import { sceneOf } from "./scenes.ts";
 import { loadSettings, settings } from "./settings.ts";
 import { storage } from "./storage.ts";
+import { TurnedPicture } from "./turned-picture.ts";
 import { VideoActions } from "./video-actions.ts";
 import {
   type Controls,
@@ -31,7 +32,7 @@ type State = "idle" | "presenting" | "restarting";
 const READY_TIMEOUT_MS = 5000;
 /** How long the phone takes to be put where it'll stay, after entering and after being turned sideways */
 const SETTLE_AFTER_ENTERING_MS = 1200;
-const SETTLE_AFTER_TURNING_MS = 700;
+const SETTLE_AFTER_TURNING_MS = 900;
 
 const VR_CHOICE = ".vjs-vr-selector .vjs-menu-item:not(:last-child)";
 /** The library's names for them. It has nothing for ordinary videos, so its 360° sphere is made into a screen */
@@ -50,7 +51,6 @@ const SCREEN_SIZE_KEY = "cardboard-vr-screen-size";
 const VR_BUTTON = ".vjs-vr-selector > button";
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-const isSideways = () => window.innerWidth > window.innerHeight;
 
 /**
  * Looks after one player's Cardboard mode, from when the player is found until it's disposed.
@@ -86,6 +86,11 @@ export class PlayerSession {
   private starts = 0;
   private readonly headControls: HeadControls;
   private entering = false;
+  private readonly turned = new TurnedPicture(
+    () => this.recentreIn(SETTLE_AFTER_TURNING_MS),
+    () => this.exit(),
+  );
+  private recentring?: ReturnType<typeof setTimeout>;
   private tracker = new HeadTracker();
   /** Whether the video has been put in front of the viewer since entering */
   private centred = false;
@@ -430,7 +435,8 @@ export class PlayerSession {
   }
 
   private head(): Quaternion | undefined {
-    return hasMotion() ? headOrientation(this.display) : undefined;
+    const phone = hasMotion() ? headOrientation(this.display) : undefined;
+    return phone && this.turned.head(phone);
   }
 
   private cameraOrientation(): Quaternion | undefined {
@@ -451,21 +457,20 @@ export class PlayerSession {
     this.centred = true;
   }
 
+  /** Again once the phone is where it'll stay, both after entering and after it's turned on its side */
   private recentreAsItSettles(): () => void {
     this.centred = false;
-    let timer = setTimeout(() => this.recentre(), SETTLE_AFTER_ENTERING_MS);
-    let sideways = isSideways();
-    const resized = () => {
-      if (isSideways() === sideways) return;
-      sideways = isSideways();
-      clearTimeout(timer);
-      if (sideways) timer = setTimeout(() => this.recentre(), SETTLE_AFTER_TURNING_MS);
-    };
-    window.addEventListener("resize", resized);
+    this.turned.start();
+    this.recentreIn(SETTLE_AFTER_ENTERING_MS);
     return () => {
-      clearTimeout(timer);
-      window.removeEventListener("resize", resized);
+      clearTimeout(this.recentring);
+      this.turned.stop();
     };
+  }
+
+  private recentreIn(ms: number): void {
+    clearTimeout(this.recentring);
+    this.recentring = setTimeout(() => this.recentre(), ms);
   }
 
   /**
