@@ -861,8 +861,8 @@ test(
     // It may have stopped with the gap between two of them in the middle
     if (!(await numberChosen())) await cardboard.moveHead({ to: [0, 2], ms: 200 }, { to: [0, 2], ms: 1300 });
     const chosen = await numberChosen();
-    expect(chosen).toBeGreaterThan(30);
-    expect(chosen).toBeLessThan(120);
+    expect(chosen).toBeGreaterThan(5);
+    expect(chosen).toBeLessThan(30);
     expect(cardboard.errors).toEqual([]);
   },
 );

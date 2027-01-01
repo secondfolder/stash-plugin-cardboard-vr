@@ -1,8 +1,8 @@
 /** How fast it goes, in the menu's pixels a second, for looking this many degrees beyond the band, or further */
-const FASTEST = 3000;
-const FURTHEST = 20;
+const FASTEST = 1600;
+const FURTHEST = 30;
 /** Slow for the first few degrees, to be able to go just a row */
-const CURVE = 2.2;
+const CURVE = 1.7;
 /** No more than this goes by between frames, so that it doesn't jump after the page has been busy */
 const LONGEST_FRAME_MS = 100;
 

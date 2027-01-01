@@ -15,7 +15,7 @@ describe("scrolling", () => {
   });
 
   it("goes faster the further up or down is looked at, up to a point", () => {
-    const speeds = [1, 3, 6, 12, 20].map((down) => scrollSpeed(-down));
+    const speeds = [1, 3, 6, 12, 20, 30].map((down) => scrollSpeed(-down));
     expect(speeds[0]).toBeGreaterThan(0);
     for (let i = 1; i < speeds.length; i++) expect(speeds[i]).toBeGreaterThan((speeds[i - 1] ?? 0) * 1.5);
     expect(scrollSpeed(-40)).toBe(speeds.at(-1));
