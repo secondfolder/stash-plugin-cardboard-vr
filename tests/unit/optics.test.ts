@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { androidScreenParams, screenParams } from "../../src/optics.ts";
+import { androidScreenParams, screenParams, withPicture } from "../../src/optics.ts";
 
 it.each([
   ["15 Pro", 393, 852, 3, 460],
@@ -19,4 +19,8 @@ it("takes an Android phone's screen to be 68 mm wide, whichever way it's held", 
   const params = androidScreenParams(412, 915, 2.625);
   expect((412 * 2.625 * 25.4) / params.xdpi).toBeCloseTo(68);
   expect(androidScreenParams(915, 412, 2.625)).toEqual(params);
+});
+
+it("takes the screen to be bigger for a smaller picture", () => {
+  expect(withPicture({ xdpi: 460, ydpi: 460, bevelMm: 3 }, 80)).toEqual({ xdpi: 368, ydpi: 368, bevelMm: 3 });
 });

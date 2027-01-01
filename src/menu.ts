@@ -6,6 +6,10 @@ export type Action =
   | { do: "pause" | "next" | "previous" | "recentre" | "exit" | "o" | "mute" | "bigger" | "smaller" }
   | { do: "open"; page: Page }
   | { do: "marker"; direction: 1 | -1 }
+  /** By so many mm */
+  | { do: "lenses"; by: number }
+  /** By so many percent, or back to what it was */
+  | { do: "picture"; by: number | "normal" }
   | { do: "wind" }
   | { do: "close" }
   | { do: "show"; as: Screening };
@@ -14,7 +18,7 @@ export type Action =
  * "unsure" is "kind", when it's the plugin that's asking. "skipped" is the timeline for a moment after skipping, and "kept"
  * is the same once it's been looked at, when it stays
  */
-export type Page = "main" | "more" | "kind" | "unsure" | "timeline" | "wind" | "skipped" | "kept";
+export type Page = "main" | "more" | "display" | "kind" | "unsure" | "timeline" | "wind" | "skipped" | "kept";
 
 export type Box = { x: number; y: number; width: number; height: number };
 export type Tile = Box & {
@@ -44,7 +48,15 @@ export type Status = {
   /** Whether the O count has been added to from here */
   addedO: boolean;
   screening?: Screening;
+  /** How the picture's lined up with the lenses */
+  fit?: Fit;
 };
+
+export type Fit = { lensesMm: number; picturePercent: number };
+
+/** Headsets' lenses are from about 55 to 70 mm apart. Display Zoom can make the picture about 20% too big */
+export const LENSES_MM = { least: 45, most: 80, step: 1 };
+export const PICTURE_PERCENT = { least: 70, most: 130, step: 2 };
 
 export const KIND_LABELS: Record<Screening, string> = {
   "180 LR": "180° 3D",
@@ -104,7 +116,7 @@ const place = (top: Item[], bottom: Item[]): Tile[] => [
 const LEAVING = { x: WIDTH / 2 - 220, width: 440, height: 100, leaves: true };
 const LOWEST = HEIGHT - 108;
 /** Where each page is opened from */
-const BACK_TO: Partial<Record<Page, Page>> = { more: "main", timeline: "main", kind: "more" };
+const BACK_TO: Partial<Record<Page, Page>> = { more: "main", timeline: "main", kind: "more", display: "more" };
 
 /** "timeline" has nothing else, so the video can be seen while going through it */
 export const hasTimeline = (page: Page): boolean => page === "main" || page === "timeline" || isAside(page);
@@ -164,6 +176,7 @@ function choicesFor(page: Page, status: Status): Tile[] {
       [
         { label: "Exit VR", icon: "exit", action: { do: "exit" } },
         { label: "Fast / rewind", icon: ["rewind", "forward"], action: { do: "wind" } },
+        { label: "Recentre", icon: "recentre", action: { do: "recentre" } },
         status.muted
           ? { label: "Unmute", icon: "muted", action: { do: "mute" } }
           : { label: "Mute", icon: "sound", action: { do: "mute" } },
@@ -175,13 +188,40 @@ function choicesFor(page: Page, status: Status): Tile[] {
     const flat = screening === "Screen";
     return place(
       [
-        flat ? { label: "Smaller", icon: "minus", action: { do: "smaller" }, repeats: true } : undefined,
-        flat ? { label: "Bigger", icon: "plus", action: { do: "bigger" }, repeats: true } : undefined,
-        { label: "Recentre", icon: "recentre", action: { do: "recentre" } },
+        flat ? { label: "Smaller screen", icon: "minus", action: { do: "smaller" }, repeats: true } : undefined,
+        flat ? { label: "Bigger screen", icon: "plus", action: { do: "bigger" }, repeats: true } : undefined,
+        { label: "Display settings", icon: "sliders", action: { do: "open", page: "display" } },
       ],
       [
         { label: "Video type", icon: "kind", action: { do: "open", page: "kind" } },
         { label: status.addedO ? "Remove from O count" : "Add to O count", icon: "o", action: { do: "o" } },
+      ],
+    );
+  }
+  if (page === "display") {
+    const { lensesMm, picturePercent } = status.fit ?? { lensesMm: 64, picturePercent: 100 };
+    const lenses = (label: string, icon: IconName, by: number, disabled: boolean): Item => ({
+      ...{ label, icon, disabled, repeats: true },
+      action: { do: "lenses", by },
+    });
+    const picture = (label: string, icon: IconName, by: number, disabled: boolean): Item => ({
+      ...{ label, icon, disabled, repeats: true },
+      action: { do: "picture", by },
+    });
+    return place(
+      [
+        lenses("Lenses closer", "minus", -LENSES_MM.step, lensesMm <= LENSES_MM.least),
+        lenses("Lenses further apart", "plus", LENSES_MM.step, lensesMm >= LENSES_MM.most),
+      ],
+      [
+        picture("Smaller picture", "minus", -PICTURE_PERCENT.step, picturePercent <= PICTURE_PERCENT.least),
+        {
+          label: "Normal picture",
+          icon: "reset",
+          action: { do: "picture", by: "normal" },
+          disabled: picturePercent === 100,
+        },
+        picture("Bigger picture", "plus", PICTURE_PERCENT.step, picturePercent >= PICTURE_PERCENT.most),
       ],
     );
   }

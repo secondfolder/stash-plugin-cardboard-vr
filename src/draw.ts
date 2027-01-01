@@ -277,7 +277,7 @@ export function drawMenu(
     label(context, tile, colour);
     if (tile === lookedAt) drawProgress(context, tile, progress);
   }
-  if ((page === "main" || page === "more") && middle) {
+  if ((page === "main" || page === "more" || page === "display") && middle) {
     drawMiddle(context, middle, 36);
   }
   // Just above it, where what's looked at on it goes

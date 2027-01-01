@@ -88,9 +88,11 @@ export const ICONS = {
   sphere: ours(
     "M12 1.500a10.500 10.500 0 100 21 10.500 10.500 0 000-21zM1.500 12h21M12 1.500c-6 6-6 15 0 21M12 1.500c6 6 6 15 0 21",
   ),
+  reset: ours("M4 4v6h6M4.500 9.500a8.500 8.500 0 11-.800 5"),
   before: ours("M15 5l-7 7 7 7"),
   after: ours("M9 5l7 7-7 7"),
   recentre: ours("M12 1v4M12 19v4M1 12h4M19 12h4M12 6.500a5.500 5.500 0 100 11 5.500 5.500 0 000-11z"),
+  sliders: ours("M2 7h7M15 7h7M12 4a3 3 0 100 6 3 3 0 000-6zM2 17h3M11 17h11M8 14a3 3 0 100 6 3 3 0 000-6z"),
   screen: ours("M2 5h20v12H2zM8 21h8"),
 } satisfies Record<string, Icon>;
 

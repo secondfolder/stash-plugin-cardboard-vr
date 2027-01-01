@@ -256,6 +256,42 @@ test("shows ordinary videos on a big screen when asked to, and goes on to the ne
   expect(cardboard.errors).toEqual([]);
 });
 
+test("saves the distance between lenses in Stash's settings, and leaves the others alone", async ({ page, stash }) => {
+  await stash.configure({ allVideos: true, lensDistance: 60 });
+  await poseAsPhone(page);
+  const cardboard = new CardboardPage(page, stash.url, { videoJs: "", videoJsVr: "" });
+  await page.goto(`${stash.url}/scenes/${stash.stereoId}`);
+  await page.locator(".vjs-vr-selector").waitFor({ state: "attached" });
+  await page.evaluate(() => {
+    window.player = (document.getElementById("VideoJsPlayer") as unknown as { player: Window["player"] }).player;
+    window.player.muted(true);
+  });
+  await cardboard.untilAnswered("plugins(include", () =>
+    page.evaluate(() => {
+      const items = [...document.querySelectorAll<HTMLElement>(".vjs-vr-selector .vjs-menu-item")];
+      items.find((item) => item.textContent?.includes("180 LR"))?.click();
+    }),
+  );
+  await cardboard.poll(() => cardboard.presenting()).toBe(true);
+  await cardboard.wearHeadset();
+  await cardboard.tap(0.3, 0.3);
+  await cardboard.tapTile("left", "main", "More");
+  await cardboard.tapTile("left", "more", "Display settings");
+  await cardboard.untilAnswered("configurePlugin", async () => {
+    await cardboard.tapTile("right", "display", "Lenses further apart");
+    await cardboard.wait(1000);
+  });
+  const saved = await page.evaluate(async () => {
+    const query = '{ configuration { plugins(include: ["cardboard-vr"]) } }';
+    const headers = { "content-type": "application/json" };
+    const response = await fetch("/graphql", { method: "POST", headers, body: JSON.stringify({ query }) });
+    return (await response.json()).data.configuration.plugins["cardboard-vr"];
+  });
+  expect(saved).toEqual({ allVideos: true, lensDistance: 61 });
+  await stash.configure({});
+  expect(cardboard.errors).toEqual([]);
+});
+
 test("adds to the O count, and takes it back", async ({ page, stash }) => {
   await poseAsPhone(page);
   const asking = new Set<unknown>();

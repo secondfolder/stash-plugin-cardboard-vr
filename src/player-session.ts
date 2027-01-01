@@ -2,7 +2,7 @@ import { isTagged } from "./all-videos.ts";
 import { fillScreen, giveDisplay } from "./android.ts";
 import { BIGGEST_SIZE, makeBigScreen, SMALLEST_SIZE, screenEdges } from "./big-screen.ts";
 import { KindDetector } from "./detect-kind.ts";
-import { hasMotion, readyDisplay } from "./display.ts";
+import { hasMotion, picturePercent, readyDisplay, setPicturePercent } from "./display.ts";
 import { HeadControls } from "./head-controls.ts";
 import { HeadTracker } from "./head-tracking.ts";
 import { askForMotion, motionMessage, NO_MOTION } from "./motion-permission.ts";
@@ -10,11 +10,11 @@ import { coverScreen, fillWindowOnce, keepScreenOn, releaseWindow, showMessage, 
 import { phone } from "./platform.ts";
 import type { Quaternion } from "./quaternion.ts";
 import { addGetInverse, keepColours, showVideoNotPoster } from "./render-fixes.ts";
-import { KIND_LABELS } from "./menu.ts";
+import { KIND_LABELS, LENSES_MM } from "./menu.ts";
 import { throughLens } from "./optics.ts";
 import { sceneOf } from "./scenes.ts";
 import { ScreenTaps } from "./screen-taps.ts";
-import { loadSettings, settings } from "./settings.ts";
+import { loadSettings, setLensDistance, settings } from "./settings.ts";
 import { storage } from "./storage.ts";
 import { TurnedPicture } from "./turned-picture.ts";
 import { VideoActions } from "./video-actions.ts";
@@ -27,7 +27,7 @@ import {
   type Vr,
   warnOnce,
 } from "./vr-internals.ts";
-import { applyViewer } from "./viewers.ts";
+import { applyViewer, forgetChosenViewer } from "./viewers.ts";
 import { VrButton } from "./vr-button.ts";
 import type { Screening } from "./vr-kind.ts";
 
@@ -131,6 +131,11 @@ export class PlayerSession {
       },
       resize: (by) => this.resizeScreen(by),
       recentre: (head) => this.tracker.recentre(head, false),
+      fit: () => ({ lensesMm: this.lensesMm(), picturePercent: picturePercent() }),
+      moveLenses: (by) => this.moveLenses(by),
+      resizePicture: (by) => {
+        if (this.display) setPicturePercent(this.display, by === "normal" ? 100 : picturePercent() + by);
+      },
       exit: () => this.exit(),
     });
     player.on("loadstart", () => this.detect());
@@ -435,6 +440,19 @@ export class PlayerSession {
     this.flat = false;
     this.vr.setProjection("NONE");
     this.vr.init();
+  }
+
+  private lensesMm(): number {
+    return Math.round((this.display?.deviceInfo_?.viewer?.interLensDistance ?? 0.064) * 1000);
+  }
+
+  /** From what they are now, whether that's the setting or a headset chosen from the gear's menu */
+  private moveLenses(by: number): void {
+    if (!this.display) return;
+    const mm = Math.max(LENSES_MM.least, Math.min(LENSES_MM.most, this.lensesMm() + by));
+    setLensDistance(mm);
+    forgetChosenViewer();
+    applyViewer(this.display, mm);
   }
 
   private setLenses(): void {

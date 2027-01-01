@@ -48,7 +48,7 @@ Stash plays VR with [videojs-vr](https://github.com/blaineam/videojs-vr), which 
 
 ## Lenses
 
-- **The screen's size** comes from a list (`dpdb_`) that stops at older iPhones, and takes newer ones for a much smaller iPhone 6. It may be replaced by an online copy at any time, so the plugin overrides the lookup and not the list.
+- **The screen's size** comes from a list (`dpdb_`) that stops at older iPhones, and takes newer ones for a much smaller iPhone 6. It may be replaced by an online copy at any time, so the plugin overrides the lookup and not the list. **Display settings** in the menu changes the picture's size by changing the answer (`withPicture`), and `recalculateDeviceParams_()` then updates the lens correction and each eye's view at once.
 - **The headsets** are in `DeviceInfo.Viewers`. The gear's menu is made once, so it has to be made again after adding one.
 - **`WEBVR_CARDBOARD_VIEWER`** in local storage is the library's own memory of the choice. If it names a headset the library doesn't have, making the display throws on every page. So the plugin keeps the choice under its own key and removes this one.
 

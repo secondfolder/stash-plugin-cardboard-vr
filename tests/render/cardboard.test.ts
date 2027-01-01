@@ -196,6 +196,48 @@ test("uses the lens distance setting, and remembers a viewer chosen from the gea
   expect(cardboard.errors).toEqual([]);
 });
 
+test("lines the picture up with the lenses from the menu, and remembers it", async ({ cardboard }, info) => {
+  cardboard.settings = { lensDistance: 60 };
+  await cardboard.open();
+  const saved: unknown[] = [];
+  cardboard.page.on("request", (request) => {
+    const { query = "", variables } = JSON.parse(request.postData() ?? "{}");
+    if (query.includes("configurePlugin")) saved.push(variables.input);
+  });
+  await cardboard.chooseAndEnter("180_LR");
+  await cardboard.wearHeadset();
+  const before = await lenses(cardboard);
+  await cardboard.tap(0.3, 0.3);
+  await cardboard.tapTile("left", "main", "More");
+  await cardboard.tapTile("left", "more", "Display settings");
+  await cardboard.page.screenshot({ path: info.outputPath("before.png") });
+
+  for (let i = 0; i < 3; i++) await cardboard.tapTile("right", "display", "Lenses further apart");
+  expect(await lenses(cardboard)).toMatchObject({ viewer: "CardboardVrCustom", apart: 0.063 });
+  await cardboard.poll(() => saved).toEqual([{ lensDistance: 63 }]);
+
+  // Each tap only lands if the picture, the lens correction and what's tapped all go by the same size
+  for (let i = 0; i < 10; i++) await cardboard.tapTile(i % 2 ? "left" : "right", "display", "Smaller picture");
+  const smaller = await lenses(cardboard);
+  expect(smaller.width).toBeCloseTo(before.width / 0.8, 4);
+  expect(smaller).toMatchObject({ apart: 0.063, bezel: before.bezel });
+  await cardboard.wait(200);
+  await cardboard.page.screenshot({ path: info.outputPath("smaller.png") });
+
+  await cardboard.pressBackArrow();
+  cardboard.settings = { lensDistance: 63 };
+  await cardboard.enter();
+  expect(await lenses(cardboard)).toEqual(smaller);
+  await cardboard.wearHeadset();
+  await cardboard.tap(0.3, 0.3);
+  await cardboard.tapTile("left", "main", "More");
+  await cardboard.tapTile("left", "more", "Display settings");
+  const fit = { lensesMm: 63, picturePercent: 80 };
+  await cardboard.tapTile("left", "display", "Normal picture", { fit });
+  expect((await lenses(cardboard)).width).toBeCloseTo(before.width, 4);
+  expect(cardboard.errors).toEqual([]);
+});
+
 test("uses a standard Cardboard's lenses unless told otherwise", async ({ cardboard }) => {
   await cardboard.open();
   await cardboard.chooseAndEnter("180_LR");
@@ -316,13 +358,13 @@ test("shows an ordinary video on a big screen, chosen by staring at the menu", a
   await cardboard.poll(() => cardboard.colours(0.2, 0.3, 0.7, 0.8)).toEqual(["red", "blue", "red", "blue"]);
   await cardboard.page.screenshot({ path: info.outputPath("screen.png") });
 
-  // Looking past its edge brings it along. This one's 70° wide, and its left half red
+  // Looking past its edge brings it along. This one's 80° wide, and its left half red
   await cardboard.moveHead({ to: [30, 0], ms: 1200 }, { to: [0, 0], ms: 1200 });
   expect((await cardboard.cameraFacing()).left).toBe(0);
   await cardboard.moveHead({ to: [70, 0], ms: 3000 }, { to: [70, 0], ms: 900 });
-  expect(Math.abs((await cardboard.cameraFacing()).left - 35)).toBeLessThanOrEqual(1);
+  expect(Math.abs((await cardboard.cameraFacing()).left - 40)).toBeLessThanOrEqual(1);
   await cardboard.page.screenshot({ path: info.outputPath("dragged.png") });
-  await cardboard.moveHead({ to: [35, 0], ms: 1500 });
+  await cardboard.moveHead({ to: [30, 0], ms: 1500 });
   expect(Math.abs((await cardboard.cameraFacing()).left)).toBeLessThanOrEqual(1);
 
   // It's only for VR. The page gets its ordinary video back

@@ -33,6 +33,16 @@ export function androidScreenParams(width: number, height: number, pixelRatio: n
 }
 
 /**
+ * For a picture that's made bigger or smaller, by taking the screen to be smaller or bigger than it is. That way the lens
+ * correction, what each eye sees and how far apart the eyes' pictures are all follow.
+ */
+export const withPicture = ({ xdpi, ydpi, bevelMm }: ScreenParams, percent: number): ScreenParams => ({
+  xdpi: (xdpi * percent) / 100,
+  ydpi: (ydpi * percent) / 100,
+  bevelMm,
+});
+
+/**
  * Which way to turn from straight ahead to look at a place on the screen, as seen through its lens. It's what the display's
  * lens correction does, the other way round.
  *

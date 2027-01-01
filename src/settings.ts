@@ -26,6 +26,10 @@ export function parseSettings(saved: Record<string, unknown> = {}): Settings {
 }
 
 let current = DEFAULT_SETTINGS;
+/** The lens distance, while it's yet to be saved. It counts for more than what Stash still has */
+let unsaved: number | undefined;
+let saving: ReturnType<typeof setTimeout> | undefined;
+const SAVE_AFTER_MS = 700;
 export const settings = () => current;
 
 export async function graphql<T>(query: string, variables: object = {}): Promise<T> {
@@ -39,14 +43,38 @@ export async function graphql<T>(query: string, variables: object = {}): Promise
   return data;
 }
 
+async function savedSettings(): Promise<Record<string, unknown> | undefined> {
+  // Only this plugin's, as others' can hold passwords
+  const query = `{ configuration { plugins(include: ["${PLUGIN_ID}"]) } }`;
+  type Saved = { configuration: { plugins: Record<string, Record<string, unknown>> } };
+  return (await graphql<Saved>(query)).configuration.plugins[PLUGIN_ID];
+}
+
+/** Changes it at once, and in Stash's settings once it's stopped changing */
+export function setLensDistance(mm: number): void {
+  unsaved = mm;
+  current = { ...current, lensDistanceMm: mm };
+  clearTimeout(saving);
+  saving = setTimeout(() => void saveLensDistance(mm), SAVE_AFTER_MS);
+}
+
+async function saveLensDistance(mm: number): Promise<void> {
+  try {
+    // It replaces all of them
+    const input = { ...(await savedSettings()), lensDistance: mm };
+    const query = "mutation ($id: ID!, $input: Map!) { configurePlugin(plugin_id: $id, input: $input) }";
+    await graphql(query, { id: PLUGIN_ID, input });
+    if (unsaved === mm) unsaved = undefined;
+  } catch (error) {
+    warnOnce(`Couldn't save the distance between lenses: ${error}`);
+  }
+}
+
 /** Stash doesn't tell open pages when settings change, so call this whenever they may be about to matter */
 export async function loadSettings(): Promise<Settings> {
   try {
-    // Only this plugin's, as others' can hold passwords
-    const query = `{ configuration { plugins(include: ["${PLUGIN_ID}"]) } }`;
-    type Saved = { configuration: { plugins: Record<string, Record<string, unknown>> } };
-    const { configuration } = await graphql<Saved>(query);
-    current = parseSettings(configuration.plugins[PLUGIN_ID]);
+    current = parseSettings(await savedSettings());
+    if (unsaved) current.lensDistanceMm = unsaved;
   } catch (error) {
     warnOnce(`Couldn't read the settings: ${error}`);
   }

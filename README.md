@@ -11,7 +11,7 @@ A plugin for [Stash](https://github.com/stashapp/stash) that makes its VR player
 - You can control the video with your head: flick to skip, or nod for a menu. Or tap the screen for the menu, or use a gamepad.
 - It works with the phone's rotation locked.
 - On 180° video, looking past the edge pulls the video along. Use that to move it to wherever is comfortable. Looking past any edge of the big screen moves that too.
-- The picture lines up with the lenses, and you can set the distance between them.
+- The picture lines up with the lenses, and you can adjust that while you're looking through them.
 - Cardboard mode works on Stash v0.32.0, where the screen is otherwise black. It also keeps going when the video changes, and leaves the page as it was.
 - The screen stays on.
 
@@ -42,8 +42,8 @@ Or download the zip from the [latest release](https://github.com/secondfolder/st
 - **Flick it up or down**, and straight back, for the menu. Stare at something in it for a second to choose it. To close it, look away or stare at **Close menu**.
 - **Or tap the screen** for the menu, and tap what you want in it, in either eye's picture. A tap beside the menu chooses what you're looking at, for headsets with a button that touches the screen, or closes the menu if that's nothing.
 - **Fast / rewind**, in the menu, goes faster the further you look to the right, and backwards to the left. At its fastest, the whole video goes by in 10 seconds. A timeline shows how far through you are, and the view stays still meanwhile. Look ahead to play normally. Nod, tap the screen, or stare at Done below, when you've finished.
-- **Recentre**, under **More**, puts the video wherever you were facing when you opened the menu, so you can watch lying down.
-- **Video type**, also there, changes how the video is shown, if it was worked out wrong.
+- **Recentre** puts the video wherever you were facing when you opened the menu, so you can watch lying down.
+- **Video type**, under **More**, changes how the video is shown, if it was worked out wrong.
 - **The timeline**, along the bottom of the menu, goes to wherever on it you stare at or tap. The rest of the menu then gets out of the way, so you can see the video while you look for the right place. **Back** brings it back. The scene's markers are marked on it in yellow, and looking at one shows its name.
 - **Previous marker** and **Next marker** are there if the scene has markers. The marker's name shows in the middle of the menu once you're at it, or all the names if there are several together.
 - **More** also has the big screen's size, and the O count. Once you've added to the count, the same button takes it back.
@@ -62,6 +62,13 @@ Pair it with the phone, and press any button on it once Stash is open. In Cardbo
 
 - **Left or right** rewinds or goes forward, faster the further you push it.
 - **Up or down**, nearly all the way, goes to the previous or next video in the queue.
+
+### Lining the picture up with your lenses
+
+Under **More** in the menu, **Display settings** has:
+
+- **Lenses closer** and **Lenses further apart**, for the distance between your headset's lenses. Change it if you see double. It's the same as the one in Stash's settings.
+- **Smaller picture** and **Bigger picture**, for when the picture is too big or small for the lenses. Your phone can give the wrong size for its screen, such as when it's set to show everything larger (Display Zoom). It's remembered on that phone only. **Normal picture** puts it back.
 
 ### Settings
 
@@ -85,7 +92,7 @@ After the pictures it goes by words in the file's name, such as `LR` or `TB`. Th
 ### Known problems
 
 - 8K video stutters: a 7680 × 3840, 60 fps one can be more than a phone can decode. 3840 × 1920 at 60 fps is fine.
-- With the phone set to show everything larger (Display Zoom), the picture doesn't line up with the lenses, as the phone then reports a smaller screen.
+- With the phone set to show everything larger (Display Zoom), the picture is too big for the lenses, as the phone then reports a smaller screen. Make it smaller in the menu's display settings.
 
 ## Which Stash versions
 
@@ -95,14 +102,14 @@ v0.31.1, v0.32.0 and the develop branch.
 
 Needs Node, Yarn and, for `yarn test:stash`, Docker. Run `npx playwright install webkit chromium` once.
 
-| Command                                      | What it does                                                                                                      |
-| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `yarn dev`                                   | Builds the plugin into `dist/` whenever it changes. Link that folder into Stash's `plugins` folder to try it      |
-| `yarn test:unit`                             | Unit tests                                                                                                        |
-| `yarn test:render`                           | Draws in the real VR libraries of each Stash version, in Safari's engine posing as an iPhone, and Chrome's as an Android phone                      |
-| `yarn test:stash`                            | The built plugin in a real Stash of each version                                                                  |
-| `yarn push:test`                             | Installs the build in the Stash at `STASH_TEST_URL` (set it in `.env`), which must be able to reach this computer |
-| `yarn typecheck`, `yarn lint`, `yarn format` | Checks and formatting                                                                                             |
+| Command                                      | What it does                                                                                                                   |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `yarn dev`                                   | Builds the plugin into `dist/` whenever it changes. Link that folder into Stash's `plugins` folder to try it                   |
+| `yarn test:unit`                             | Unit tests                                                                                                                     |
+| `yarn test:render`                           | Draws in the real VR libraries of each Stash version, in Safari's engine posing as an iPhone, and Chrome's as an Android phone |
+| `yarn test:stash`                            | The built plugin in a real Stash of each version                                                                               |
+| `yarn push:test`                             | Installs the build in the Stash at `STASH_TEST_URL` (set it in `.env`), which must be able to reach this computer              |
+| `yarn typecheck`, `yarn lint`, `yarn format` | Checks and formatting                                                                                                          |
 
 Committing checks the formatting and lint of what's staged, and the types. Those hooks are set up by `yarn install`, which each new worktree needs too.
 

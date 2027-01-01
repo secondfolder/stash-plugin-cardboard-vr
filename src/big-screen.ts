@@ -5,8 +5,8 @@ import type { Vr } from "./vr-internals.ts";
 /** How far away it is, in metres. Close enough to feel like a room, and far enough for easy looking */
 const DISTANCE = 8;
 /** How much of the view it takes up at most, at its normal size, in degrees */
-const WIDEST = 70;
-const TALLEST = 45;
+const WIDEST = 80;
+const TALLEST = 50;
 
 export const SMALLEST_SIZE = 0.5;
 export const BIGGEST_SIZE = 1.8;

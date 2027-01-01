@@ -19,6 +19,9 @@ function chosenViewer(viewers: Record<string, Viewer>, lensDistanceMm?: number):
   return match ?? (viewers[CUSTOM] ? CUSTOM : DEFAULT);
 }
 
+/** For when the lens distance is changed by other means, and should be what counts */
+export const forgetChosenViewer = () => storage.remove(OUR_KEY);
+
 const listening = new WeakSet<Display>();
 let distanceInUse: number | undefined;
 

@@ -25,7 +25,7 @@ const STATUS: Status = {
 };
 
 describe("the menu", () => {
-  it.each<Page>(["main", "more", "kind", "timeline", "wind", "kept"])(
+  it.each<Page>(["main", "more", "display", "kind", "timeline", "wind", "kept"])(
     "keeps the tiles of %s apart, and in view",
     (page) => {
       const tiles = tilesFor(page, STATUS);
@@ -41,7 +41,7 @@ describe("the menu", () => {
 
   it("centres every row, whatever's left out of it", () => {
     const without = { hasNext: false, hasMarkers: false, screening: "180 LR" } as const;
-    for (const page of ["main", "more", "kind", "unsure"] as const) {
+    for (const page of ["main", "more", "display", "kind", "unsure"] as const) {
       for (const status of [STATUS, { ...STATUS, ...without }]) {
         const all = tilesFor(page, status);
         for (const top of new Set(all.map(({ y }) => y))) {
@@ -54,7 +54,7 @@ describe("the menu", () => {
   });
 
   it("has nothing in the middle, where it's looked at as it opens", () => {
-    for (const page of ["main", "more", "kind"] as const) {
+    for (const page of ["main", "more", "display", "kind"] as const) {
       expect(tileAt(tilesFor(page, STATUS), WIDTH / 2, HEIGHT / 2)).toBeUndefined();
     }
   });
@@ -63,7 +63,7 @@ describe("the menu", () => {
     const labels = (page: Page, status: Partial<Status>) =>
       tilesFor(page, { ...STATUS, ...status }).map((t) => t.label);
     expect(labels("main", { hasNext: false })).not.toContain("Next");
-    expect(labels("more", { screening: "180 LR" })).not.toContain("Bigger");
+    expect(labels("more", { screening: "180 LR" })).not.toContain("Bigger screen");
     expect(labels("main", { paused: true })).toContain("Play");
   });
 
@@ -73,7 +73,8 @@ describe("the menu", () => {
         .filter(({ leaves }) => leaves)
         .map(({ label }) => label);
     for (const page of ["main", "unsure"] as const) expect(leaving(page)).toEqual(["Close menu"]);
-    for (const page of ["more", "kind", "timeline"] as const) expect(leaving(page)).toEqual(["Back", "Close menu"]);
+    for (const page of ["more", "display", "kind", "timeline"] as const)
+      expect(leaving(page)).toEqual(["Back", "Close menu"]);
   });
 
   it("has everything in its place", () => {
@@ -84,13 +85,23 @@ describe("the menu", () => {
     };
     expect(rows("main")).toEqual([
       ["Previous marker", "Previous", "Pause", "Next", "Next marker"],
-      ["Exit VR", "Fast / rewind", "Mute", "More"],
+      ["Exit VR", "Fast / rewind", "Recentre", "Mute", "More"],
     ]);
     expect(rows("main", { hasMarkers: false })[0]).toEqual(["Previous", "Pause", "Next"]);
     expect(rows("more")).toEqual([
-      ["Smaller", "Bigger", "Recentre"],
+      ["Smaller screen", "Bigger screen", "Display settings"],
       ["Video type", "Add to O count"],
     ]);
+  });
+
+  it("stops the lenses and the picture from going too far, and can only go back to normal from somewhere else", () => {
+    const disabled = (lensesMm: number, picturePercent: number) =>
+      tilesFor("display", { ...STATUS, fit: { lensesMm, picturePercent } })
+        .filter((tile) => tile.disabled)
+        .map(({ label }) => label);
+    expect(disabled(64, 100)).toEqual(["Normal picture"]);
+    expect(disabled(45, 70)).toEqual(["Lenses closer", "Smaller picture"]);
+    expect(disabled(80, 130)).toEqual(["Lenses further apart", "Bigger picture"]);
   });
 
   it("greys out the way there's no marker", () => {

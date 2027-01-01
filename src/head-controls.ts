@@ -7,6 +7,7 @@ import {
   type Action,
   clock,
   DEGREES_WIDE,
+  type Fit,
   HEIGHT,
   hasTimeline,
   isAside,
@@ -33,6 +34,11 @@ export interface Showing {
   show(as: Screening): void;
   resize(by: number): void;
   recentre(head: Quaternion): void;
+  /** How the picture's lined up with the lenses */
+  fit(): Fit;
+  moveLenses(byMm: number): void;
+  /** So many percent bigger, or back to normal */
+  resizePicture(by: number | "normal"): void;
   exit(): void;
 }
 
@@ -50,7 +56,7 @@ const NOTE_MS = 1000;
 /** What's chosen from the menu may take some reading, such as markers' names */
 const RESULT_MS = 3000;
 /** These say what's just been done in their middle, where the title is, as a note would be over their buttons */
-const SAYS_ITSELF: (Page | undefined)[] = ["main", "more", "skipped", "kept"];
+const SAYS_ITSELF: (Page | undefined)[] = ["main", "more", "display", "skipped", "kept"];
 /** The timeline goes away by itself this long after skipping, unless it's looked at */
 const SKIPPED_MS = 3000;
 /** How much further down the timeline is then than in the menu, to be out of the way of the video */
@@ -307,7 +313,9 @@ export class HeadControls {
     const at = panels.menu.lookedAt(camera);
     if (!tapped && page !== "wind" && !isAside(page) && this.lookedAway(at, now)) return this.close();
 
+    const fit = page === "display" ? this.showing.fit() : undefined;
     const tiles = tilesFor(page, {
+      fit,
       paused: player.paused(),
       muted: player.muted(),
       hasNext: this.actions.hasNext,
@@ -321,7 +329,8 @@ export class HeadControls {
     const pointedAt = at && tileAt(tiles, at.x, at.y);
     const tile = pointedAt?.disabled ? undefined : pointedAt;
     const said = this.note && now <= this.note.until ? this.note.words : undefined;
-    const middle = said ?? (isAside(page) ? undefined : this.actions.title);
+    const fitted = fit && `Lenses ${fit.lensesMm} mm apart, picture ${fit.picturePercent}%`;
+    const middle = said ?? fitted ?? (isAside(page) ? undefined : this.actions.title);
     if (tapped) return this.choose(panels.menu.lookedAt(tapped), tiles, tile, camera);
     const aim = at && hasTimeline(page) ? this.aimAt(at.x, at.y) : undefined;
     const part = aim?.part;
@@ -457,6 +466,10 @@ export class HeadControls {
         return showing.resize(RESIZE_STEP);
       case "smaller":
         return showing.resize(1 / RESIZE_STEP);
+      case "lenses":
+        return showing.moveLenses(action.by);
+      case "picture":
+        return showing.resizePicture(action.by);
       case "next":
         this.close();
         return actions.next();
