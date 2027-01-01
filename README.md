@@ -33,10 +33,13 @@ Or download the zip from the [latest release](https://github.com/secondfolder/st
 - **Add Stash to your Home Screen** and open it from there. In the browser itself, its bars take up some of the picture.
 - **Allow motion access** when asked. If you said no, close Stash completely and reopen it to be asked again.
 - **Lock the phone's rotation** if you look straight up a lot, as the page otherwise turns around then. Cardboard mode's picture goes sideways by itself, whichever way you turn the phone. The status bar then stays on, over one end of the picture.
-- **Remove any custom JavaScript you added to fix VR**, as the two would get in each other's way.
 - After updating the plugin, close Stash completely and reopen it.
 
 ### Controlling it with your head
+
+![Someone in a Cardboard headset nods, down and straight back up, and a menu opens in front of the lake they're watching](docs/images/nod.webp)
+
+![Seen from above, they flick their head right and straight back, and the video skips forward a minute, with a timeline showing where that is. Then left, and it skips back a minute](docs/images/flick.webp)
 
 - **Flick your head left or right**, and straight back, to skip back or forward a minute. The timeline shows for a few seconds, near the bottom of the view, with the video showing through it. Look at it and it stays, until you stare at **Hide timeline**. Once you've used it to go somewhere, the video no longer shows through.
 - **Flick it up or down**, and straight back, for the menu. Stare at something in it for a second to choose it. To close it, look away or stare at **Close menu**.
@@ -94,7 +97,6 @@ After the pictures it goes by words in the file's name, such as `LR`, `TB` or `3
 
 ### Known problems
 
-- 8K video stutters: a 7680 × 3840, 60 fps one can be more than a phone can decode. 3840 × 1920 at 60 fps is fine.
 - With the phone set to show everything larger (Display Zoom), the picture is too big for the lenses, as the phone then reports a smaller screen. Make it smaller in the menu's display settings.
 
 ## Which Stash versions
@@ -122,7 +124,7 @@ How the VR libraries behave, and why the plugin does what it does: [docs/vr-inte
 
 ## Releasing
 
-Pushing to `main` releases a new version once every check passes, if there's been a `feat`, `fix` or `perf` commit since the last one. `develop` does the same for pre-releases. [stash-plugins](https://github.com/secondfolder/stash-plugins) then offers it to Stash: releases from `main` in its stable channel, and whichever version is highest, pre-releases included, in its develop channel. That needs a `CI_GITHUB_TOKEN` secret here that can write to that repo.
+Pushing to `main` releases a new version once every check passes, if there's been a `feat`, `fix` or `perf` commit since the last one. `develop` does the same for pre-releases. [stash-plugins](https://github.com/secondfolder/stash-plugins) then offers it to Stash: releases from `main` in its stable channel, and whichever version is highest, pre-releases included, in its develop channel.
 
 ## Licence
 
