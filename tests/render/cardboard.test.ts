@@ -691,13 +691,14 @@ test("turns the menu and the timeline as the phone's spun", async ({ cardboard }
   const paused = () => cardboard.page.evaluate(() => window.player.paused());
   await cardboard.flick(0, 20);
   await cardboard.spinPhone(70);
-  await cardboard.wait(900);
+  // At once, and not after catching up
+  await cardboard.wait(0);
   await cardboard.page.screenshot({ path: info.outputPath("menu.png") });
   // It's where it would be if the phone hadn't been spun
   await cardboard.tapTile("left", "main", "Unmute");
   expect(await cardboard.page.evaluate(() => window.player.muted())).toBe(false);
   await cardboard.spinPhone(-40);
-  await cardboard.wait(900);
+  await cardboard.wait(0);
   await cardboard.tapTile("right", "main", "Pause");
   expect(await paused()).toBe(true);
   await cardboard.tapTile("right", "main", "Timeline");

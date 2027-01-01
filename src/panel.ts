@@ -1,5 +1,4 @@
-import { aboutX, DEGREES, forward, inverse, multiply, type Quaternion } from "./quaternion.ts";
-import { Spin } from "./spin.ts";
+import { aboutX, aboutZ, DEGREES, forward, inverse, multiply, type Quaternion } from "./quaternion.ts";
 import type { ThreeParts } from "./three-parts.ts";
 import type { Mesh, Vr } from "./vr-internals.ts";
 
@@ -13,10 +12,7 @@ export class Panel {
   private facing: Quaternion = [0, 0, 0, 1];
   /** Where the camera was facing when it was put there */
   private from: Quaternion = [0, 0, 0, 1];
-  /** The same, turned with the phone since */
-  private spun: Quaternion = [0, 0, 0, 1];
   private below = 0;
-  private spin = new Spin();
 
   get placedFrom(): Quaternion {
     return this.from;
@@ -51,19 +47,16 @@ export class Panel {
   place(camera: Quaternion, below = 0): void {
     this.from = camera;
     this.below = below;
-    this.spin = new Spin();
     this.hang(camera);
   }
 
-  /** Call for every frame to have it turn as the phone's spun, and stay the same way up as the view */
-  spinWith(camera: Quaternion, now: number): void {
-    const spun = this.spin.follow(this.spun, camera, now);
-    if (spun !== this.spun) this.hang(spun);
+  /** Turns it about the middle of where the camera was, by so much more than when it was put there */
+  spin(angle: number): void {
+    this.hang(multiply(this.from, aboutZ(angle)));
   }
 
-  private hang(spun: Quaternion): void {
-    this.spun = spun;
-    this.facing = multiply(spun, aboutX(-this.below * DEGREES));
+  private hang(from: Quaternion): void {
+    this.facing = multiply(from, aboutX(-this.below * DEGREES));
     const [x, y, z] = forward(this.facing);
     this.mesh.position.set(x * DISTANCE, y * DISTANCE, z * DISTANCE);
     this.mesh.quaternion.set(...this.facing);

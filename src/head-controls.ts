@@ -21,6 +21,7 @@ import {
 } from "./menu.ts";
 import { Panel } from "./panel.ts";
 import { multiply, type Quaternion } from "./quaternion.ts";
+import { Spin } from "./spin.ts";
 import { StillView, turnFrom } from "./still-view.ts";
 import { findParts } from "./three-parts.ts";
 import type { VideoActions } from "./video-actions.ts";
@@ -90,6 +91,8 @@ export class HeadControls {
   private page?: Page;
   /** Where the head was when the menu opened */
   private openedFrom: Quaternion = [0, 0, 0, 1];
+  /** How far the head's been tilted since then, which the menu turns with */
+  private spin = new Spin([0, 0, 0, 1]);
   private stare = new Stare<string>(STARE_MS);
   private timeStare = new Stare<number>(TIMELINE_STARE_MS, (a, b) => Math.abs(a - b) < TIMELINE_WANDER);
   private awaySince?: number;
@@ -192,7 +195,7 @@ export class HeadControls {
       if (watching) this.open("main", found.from, toCamera(found.from));
       else if (this.page === "wind") this.close();
     } else if (found && watching) {
-      this.skip(found.flick === "right" ? 1 : -1, toCamera(found.from), now);
+      this.skip(found.flick === "right" ? 1 : -1, found.from, toCamera(found.from), now);
     }
     if (this.page === "skipped" && now - this.skippedAt > SKIPPED_MS) this.close();
     if (this.unsure) {
@@ -251,9 +254,10 @@ export class HeadControls {
   }
 
   /** Shows the timeline for a while too, to see where that is and to go on from there */
-  private skip(direction: 1 | -1, camera: Quaternion, now: number): void {
+  private skip(direction: 1 | -1, from: Quaternion, camera: Quaternion, now: number): void {
     this.say(this.actions.skip(direction, now), now, undefined, undefined, SKIPPED_MS);
     this.skippedAt = now;
+    this.spin = new Spin(from);
     this.panels?.menu.place(camera, SKIPPED_BELOW);
     if (!isAside(this.page)) this.turnTo("skipped");
   }
@@ -262,6 +266,7 @@ export class HeadControls {
     void this.actions.prepare();
     this.openedFrom = from;
     this.awaySince = undefined;
+    this.spin = new Spin(from);
     this.panels?.menu.place(camera);
     this.turnTo(page);
   }
@@ -309,7 +314,7 @@ export class HeadControls {
     const { player } = this.actions;
     const screening = this.showing.screening();
     // The view doesn't turn with the head while winding, so it's the right way up already
-    if (page !== "wind") panels.menu.spinWith(camera, now);
+    if (page !== "wind") panels.menu.spin(this.spin.since(this.head));
     const at = panels.menu.lookedAt(camera);
     if (!tapped && page !== "wind" && !isAside(page) && this.lookedAway(at, now)) return this.close();
 

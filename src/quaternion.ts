@@ -22,12 +22,6 @@ export function forward([x, y, z, w]: Quaternion): Vector {
   return [-2 * (x * z + w * y), -2 * (y * z - w * x), 2 * (x * x + y * y) - 1];
 }
 
-/** How far something's turned about the way it faces, whatever else it's turned by. Above 0 is anticlockwise */
-export function rollOf([, , z, w]: Quaternion): number {
-  const roll = 2 * Math.atan2(z, w);
-  return Math.atan2(Math.sin(roll), Math.cos(roll));
-}
-
 /** The angle between two rotations */
 export function angleBetween(a: Quaternion, b: Quaternion): number {
   const dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];

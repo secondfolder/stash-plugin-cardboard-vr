@@ -1,35 +1,40 @@
-import { aboutZ, DEGREES, inverse, multiply, type Quaternion, rollOf } from "./quaternion.ts";
+import { aboutX, DEGREES, forward, inverse, multiply, type Quaternion } from "./quaternion.ts";
 
-/** Looking around what's shown tilts the head by about this much, which mustn't make it wobble */
-const IGNORED = 8 * DEGREES;
-/** Once it's turning, it stops this close */
-const CLOSE_ENOUGH = 0.5 * DEGREES;
-const EASE_MS = 120;
-/** From further away than this there's no telling which way up it should be */
-const TOO_FAR_ROUND = 90 * DEGREES;
+/** Facing further up than this is leaning back or lying down */
+const LEANING_BACK = 35 * DEGREES;
+/** Facing further down than this, there's no telling a turn from a tilt by gravity */
+const STRAIGHT_DOWN = -70 * DEGREES;
+/** The same, for where the head goes on to, as how much of the view's own up is still up */
+const ENOUGH = 0.3;
 
-/** Keeps something that hangs in front of the video the right way up as the phone's spun, like a wheel */
+/**
+ * How far the head's tilted towards a shoulder, as seen from upright. Anticlockwise is above 0.
+ *
+ * Turning while looking down isn't tilting, however it looks compared with where the head was before. So it goes by what's
+ * level, and not by how far it is from another rotation.
+ */
+function tiltOf([x, y, z, w]: Quaternion): number | undefined {
+  const [rightUp, upUp] = [2 * (x * y + w * z), 1 - 2 * (x * x + z * z)];
+  return Math.hypot(rightUp, upUp) < ENOUGH ? undefined : Math.atan2(rightUp, upUp);
+}
+
+/** How far the head's been tilted since something was put in front of it, so that can stay the same way up as the view */
 export class Spin {
-  private turning = false;
-  private lastAt = 0;
+  /** What counts as upright: gravity does, unless the viewer's leaning back, whose head turns about their own neck */
+  private readonly upright: Quaternion;
+  private readonly before: number;
+  private tilted = 0;
 
-  /**
-   * Call for every frame it's shown
-   *
-   * @param facing Where the camera faced when it was put there, turned by as much as this has turned it since
-   * @returns The same, turned further if it has to be
-   */
-  follow(facing: Quaternion, camera: Quaternion, now: number): Quaternion {
-    const elapsed = Math.min(50, now - this.lastAt);
-    this.lastAt = now;
-    const apart = multiply(inverse(facing), camera);
-    // The part of it that isn't roll
-    const away = 2 * Math.acos(Math.min(1, Math.hypot(apart[2], apart[3])));
-    if (away > TOO_FAR_ROUND) return facing;
-    const roll = rollOf(apart);
-    if (Math.abs(roll) > IGNORED) this.turning = true;
-    else if (Math.abs(roll) < CLOSE_ENOUGH) this.turning = false;
-    if (!this.turning) return facing;
-    return multiply(facing, aboutZ(roll * (1 - Math.exp(-elapsed / EASE_MS))));
+  constructor(head: Quaternion) {
+    const up = Math.asin(Math.max(-1, Math.min(1, forward(head)[1])));
+    this.upright = up > LEANING_BACK || up < STRAIGHT_DOWN ? inverse(head) : aboutX(0);
+    this.before = tiltOf(multiply(this.upright, head)) ?? 0;
+  }
+
+  /** @returns The angle. While there's no telling, it stays as it was */
+  since(head: Quaternion): number {
+    const tilt = tiltOf(multiply(this.upright, head));
+    if (tilt !== undefined) this.tilted = tilt - this.before;
+    return this.tilted;
   }
 }

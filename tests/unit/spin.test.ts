@@ -1,60 +1,40 @@
 import { describe, expect, it } from "vitest";
-import {
-  aboutX,
-  aboutY,
-  aboutZ,
-  angleBetween,
-  DEGREES,
-  multiply,
-  type Quaternion,
-  rollOf,
-} from "../../src/quaternion.ts";
+import { aboutX, aboutY, aboutZ, DEGREES, multiply, type Quaternion } from "../../src/quaternion.ts";
 import { Spin } from "../../src/spin.ts";
 
-const AHEAD: Quaternion = [0, 0, 0, 1];
-const head = (left: number, up: number, roll: number) =>
-  multiply(multiply(aboutY(left * DEGREES), aboutX(up * DEGREES)), aboutZ(roll * DEGREES));
+/** Turned about the vertical, then facing up or down, then tilted towards a shoulder */
+const head = (left: number, up: number, tilt = 0): Quaternion =>
+  multiply(multiply(aboutY(left * DEGREES), aboutX(up * DEGREES)), aboutZ(tilt * DEGREES));
+const spun = (from: Quaternion, to: Quaternion) => new Spin(from).since(to) / DEGREES;
 
-/** What it's turned to after a second of the camera being there */
-function after(camera: Quaternion, facing = AHEAD): Quaternion {
-  const spin = new Spin();
-  let spun = facing;
-  for (let now = 0; now <= 1000; now += 16) spun = spin.follow(spun, camera, now);
-  return spun;
-}
-
-describe("turning with the phone", () => {
-  it.each([30, -30, 90, -90, 170])("turns as far as the phone's been spun: %i°", (roll) => {
-    expect(rollOf(after(head(0, 0, roll))) / DEGREES).toBeCloseTo(roll, 0);
+describe("turning with the head's tilt", () => {
+  it.each([1, 5, -12, 30, -90, 120])("follows it exactly, however little it is: %i°", (tilt) => {
+    expect(spun(head(0, 0), head(0, 0, tilt))).toBeCloseTo(tilt);
+    expect(spun(head(40, -10), head(65, -30, tilt))).toBeCloseTo(tilt);
   });
 
-  it("does so wherever it was put, and stays in its place", () => {
-    const facing = head(120, -20, 15);
-    const camera = multiply(facing, aboutZ(60 * DEGREES));
-    expect(angleBetween(after(camera, facing), camera) / DEGREES).toBeLessThan(1);
+  it.each([-60, -45, -25, 0, 20])("doesn't turn when the head's turned but level, facing %i° up", (up) => {
+    for (const left of [-80, -40, -10, 15, 50, 90]) {
+      expect(spun(head(0, 0), head(left, up))).toBeCloseTo(0);
+      expect(spun(head(0, Math.min(up, 30)), head(left, up))).toBeCloseTo(0);
+    }
   });
 
-  it("goes the short way round", () => {
-    const spun = after(multiply(head(0, 0, 170), aboutZ(40 * DEGREES)), head(0, 0, 170));
-    expect(Math.abs(rollOf(spun) / DEGREES + 150)).toBeLessThan(1);
+  it("starts from however the head was tilted", () => {
+    expect(spun(head(0, 0, 20), head(30, -30, 20))).toBeCloseTo(0);
+    expect(spun(head(0, 0, 20), head(0, 0, 35))).toBeCloseTo(15);
   });
 
-  it("doesn't turn all at once", () => {
-    const spin = new Spin();
-    spin.follow(AHEAD, AHEAD, 0);
-    expect(rollOf(spin.follow(AHEAD, head(0, 0, 90), 16)) / DEGREES).toBeLessThan(20);
+  it("goes by the viewer's own neck when they're lying down", () => {
+    const lying = head(70, 85, 10);
+    const turned = (left: number, tilt: number) => multiply(lying, head(left, -10, tilt));
+    expect(spun(lying, turned(30, 0))).toBeCloseTo(0);
+    expect(spun(lying, turned(30, 25))).toBeCloseTo(25);
   });
 
-  it.each([
-    [0, 0, 6],
-    [25, 15, 0],
-    [-25, -24, 0],
-    [30, -24, 0],
-  ])("stays as it is while it's looked around: %i° left, %i° up, tilted %i°", (left, up, roll) => {
-    expect(after(head(left, up, roll))).toBe(AHEAD);
-  });
-
-  it("stays as it is from behind it", () => {
-    expect(after(head(150, 0, 40))).toBe(AHEAD);
+  it("stays as it was while facing straight down", () => {
+    const spin = new Spin(head(0, 0));
+    spin.since(head(0, -40, 10));
+    expect(spin.since(head(70, -88, 40)) / DEGREES).toBeCloseTo(10);
   });
 });
