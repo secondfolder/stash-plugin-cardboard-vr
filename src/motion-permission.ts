@@ -28,6 +28,9 @@ async function ask(): Promise<MotionAccess> {
   }
 }
 
+export const NO_MOTION =
+  "The video won't follow your head, as the browser isn't sharing the phone's motion. Allow motion sensors in its settings for this site.";
+
 export function motionMessage(access: MotionAccess): string | undefined {
   if (access === "refused") {
     return "The video won't follow your head without motion access. To be asked again, close Stash completely and reopen it.";

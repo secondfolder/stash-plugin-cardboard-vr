@@ -39,7 +39,7 @@ jobs:
           path: dist
 
   render:
-    name: Drawing (Safari's engine)
+    name: Drawing (Safari's and Chrome's engines)
     # A Mac, as the engine there is the closest to an iPhone's
     runs-on: macos-latest
     timeout-minutes: 15
@@ -50,7 +50,9 @@ jobs:
           node-version: "lts/*"
           cache: yarn
       - run: yarn install --frozen-lockfile
-      - run: npx playwright install webkit
+      # It sometimes hangs
+      - run: npx playwright install webkit chromium || npx playwright install webkit chromium
+        timeout-minutes: 5
       - run: yarn test:render
       - uses: actions/upload-artifact@v7
         if: failure()
@@ -78,8 +80,8 @@ jobs:
           node-version: "lts/*"
           cache: yarn
       - run: yarn install --frozen-lockfile
-      - run: npx playwright install --with-deps webkit
-      - run: yarn test:stash --project=${{ matrix.version }}
+      - run: npx playwright install --with-deps webkit chromium
+      - run: yarn test:stash --project=${{ matrix.version }} --project=android-${{ matrix.version }}
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

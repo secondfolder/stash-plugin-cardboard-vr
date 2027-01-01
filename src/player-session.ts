@@ -1,11 +1,13 @@
 import { isTagged } from "./all-videos.ts";
+import { fillScreen, giveDisplay } from "./android.ts";
 import { BIGGEST_SIZE, makeBigScreen, SMALLEST_SIZE, screenEdges } from "./big-screen.ts";
 import { KindDetector } from "./detect-kind.ts";
 import { hasMotion, readyDisplay } from "./display.ts";
 import { HeadControls } from "./head-controls.ts";
 import { HeadTracker } from "./head-tracking.ts";
-import { askForMotion, motionMessage } from "./motion-permission.ts";
+import { askForMotion, motionMessage, NO_MOTION } from "./motion-permission.ts";
 import { coverScreen, fillWindowOnce, keepScreenOn, releaseWindow, showMessage, showOnlyVideo } from "./page-chrome.ts";
+import { phone } from "./platform.ts";
 import type { Quaternion } from "./quaternion.ts";
 import { addGetInverse, keepColours, showVideoNotPoster } from "./render-fixes.ts";
 import { KIND_LABELS } from "./menu.ts";
@@ -35,6 +37,8 @@ const READY_TIMEOUT_MS = 5000;
 /** How long the phone takes to be put where it'll stay, after entering and after being turned sideways */
 const SETTLE_AFTER_ENTERING_MS = 1200;
 const SETTLE_AFTER_TURNING_MS = 900;
+/** Long enough for there to have been some motion, if there's going to be any */
+const MOTION_WITHIN_MS = 4000;
 
 const VR_CHOICE = ".vjs-vr-selector .vjs-menu-item:not(:last-child)";
 /** The library's names for them. It has nothing for ordinary videos, so its 360° sphere is made into a screen */
@@ -335,7 +339,7 @@ export class PlayerSession {
     }
     this.putUpScreen();
     this.headControls.attach(this.vr);
-    void this.useDisplay();
+    void this.useDisplay().then(() => this.ready());
     this.look();
   }
 
@@ -383,7 +387,10 @@ export class PlayerSession {
   /** Waits for a VR player that's just started to be able to go into Cardboard mode */
   private async ready(): Promise<boolean> {
     const giveUpAt = Date.now() + READY_TIMEOUT_MS;
-    const isReady = () => !!(this.display && this.vr.vrDisplay && this.vr.controls3d);
+    const isReady = () => {
+      if (this.display) giveDisplay(this.vr, this.display);
+      return !!(this.display && this.vr.vrDisplay && this.vr.controls3d);
+    };
     while (!isReady() && this.vr.initialized_ && !this.disposed && Date.now() < giveUpAt) await wait(20);
     return isReady() && !!this.vr.initialized_ && !this.disposed;
   }
@@ -396,7 +403,21 @@ export class PlayerSession {
     this.setLenses();
     if (!this.undo.length) {
       this.undo = [coverScreen(), keepScreenOn(), showOnlyVideo(), this.recentreAsItSettles(), this.taps.start()];
+      if (phone === "android") {
+        this.undo.push(
+          fillScreen(this.player, () => this.exit()),
+          this.checkForMotion(),
+        );
+      }
     }
+  }
+
+  /** Android has no question to answer no to, so there's nothing else to tell that there's no motion */
+  private checkForMotion(): () => void {
+    const timer = setTimeout(() => {
+      if (!hasMotion() && window.isSecureContext) showMessage(NO_MOTION);
+    }, MOTION_WITHIN_MS);
+    return () => clearTimeout(timer);
   }
 
   private left(): void {

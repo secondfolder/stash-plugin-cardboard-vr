@@ -1,3 +1,4 @@
+import { phone } from "./platform.ts";
 import type { Player } from "./vr-internals.ts";
 
 /** Adds `viewport-fit=cover` to a viewport tag's content, so the page reaches the screen's edges behind the notch */
@@ -14,6 +15,8 @@ export function coverScreen(): () => void {
   if (!tag) return () => {};
   const before = tag.content;
   tag.content = withViewportCover(before);
+  // Chrome on Android otherwise zooms out to fit anything that's wider than the screen, and the picture with it
+  if (phone === "android") tag.content += ", minimum-scale=1";
   return () => {
     tag.content = before;
   };
@@ -26,6 +29,9 @@ export function showOnlyVideo(): () => void {
   return () => root.classList.remove("cardboard-vr-on");
 }
 
+/** Only what's in the element that's fullscreen shows, if there is one */
+export const topOfPage = (): Element => document.fullscreenElement ?? document.body;
+
 const MESSAGE_MS = 8000;
 export function showMessage(text: string): void {
   document.querySelector(".cardboard-vr-message")?.remove();
@@ -33,7 +39,7 @@ export function showMessage(text: string): void {
   message.className = "cardboard-vr-message";
   message.setAttribute("role", "status");
   message.textContent = text;
-  document.body.append(message);
+  topOfPage().append(message);
   setTimeout(() => message.remove(), MESSAGE_MS);
 }
 

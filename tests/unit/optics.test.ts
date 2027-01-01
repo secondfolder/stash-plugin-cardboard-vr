@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { screenParams } from "../../src/optics.ts";
+import { androidScreenParams, screenParams } from "../../src/optics.ts";
 
 it.each([
   ["15 Pro", 393, 852, 3, 460],
@@ -13,4 +13,10 @@ it.each([
 it("leaves iPhones with a home button to the display's list", () => {
   expect(screenParams(375, 667, 2)).toBeUndefined();
   expect(screenParams(414, 736, 3)).toBeUndefined();
+});
+
+it("takes an Android phone's screen to be 68 mm wide, whichever way it's held", () => {
+  const params = androidScreenParams(412, 915, 2.625);
+  expect((412 * 2.625 * 25.4) / params.xdpi).toBeCloseTo(68);
+  expect(androidScreenParams(915, 412, 2.625)).toEqual(params);
 });

@@ -1,6 +1,12 @@
 import { defineConfig } from "@playwright/test";
-import { IPHONE } from "./playwright.config.ts";
+import { IPHONE, onAndroid } from "./playwright.config.ts";
 import type { StashOptions } from "./tests/stash/fixtures.ts";
+
+const IMAGES = {
+  "v0.31.1": "v0.31.1",
+  "v0.32.0": "v0.32.0",
+  develop: "development@sha256:4a95e1721522798769ff9b881eb2eb4059e07fc19699dc8319b24adfd0255bb3",
+};
 
 /** The built plugin in a real Stash, in Docker: each supported version */
 export default defineConfig<object, StashOptions>({
@@ -20,14 +26,11 @@ export default defineConfig<object, StashOptions>({
     deviceScaleFactor: 3,
     screenshot: "only-on-failure",
   },
-  projects: [
-    { name: "v0.31.1", use: { image: "stashapp/stash:v0.31.1" } },
-    { name: "v0.32.0", use: { image: "stashapp/stash:v0.32.0" } },
-    {
-      name: "develop",
-      use: {
-        image: "stashapp/stash:development@sha256:4a95e1721522798769ff9b881eb2eb4059e07fc19699dc8319b24adfd0255bb3",
-      },
-    },
-  ],
+  projects: Object.entries(IMAGES).flatMap(([name, tag]) => {
+    const image = `stashapp/stash:${tag}`;
+    return [
+      { name, use: { image } },
+      { name: `android-${name}`, use: { image, ...onAndroid } },
+    ];
+  }),
 });

@@ -1,6 +1,8 @@
 import "./styles.css";
 import { watchVrButton } from "./all-videos.ts";
+import { addWindowOrientation } from "./android.ts";
 import { watchForMotion } from "./display.ts";
+import { phone } from "./platform.ts";
 import { PlayerSession } from "./player-session.ts";
 import { forgetLibraryViewer } from "./viewers.ts";
 import { findVr, type Player, warnOnce } from "./vr-internals.ts";
@@ -35,14 +37,14 @@ function setUpIn(part: Element | Document): void {
 }
 
 function start(): void {
-  // The same test the VR library uses for whether to offer Cardboard mode without fullscreen
-  if (!/iPhone|iPod/.test(navigator.platform)) return;
+  if (!phone) return;
   // Stash could run the script twice
   const page = window as { __cardboardVr?: boolean };
   if (page.__cardboardVr) return;
   page.__cardboardVr = true;
 
-  document.documentElement.classList.add("cardboard-vr");
+  document.documentElement.classList.add("cardboard-vr", `cardboard-vr-${phone}`);
+  addWindowOrientation();
   forgetLibraryViewer();
   watchForMotion();
 

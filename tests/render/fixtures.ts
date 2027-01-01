@@ -24,6 +24,7 @@ import { serveRepo } from "./server.ts";
 export type Libraries = { videoJs: string; videoJsVr: string };
 
 export interface TestPlayer {
+  el(): Element;
   on(event: string, listener: () => void): void;
   vr(): {
     vrDisplay: {
@@ -65,11 +66,16 @@ declare global {
     player: TestPlayer;
     /** Lets the page's clocks go on while this is done, and holds them where they are after the last that's being done */
     whileClockRuns(work: () => Promise<void>): Promise<void>;
+    /** On Android, whether the page may have fullscreen */
+    allowFullscreen?: boolean;
   }
 }
 
-/** Makes the page look like an iPhone's to the VR library. The user agent has to as well: see the Playwright configs */
-export async function poseAsIphone(page: Page, platform = "iPhone"): Promise<void> {
+/** Chrome poses as itself on Android, and WebKit as Safari on an iPhone */
+export const isAndroid = (page: Page) => page.context().browser()?.browserType().name() === "chromium";
+
+/** Makes the page look like a phone's to the VR library. The user agent has to as well: see the Playwright configs */
+export async function poseAsPhone(page: Page, platform = isAndroid(page) ? "Android" : "iPhone"): Promise<void> {
   await page.addInitScript(() => {
     // The display has a hidden video for keeping the screen on, which isn't loaded here. It's an MP4, and with one of those
     // around, WebKit counts the frames that videos show, on a thread so unimportant that a busy computer can leave it waiting
@@ -137,6 +143,31 @@ export async function poseAsIphone(page: Page, platform = "iPhone"): Promise<voi
     };
     requestAnimationFrame(tick);
   });
+  // Neither browser says the page is on its side when only its size is
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "orientation", {
+      get: () => (innerWidth > innerHeight ? 90 : 0),
+      configurable: true,
+    });
+  });
+  if (platform === "Android") {
+    // Chrome there can show VR by itself, which the libraries then look for instead of the Cardboard display
+    await page.addInitScript(() => {
+      // A computer has no sensors, and Chrome says so with an event that has nothing in it. Phones don't get those
+      const ignore = (event: Event) => event.isTrusted && event.stopImmediatePropagation();
+      window.addEventListener("devicemotion", ignore);
+      const xr = { isSessionSupported: async (mode: string) => mode === "immersive-vr" };
+      Object.defineProperty(navigator, "xr", { value: xr, configurable: true });
+      // As if the tap was too long ago, as it is when Cardboard mode goes on to the next video. And there's no resizing the
+      // page once it's allowed
+      const { requestFullscreen } = Element.prototype;
+      Element.prototype.requestFullscreen = function (options) {
+        if (window.allowFullscreen) return requestFullscreen.call(this, options);
+        return Promise.reject(new TypeError("Permissions check failed"));
+      };
+    });
+    return;
+  }
   await page.addInitScript((platform) => {
     Object.defineProperty(navigator, "platform", { get: () => platform, configurable: true });
     // iPhones have neither WebXR nor fullscreen for page elements. With them, the libraries take other paths.
@@ -147,10 +178,6 @@ export async function poseAsIphone(page: Page, platform = "iPhone"): Promise<voi
     remove(Navigator.prototype, ["xr"]);
     remove(Element.prototype, ["requestFullscreen", "webkitRequestFullscreen", "webkitRequestFullScreen"]);
     remove(Document.prototype, ["exitFullscreen", "webkitExitFullscreen", "webkitCancelFullScreen"]);
-    Object.defineProperty(window, "orientation", {
-      get: () => (innerWidth > innerHeight ? 90 : 0),
-      configurable: true,
-    });
   }, platform);
 }
 
@@ -158,7 +185,7 @@ export class CardboardPage {
   readonly errors: string[] = [];
   /** What Stash has saved for the plugin */
   settings: { lensDistance?: number; stayOut?: boolean; noHeadControls?: boolean } = {};
-  /** One of tests/assets. None may be an MP4: see `poseAsIphone` */
+  /** One of tests/assets. None may be an MP4: see `poseAsPhone` */
   source = "pattern.webm";
 
   constructor(
@@ -169,15 +196,15 @@ export class CardboardPage {
     page.on("pageerror", (error) => this.errors.push(error.message));
   }
 
-  async open({ plugin = true, platform = "iPhone" } = {}): Promise<void> {
-    await poseAsIphone(this.page, platform);
+  async open({ plugin = true, platform = undefined as string | undefined } = {}): Promise<void> {
+    await poseAsPhone(this.page, platform);
     await this.page.route("**/graphql", (route) =>
       route.fulfill({ json: { data: { configuration: { plugins: { "cardboard-vr": this.settings } } } } }),
     );
     await this.page.goto(this.url);
     // Before the player, as Stash loads it
     if (plugin) {
-      const loaded = platform === "iPhone" && this.page.waitForResponse("**/graphql");
+      const loaded = !platform && this.page.waitForResponse("**/graphql");
       await this.page.addStyleTag({ url: "/dist/cardboard-vr.css" });
       await this.page.addScriptTag({ url: "/dist/cardboard-vr.js" });
       this.settingsLoaded = loaded || undefined;
@@ -312,16 +339,18 @@ export class CardboardPage {
 
   /**
    * The phone's own motion, for so long: which way is down, and how fast it's turning about each of its axes, in degrees
-   * a second. x is towards its right side and y towards its top, as iPhones have it
+   * a second. x is towards its right side and y towards its top, as iPhones have it. Android's
+   * gravity is the other way round
    */
   async holdPhone(down: [number, number, number], ms: number, turning: [number, number, number] = [0, 0, 0]) {
     await this.page.evaluate(
       async ({ down: [x, y, z], turning, ms }) => {
+        const sign = /Android/.test(navigator.userAgent) ? -1 : 1;
         const move = async ([alpha, beta, gamma]: [number, number, number]) => {
           const motion = new Event("devicemotion");
           Object.assign(motion, {
             rotationRate: { alpha, beta, gamma },
-            accelerationIncludingGravity: { x: x * 9.8, y: y * 9.8, z: z * 9.8 },
+            accelerationIncludingGravity: { x: x * 9.8 * sign, y: y * 9.8 * sign, z: z * 9.8 * sign },
           });
           window.dispatchEvent(motion);
           await new Promise(requestAnimationFrame);
@@ -541,7 +570,7 @@ export class CardboardPage {
   }
 
   /** What the page looks like apart from the player, which Cardboard mode mustn't leave changed */
-  async pageState(): Promise<object> {
+  async pageState(): Promise<{ viewport?: string; overflow: string; fullWindow: boolean }> {
     return this.page.evaluate(() => ({
       viewport: document.querySelector<HTMLMetaElement>('meta[name="viewport"]')?.content,
       overflow: document.documentElement.style.overflow,

@@ -20,6 +20,18 @@ export function screenParams(width: number, height: number, pixelRatio: number):
   return { xdpi: dpi, ydpi: dpi, bevelMm: BEZEL_MM };
 }
 
+/** How wide Android phones' screens are, held upright. Nearly all are from 64 to 72 mm, however long */
+const ANDROID_WIDTH_MM = 68;
+
+/**
+ * The size of an Android phone's screen, for those the display hasn't got in its list. Browsers don't say which model it
+ * is any more. How many pixels there are to an inch is no better a guide, as it's rounded, and the viewer can change it.
+ */
+export function androidScreenParams(width: number, height: number, pixelRatio: number): ScreenParams {
+  const dpi = (Math.min(width, height) * pixelRatio) / (ANDROID_WIDTH_MM / 25.4);
+  return { xdpi: dpi, ydpi: dpi, bevelMm: BEZEL_MM };
+}
+
 /**
  * Which way to turn from straight ahead to look at a place on the screen, as seen through its lens. It's what the display's
  * lens correction does, the other way round.

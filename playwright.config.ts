@@ -5,7 +5,24 @@ import type { Libraries } from "./tests/render/fixtures.ts";
 export const IPHONE =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1";
 
-/** Safari's engine, posing as an iPhone, with the libraries each supported Stash ships */
+/** Chrome says it's this model whatever the phone is */
+const ANDROID =
+  "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.0.0 Mobile Safari/537.36";
+/** The size is an iPhone's too, as the tests look for things in certain places */
+export const onAndroid = {
+  browserName: "chromium",
+  userAgent: ANDROID,
+  isMobile: true,
+  hasTouch: true,
+} as const;
+
+const VERSIONS = {
+  "stash-v0.31.1": { videoJs: "video.js-7", videoJsVr: "videojs-vr-1" },
+  "stash-v0.32.0": { videoJs: "video.js-7", videoJsVr: "videojs-vr-3" },
+  "stash-develop": { videoJs: "video.js-8", videoJsVr: "videojs-vr-3" },
+};
+
+/** Safari's engine posing as an iPhone, and Chrome's as an Android phone, with the libraries each supported Stash ships */
 export default defineConfig<object, { libraries: Libraries }>({
   testDir: "./tests/render",
   fullyParallel: true,
@@ -24,9 +41,13 @@ export default defineConfig<object, { libraries: Libraries }>({
     deviceScaleFactor: 3,
     screenshot: "only-on-failure",
   },
-  projects: [
-    { name: "stash-v0.31.1", use: { libraries: { videoJs: "video.js-7", videoJsVr: "videojs-vr-1" } } },
-    { name: "stash-v0.32.0", use: { libraries: { videoJs: "video.js-7", videoJsVr: "videojs-vr-3" } } },
-    { name: "stash-develop", use: { libraries: { videoJs: "video.js-8", videoJsVr: "videojs-vr-3" } } },
-  ],
+  projects: Object.entries(VERSIONS).flatMap(([name, libraries]) => [
+    { name, use: { libraries } },
+    {
+      name: `android-${name}`,
+      use: { libraries, ...onAndroid },
+      // Without the plugin it goes for WebXR, so there's nothing to see
+      testIgnore: "**/still-needed.test.ts",
+    },
+  ]),
 });

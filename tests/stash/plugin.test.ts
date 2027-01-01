@@ -1,8 +1,8 @@
-import { CardboardPage, poseAsIphone } from "../render/fixtures.ts";
+import { CardboardPage, poseAsPhone } from "../render/fixtures.ts";
 import { expect, test } from "./fixtures.ts";
 
 test("Stash loads the plugin, and Cardboard mode draws and leaves cleanly", async ({ page, stash }) => {
-  await poseAsIphone(page);
+  await poseAsPhone(page);
   await page.goto(`${stash.url}/scenes/${stash.sceneId}`);
   await page.locator(".vjs-vr-selector").waitFor({ state: "attached" });
   expect(await page.evaluate(() => "__cardboardVr" in window)).toBe(true);
@@ -43,7 +43,7 @@ test("Stash loads the plugin, and Cardboard mode draws and leaves cleanly", asyn
 });
 
 test("everything can be tapped with the phone upright, even for a long video", async ({ page, stash }) => {
-  await poseAsIphone(page);
+  await poseAsPhone(page);
   await page.setViewportSize({ width: 393, height: 852 });
   await page.goto(`${stash.url}/scenes/${stash.sceneId}`);
   await page.locator(".vjs-vr-selector").waitFor({ state: "attached" });
@@ -103,7 +103,7 @@ test("everything can be tapped with the phone upright, even for a long video", a
 });
 
 test("one tap goes in, and asks for the kind of VR if there's no telling", async ({ page, stash }) => {
-  await poseAsIphone(page);
+  await poseAsPhone(page);
   const cardboard = new CardboardPage(page, stash.url, { videoJs: "", videoJsVr: "" });
   const tapDetect = async (id: string) => {
     await page.goto(`${stash.url}/scenes/${id}`);
@@ -149,7 +149,7 @@ test("one tap goes in, and asks for the kind of VR if there's no telling", async
 
 test("starts with a guess while it's still loading, and changes it if it was wrong", async ({ page, stash }) => {
   await stash.generateSprites();
-  await poseAsIphone(page);
+  await poseAsPhone(page);
   // The name's wrong, the video's frames can't be read, and the sprites come late
   await page.addInitScript(() => {
     const { drawImage } = CanvasRenderingContext2D.prototype;
@@ -206,7 +206,7 @@ test("starts with a guess while it's still loading, and changes it if it was wro
 });
 
 test("shows ordinary videos on a big screen when asked to, and goes on to the next video", async ({ page, stash }) => {
-  await poseAsIphone(page);
+  await poseAsPhone(page);
   const { ordinaryId, stereoId } = stash;
   const cardboard = new CardboardPage(page, stash.url, { videoJs: "", videoJsVr: "" });
   const open = async () => {
@@ -257,7 +257,7 @@ test("shows ordinary videos on a big screen when asked to, and goes on to the ne
 });
 
 test("adds to the O count, and takes it back", async ({ page, stash }) => {
-  await poseAsIphone(page);
+  await poseAsPhone(page);
   const asking = new Set<unknown>();
   page.on("request", (request) => request.postData()?.includes("scene_markers { seconds") && asking.add(request));
   page.on("requestfinished", (request) => asking.delete(request));

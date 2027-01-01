@@ -1,4 +1,4 @@
-import { type CardboardPage, expect, test } from "./fixtures.ts";
+import { type CardboardPage, expect, isAndroid, test } from "./fixtures.ts";
 
 test("draws the left and right halves of the video, one to each eye", async ({ cardboard }) => {
   await cardboard.open();
@@ -28,10 +28,12 @@ test("goes back to how the page was, however Cardboard mode is left", async ({ c
 
   for (const leave of [() => cardboard.pressBackArrow(), () => cardboard.pressCardboardButton()]) {
     await cardboard.enter();
+    // Without fullscreen, video.js fills the page instead
+    const fillsPage = !isAndroid(cardboard.page);
     expect(await cardboard.pageState()).toEqual({
-      viewport: "width=device-width, initial-scale=1, viewport-fit=cover",
-      overflow: "hidden",
-      fullWindow: true,
+      viewport: `width=device-width, initial-scale=1, viewport-fit=cover${fillsPage ? "" : ", minimum-scale=1"}`,
+      overflow: fillsPage ? "hidden" : page.overflow,
+      fullWindow: fillsPage,
     });
     await leave();
     expect(await cardboard.presenting()).toBe(false);
@@ -244,7 +246,7 @@ test("turns the picture on an upright screen to suit how the phone's held", asyn
   await cardboard.page.mouse.click(10, 783);
   expect(await cardboard.presenting()).toBe(false);
   expect(await cardboard.pageState()).toEqual(page);
-  expect(await cardboard.page.evaluate(() => document.documentElement.className)).toBe("cardboard-vr");
+  expect(await cardboard.page.evaluate(() => document.documentElement.className)).not.toContain("upright");
 
   // It's remembered, until it's clear
   await cardboard.enter();
@@ -529,7 +531,7 @@ test("goes to the next and previous markers, and says what they are", async ({ c
     });
   });
   const time = () => cardboard.page.evaluate(() => window.player.currentTime());
-  await cardboard.holdPhone([-1, 0, 0], 1600);
+  await cardboard.wearHeadset();
   const has = { hasMarkers: true, nextMarker: true, previousMarker: true };
   await cardboard.untilAnswered("scene_markers", () => cardboard.tap(0.3, 0.3));
   await cardboard.page.screenshot({ path: info.outputPath("first.png") });
@@ -682,8 +684,48 @@ test("exits from the menu, and has no head controls when they're turned off", as
   expect(cardboard.errors).toEqual([]);
 });
 
+test("fills the screen on Android, and leaves when the viewer goes back out of that", async ({ cardboard }) => {
+  test.skip(!isAndroid(cardboard.page), "iPhones can't");
+  const { page } = cardboard;
+  const filled = () => page.evaluate(() => document.fullscreenElement === window.player.el());
+  await cardboard.open();
+  const before = await cardboard.pageState();
+  await cardboard.chooseAndEnter("180_LR");
+  expect(await filled()).toBe(false);
+  await cardboard.expectBothEyes();
+  await cardboard.pressBackArrow();
+
+  await page.evaluate(() => {
+    window.allowFullscreen = true;
+    // A computer's can't be
+    Object.assign(screen.orientation, { lock: async () => {}, unlock() {} });
+  });
+  await cardboard.enter();
+  await cardboard.poll(filled).toBe(true);
+  await cardboard.expectBothEyes();
+  // The video changing mustn't end it
+  await cardboard.setSource();
+  await cardboard.poll(() => cardboard.showingOwnCanvas()).toBe(true);
+  await cardboard.expectBothEyes();
+  expect(await filled()).toBe(true);
+
+  await page.evaluate(() => document.exitFullscreen());
+  await cardboard.poll(() => cardboard.presenting()).toBe(false);
+  expect(await cardboard.pageState()).toEqual(before);
+
+  await cardboard.enter();
+  await cardboard.poll(filled).toBe(true);
+  await cardboard.pressBackArrow();
+  await cardboard.poll(filled).toBe(false);
+  expect(await cardboard.presenting()).toBe(false);
+  expect(cardboard.errors).toEqual([]);
+});
+
 test.describe("on other devices", () => {
-  test.use({ userAgent: undefined });
+  test.use({
+    userAgent:
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.0.0 Safari/537.36",
+  });
 
   test("does nothing", async ({ cardboard }) => {
     await cardboard.open({ platform: "MacIntel" });

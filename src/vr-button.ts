@@ -1,10 +1,16 @@
+import { phone } from "./platform.ts";
+
 const LONG_PRESS_MS = 600;
 /** How far outside the button a finger can be lifted, in pixels, as fingers roll */
 const NEAR = 24;
 const BUTTON = ".vjs-vr-selector > button";
 
-/** Whether there's a real headset, which the player can use by itself. iPhones can't have one so far */
+/**
+ * Whether there's a real headset, which the player can use by itself. iPhones can't have one so far. Android phones say
+ * they have, but it's the phone itself in a Cardboard headset
+ */
 async function hasHeadset(): Promise<boolean> {
+  if (phone === "android") return false;
   const { xr } = navigator as { xr?: { isSessionSupported(mode: string): Promise<boolean> } };
   return !!(await xr?.isSessionSupported("immersive-vr").catch(() => false));
 }

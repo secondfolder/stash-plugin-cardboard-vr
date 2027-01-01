@@ -36,6 +36,8 @@ export interface Vr {
   /** Made anew each time the VR player starts, and still set after it's been removed from the page */
   renderedCanvas?: HTMLCanvasElement;
   initialized_?: boolean;
+  /** Newer versions only */
+  webXRSupported_?: boolean;
   videoTexture?: Texture;
   renderer?: {
     /** What colours are changed to as they're drawn. Newer versions only */
@@ -124,6 +126,7 @@ export interface Player {
   isFullWindow?: boolean;
   docOrigOverflow?: string;
   enterFullWindow?(): void;
+  requestFullscreen?(options?: FullscreenOptions): Promise<void> | undefined;
 }
 
 /** Stash's VR button and its menu */
@@ -133,10 +136,19 @@ export interface VrMenu {
   setShowButton(show: boolean): void;
 }
 
+/** What the display's showing, and which parts of it are each eye's */
+export type Layer = { source: HTMLCanvasElement; leftBounds?: number[]; rightBounds?: number[] };
+
 /** The Cardboard display, from cardboard-vr-display. One for the whole page, whatever players come and go */
 export interface Display {
   isPresenting: boolean;
-  layer_?: { source: HTMLCanvasElement } | null;
+  layer_?: Layer | null;
+  requestPresent?(layers: Layer[]): Promise<void>;
+  /** Undoes what was done to start, apart from fullscreen */
+  endPresent_?(): void;
+  fireVRDisplayPresentChange_?(): void;
+  /** Puts the canvas in what's to be made fullscreen. On iPhones it's left as it is */
+  wrapForFullscreen?(canvas: HTMLCanvasElement): HTMLElement;
   submitFrame(...args: unknown[]): void;
   exitPresent(): Promise<void>;
   poseSensor_?: { getOrientation(): ArrayLike<number> | null };
@@ -198,7 +210,7 @@ export function headOrientation(display: Display | undefined): Quaternion | unde
 }
 
 export async function findDisplay(): Promise<Display | undefined> {
-  // The VR library adds this to browsers without it, which includes every iPhone
+  // The VR library adds this to browsers without it, which includes every phone
   const { getVRDisplays } = navigator as { getVRDisplays?: () => Promise<Display[]> };
   if (!getVRDisplays) return undefined;
   return (await getVRDisplays.call(navigator))[0];

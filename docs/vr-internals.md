@@ -1,6 +1,6 @@
 # How Stash's VR player behaves
 
-Stash plays VR with [videojs-vr](https://github.com/blaineam/videojs-vr), which draws with three.js and gets its Cardboard display from `cardboard-vr-display`. iPhones have no WebXR, so they always take this path. None of what's below is a public API.
+Stash plays VR with [videojs-vr](https://github.com/blaineam/videojs-vr), which draws with three.js and gets its Cardboard display from `cardboard-vr-display`. iPhones have no WebXR, so they always take this path. Android phones are [made to](#android). None of what's below is a public API.
 
 | Stash   | VR library                   | three.js      | video.js |
 | ------- | ---------------------------- | ------------- | -------- |
@@ -51,6 +51,19 @@ Stash plays VR with [videojs-vr](https://github.com/blaineam/videojs-vr), which 
 - **The screen's size** comes from a list (`dpdb_`) that stops at older iPhones, and takes newer ones for a much smaller iPhone 6. It may be replaced by an online copy at any time, so the plugin overrides the lookup and not the list.
 - **The headsets** are in `DeviceInfo.Viewers`. The gear's menu is made once, so it has to be made again after adding one.
 - **`WEBVR_CARDBOARD_VIEWER`** in local storage is the library's own memory of the choice. If it names a headset the library doesn't have, making the display throws on every page. So the plugin keeps the choice under its own key and removes this one.
+
+## Android
+
+No real Android phone has been tried. This is from reading the libraries, and from Chrome's engine posing as one.
+
+- **WebXR gets in first.** If `navigator.xr` is there, which it is in Chrome, videojs-vr 3.3.0 never looks for the Cardboard display, and its Cardboard button starts WebXR. The phone says it can do that by itself, so there's no telling whether there's a real headset. `giveDisplay` gives the VR player the display, and has it think there's no WebXR.
+- **The display needs fullscreen**, which only a recent tap can ask for. So it would stop for good whenever the video or its kind changed. `presentWithoutFullscreen` has it start and stop as on iPhones. Filling the screen is then an extra (`fillScreen`), and if it's refused the browser's bars stay.
+- **Going back** leaves fullscreen first, so that leaves Cardboard mode too. Stash also leaves fullscreen when the phone's turned upright, but that can't happen while the page is locked on its side.
+- **Only what's inside the fullscreen element shows**, so messages and the back arrow go in there.
+- **Gravity** in `devicemotion` points away from the ground, as the standard says, which is the opposite to iPhones.
+- **The sensor** is `RelativeOrientationSensor` if there is one, and `devicemotion` if not. Firefox may not have `window.orientation`, which the second needs, so `addWindowOrientation` adds it.
+- **The screen's size** isn't known. Chrome says every phone is a model "K", and the display would then take it to be 110 × 62 mm. So the plugin takes all those that aren't in the display's list to be 68 mm wide (`androidScreenParams`).
+- **Headsets** such as the Quest also say they're Android. They're left alone.
 
 ## Stash's page
 

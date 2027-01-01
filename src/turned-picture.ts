@@ -1,3 +1,5 @@
+import { topOfPage } from "./page-chrome.ts";
+import { phone } from "./platform.ts";
 import { aboutZ, DEGREES, multiply, type Quaternion } from "./quaternion.ts";
 import type { InPicture } from "./screen-taps.ts";
 import { storage } from "./storage.ts";
@@ -101,7 +103,6 @@ export class TurnedPicture {
     back.className = "cardboard-vr-back";
     back.setAttribute("aria-label", "Leave Cardboard mode");
     back.addEventListener("click", this.exit);
-    document.body.append(back);
     this.back = back;
     window.addEventListener("resize", this.layOut);
     window.addEventListener("devicemotion", this.moved);
@@ -130,6 +131,7 @@ export class TurnedPicture {
     const { root } = this;
     root.classList.toggle("cardboard-vr-upright", isUpright());
     // Turned the other way, or in Safari itself, the display's own arrow isn't under the status bar
+    if (this.back && this.back.parentElement !== topOfPage()) topOfPage().append(this.back);
     if (this.back) this.back.hidden = !(isUpright() && isApp() && this.held.way === 90);
     const { length, middle } = pictureOn(
       { height: window.innerHeight, insetTop: insetTop() },
@@ -143,7 +145,9 @@ export class TurnedPicture {
   };
 
   private readonly moved = ({ accelerationIncludingGravity: gravity, timeStamp }: DeviceMotionEvent): void => {
-    if (!gravity || !this.held.add(gravity.x ?? 0, gravity.y ?? 0, timeStamp)) return;
+    // Android has it the other way round, as the standard does: away from the ground
+    const sign = phone === "android" ? -1 : 1;
+    if (!gravity || !this.held.add(sign * (gravity.x ?? 0), sign * (gravity.y ?? 0), timeStamp)) return;
     storage.set(WAY_KEY, String(this.held.way));
     this.layOut();
     this.settled();

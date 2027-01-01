@@ -15,7 +15,7 @@ A plugin for [Stash](https://github.com/stashapp/stash) that makes its VR player
 - Cardboard mode works on Stash v0.32.0, where the screen is otherwise black. It also keeps going when the video changes, and leaves the page as it was.
 - The screen stays on.
 
-It works on iPhones so far. It does nothing on other devices, so it's safe to have on a Stash that's also used from a computer.
+It works on iPhones. It should work on Android phones too, but hasn't been tried on a real one yet, so please [say how it goes](https://github.com/secondfolder/stash-plugin-cardboard-vr/issues). It does nothing on other devices, so it's safe to have on a Stash that's also used from a computer.
 
 ## Installing it
 
@@ -93,13 +93,13 @@ v0.31.1, v0.32.0 and the develop branch.
 
 ## Working on it
 
-Needs Node, Yarn and, for `yarn test:stash`, Docker. Run `npx playwright install webkit` once.
+Needs Node, Yarn and, for `yarn test:stash`, Docker. Run `npx playwright install webkit chromium` once.
 
 | Command                                      | What it does                                                                                                      |
 | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `yarn dev`                                   | Builds the plugin into `dist/` whenever it changes. Link that folder into Stash's `plugins` folder to try it      |
 | `yarn test:unit`                             | Unit tests                                                                                                        |
-| `yarn test:render`                           | Draws in the real VR libraries of each Stash version, in Safari's engine posing as an iPhone                      |
+| `yarn test:render`                           | Draws in the real VR libraries of each Stash version, in Safari's engine posing as an iPhone, and Chrome's as an Android phone                      |
 | `yarn test:stash`                            | The built plugin in a real Stash of each version                                                                  |
 | `yarn push:test`                             | Installs the build in the Stash at `STASH_TEST_URL` (set it in `.env`), which must be able to reach this computer |
 | `yarn typecheck`, `yarn lint`, `yarn format` | Checks and formatting                                                                                             |
