@@ -152,6 +152,8 @@ export class PlayerSession {
     });
     player.on("loadstart", () => {
       this.detect();
+      // The player can be there before it has its video. In Chrome on Android, this may be all there is to go by
+      if (this.unfinished && this.scene()) void this.resume();
       // Or it would never load in Chrome on Android, and then there'd be nothing to show
       if (this.state !== "idle" && this.scene() !== this.chosenFor && player.paused()) player.play()?.catch(doNothing);
     });
