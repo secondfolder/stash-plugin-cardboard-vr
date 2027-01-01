@@ -376,10 +376,12 @@ export class PlayerSession {
     const head = this.head();
     if (!head) return undefined;
     if (!this.centred) this.recentre();
-    if (settings().headControls) this.headControls.frame(head, (at) => this.tracker.camera(at), performance.now());
+    const shown = settings().headControls
+      ? this.headControls.frame(head, (at) => this.tracker.camera(at), performance.now())
+      : head;
     const draggable = this.vr.currentProjection_?.startsWith("180") && !this.headControls.busy;
     const seen = draggable && this.display?.deviceInfo_?.getFieldOfViewLeftEye?.();
-    return this.tracker.camera(head, seen ? { up: seen.upDegrees, down: seen.downDegrees } : undefined);
+    return this.tracker.camera(shown, seen ? { up: seen.upDegrees, down: seen.downDegrees } : undefined);
   }
 
   private recentre(): void {

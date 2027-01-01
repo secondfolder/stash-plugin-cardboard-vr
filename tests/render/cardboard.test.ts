@@ -202,9 +202,8 @@ test("shows an ordinary video on a big screen, chosen by staring at the menu", a
   await cardboard.wearHeadset();
   await cardboard.flick(0, 20);
   await cardboard.page.screenshot({ path: info.outputPath("menu.png") });
-  await cardboard.stareAt("main", "More");
-  await cardboard.page.screenshot({ path: info.outputPath("more.png") });
-  await cardboard.stareAt("more", "Video type");
+  await cardboard.stareAt("main", "Video type");
+  await cardboard.page.screenshot({ path: info.outputPath("kind.png") });
   await cardboard.stareAt("kind", "Big screen");
   await expect.poll(() => cardboard.showingOwnCanvas()).toBe(true);
   await cardboard.moveHead({ to: [0, 0], ms: 300 });
@@ -270,6 +269,19 @@ test("pauses, and closes the menu by looking away", async ({ cardboard }, info) 
   expect(cardboard.errors).toEqual([]);
 });
 
+test("closes the menu with its close button", async ({ cardboard }, info) => {
+  await cardboard.open();
+  await cardboard.chooseAndEnter("180_LR");
+  await cardboard.wearHeadset();
+  await cardboard.flick(0, 20);
+  await cardboard.stareAt("main", "Close menu", {}, 300);
+  await cardboard.page.screenshot({ path: info.outputPath("closing.png") });
+  await cardboard.keepStill(900);
+  await cardboard.stareAt("main", "Pause");
+  expect(await cardboard.page.evaluate(() => window.player.paused())).toBe(false);
+  expect(cardboard.errors).toEqual([]);
+});
+
 test("rewinds and goes forward by looking to the side", async ({ cardboard }, info) => {
   cardboard.source = "ordinary.webm";
   await cardboard.open();
@@ -278,7 +290,12 @@ test("rewinds and goes forward by looking to the side", async ({ cardboard }, in
   const time = () => cardboard.page.evaluate(() => window.player.currentTime());
   await cardboard.flick(0, 20);
   await cardboard.stareAt("main", "Fast / rewind");
+  // Looking at the button for it, off to the left, doesn't start it rewinding
+  await cardboard.keepStill(600);
+  expect(await cardboard.page.evaluate(() => window.player.paused())).toBe(false);
   await cardboard.moveHead({ to: [0, 0], ms: 400 }, { to: [-22, 0], ms: 300 }, { to: [-22, 0], ms: 2000 });
+  // The view stays where it was
+  expect((await cardboard.cameraFacing()).left).toBe(0);
   await cardboard.page.screenshot({ path: info.outputPath("wind.png") });
   const furthest = await time();
   expect(furthest).toBeGreaterThan(12);
@@ -287,6 +304,8 @@ test("rewinds and goes forward by looking to the side", async ({ cardboard }, in
   await cardboard.moveHead({ to: [0, 0], ms: 300 }, { to: [0, 0], ms: 500 });
   await cardboard.flick(0, 20);
   expect(await cardboard.page.evaluate(() => window.player.paused())).toBe(false);
+  await cardboard.moveHead({ to: [20, 0], ms: 900 });
+  expect((await cardboard.cameraFacing()).left).toBe(20);
   expect(cardboard.errors).toEqual([]);
 });
 
@@ -307,20 +326,22 @@ test("jumps to a place on the timeline", async ({ cardboard }, info) => {
   expect(cardboard.errors).toEqual([]);
 });
 
-test("exits from the menu, and has no head controls when they're turned off", async ({ cardboard }) => {
+test("exits from the menu, and has no head controls when they're turned off", async ({ cardboard }, info) => {
   await cardboard.open();
   await cardboard.chooseAndEnter("180_LR");
   await cardboard.wearHeadset();
   await cardboard.flick(0, 20);
-  await cardboard.stareAt("main", "Exit VR");
+  await cardboard.stareAt("main", "More");
+  await cardboard.page.screenshot({ path: info.outputPath("more.png") });
+  await cardboard.stareAt("more", "Exit VR");
   expect(await cardboard.presenting()).toBe(false);
 
   cardboard.settings = { noHeadControls: true };
   await cardboard.enter();
   await cardboard.wearHeadset();
   await cardboard.flick(0, 20);
-  await cardboard.stareAt("main", "Exit VR");
-  expect(await cardboard.presenting()).toBe(true);
+  await cardboard.stareAt("main", "Pause");
+  expect(await cardboard.page.evaluate(() => window.player.paused())).toBe(false);
   expect(cardboard.errors).toEqual([]);
 });
 

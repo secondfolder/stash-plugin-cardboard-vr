@@ -1,5 +1,5 @@
 import { ICONS, type IconName } from "./icons.ts";
-import { type Box, clock, HEIGHT, MIDDLE, type Page, TIMELINE, type Tile, WIDTH } from "./menu.ts";
+import { type Box, clock, EDGE, HEIGHT, MIDDLE, type Page, TIMELINE, type Tile, titleOf, WIDTH } from "./menu.ts";
 import type { SpriteSheet } from "./scenes.ts";
 import type { Screening } from "./vr-kind.ts";
 
@@ -7,6 +7,9 @@ const FONT = "-apple-system, sans-serif";
 const TILE = "rgb(28 34 40 / 92%)";
 const TILE_LOOKED_AT = "rgb(56 104 168 / 96%)";
 const SELECTED = "#6db3ff";
+const CLOSE = "rgb(240 243 246 / 96%)";
+const CLOSE_LOOKED_AT = "white";
+const DARK = "#141a20";
 
 function roundedBox(context: CanvasRenderingContext2D, { x, y, width, height }: Box, radius: number): void {
   context.beginPath();
@@ -18,27 +21,41 @@ function roundedBox(context: CanvasRenderingContext2D, { x, y, width, height }: 
   context.closePath();
 }
 
-function text(context: CanvasRenderingContext2D, words: string, x: number, y: number, size: number): void {
-  context.fillStyle = "white";
+function text(
+  context: CanvasRenderingContext2D,
+  words: string,
+  x: number,
+  y: number,
+  size: number,
+  colour = "white",
+): void {
+  context.fillStyle = colour;
   context.font = `600 ${size}px ${FONT}`;
   context.textAlign = "center";
   context.textBaseline = "middle";
   context.fillText(words, x, y);
 }
 
-function icon(context: CanvasRenderingContext2D, name: IconName, x: number, y: number, size: number): void {
+function icon(
+  context: CanvasRenderingContext2D,
+  name: IconName,
+  x: number,
+  y: number,
+  size: number,
+  colour = "white",
+): void {
   const shape: string = ICONS[name];
   context.save();
   context.translate(x - size / 2, y - size / 2);
   context.scale(size / 24, size / 24);
   if (shape.startsWith("~")) {
-    context.strokeStyle = "white";
+    context.strokeStyle = colour;
     context.lineWidth = 2;
     context.lineCap = "round";
     context.lineJoin = "round";
     context.stroke(new Path2D(shape.slice(1)));
   } else {
-    context.fillStyle = "white";
+    context.fillStyle = colour;
     context.fill(new Path2D(shape));
   }
   context.restore();
@@ -59,7 +76,7 @@ function preview(context: CanvasRenderingContext2D, { sprites, screening }: Time
   const width = screening === "180 LR" ? frame.width / 2 : frame.width;
   const height = screening === "360 TB" ? frame.height / 2 : frame.height;
   const scale = Math.min(300 / width, 180 / height);
-  const box = { x: x - (width * scale) / 2, y: 8, width: width * scale, height: height * scale };
+  const box = { x: x - (width * scale) / 2, y: EDGE + 8, width: width * scale, height: height * scale };
   context.save();
   roundedBox(context, box, 12);
   context.clip();
@@ -85,23 +102,45 @@ function drawTimeline(context: CanvasRenderingContext2D, timeline: Timeline): vo
   context.fillStyle = "white";
   context.fillRect(place - 3, y - 12, 6, height + 24);
   preview(context, timeline, at, Math.max(160, Math.min(WIDTH - 160, place)));
-  text(context, clock(at), Math.max(100, Math.min(WIDTH - 100, place)), 212, 38);
+  text(context, `${clock(at)} / ${clock(duration)}`, Math.max(190, Math.min(WIDTH - 190, place)), EDGE + 212, 38);
 }
 
 const BAR = { height: 14, margin: 22 };
 
 /** Along the bottom of a tile */
 function drawProgress(context: CanvasRenderingContext2D, tile: Tile, progress: number): void {
-  const { height, margin } = BAR;
-  const width = tile.width - 2 * margin;
-  const bar = { x: tile.x + margin, y: tile.y + tile.height - margin - height / 2, width, height };
-  context.fillStyle = "rgb(255 255 255 / 30%)";
+  const { height } = BAR;
+  const margin = tile.closes ? 12 : BAR.margin;
+  const inset = tile.closes ? 50 : margin;
+  const width = tile.width - 2 * inset;
+  const bar = { x: tile.x + inset, y: tile.y + tile.height - margin - height / 2, width, height };
+  context.fillStyle = tile.closes ? "rgb(20 26 32 / 20%)" : "rgb(255 255 255 / 30%)";
   roundedBox(context, bar, height / 2);
   context.fill();
   if (!progress) return;
-  context.fillStyle = "white";
+  context.fillStyle = tile.closes ? DARK : "white";
   roundedBox(context, { ...bar, width: Math.max(height, width * progress) }, height / 2);
   context.fill();
+}
+
+/** Light and rounded, where the rest are dark */
+function drawClose(context: CanvasRenderingContext2D, tile: Tile, lookedAt: boolean, progress: number): void {
+  context.fillStyle = lookedAt ? CLOSE_LOOKED_AT : CLOSE;
+  roundedBox(context, tile, tile.height / 2);
+  context.fill();
+  const y = tile.y + tile.height / 2 - (lookedAt ? 8 : 0);
+  icon(context, "close", tile.x + 78, y, 56, DARK);
+  text(context, tile.label, tile.x + tile.width / 2 + 28, y, 40, DARK);
+  if (lookedAt) drawProgress(context, tile, progress);
+}
+
+function drawTitle(context: CanvasRenderingContext2D, title: string): void {
+  context.font = `600 40px ${FONT}`;
+  const width = Math.min(WIDTH, context.measureText(title).width + 90);
+  context.fillStyle = TILE;
+  roundedBox(context, { x: (WIDTH - width) / 2, y: EDGE - 84, width, height: 76 }, 38);
+  context.fill();
+  text(context, title, WIDTH / 2, EDGE - 46, 40);
 }
 
 export function drawMenu(
@@ -114,7 +153,13 @@ export function drawMenu(
   progress: number,
 ): void {
   context.clearRect(0, 0, WIDTH, HEIGHT);
+  const title = titleOf(page);
+  if (title) drawTitle(context, title);
   for (const tile of tiles) {
+    if (tile.closes) {
+      drawClose(context, tile, tile === lookedAt, progress);
+      continue;
+    }
     context.fillStyle = tile === lookedAt ? TILE_LOOKED_AT : TILE;
     roundedBox(context, tile, 24);
     context.fill();
@@ -124,7 +169,8 @@ export function drawMenu(
       context.stroke();
     }
     const [x, y] = [tile.x + tile.width / 2, tile.y + tile.height / 2];
-    if (tile.icon) icon(context, tile.icon, x, y - 32, 80);
+    if (typeof tile.icon === "string") icon(context, tile.icon, x, y - 32, 80);
+    else tile.icon?.forEach((name, i) => icon(context, name, x + (i ? 46 : -46), y - 32, 76));
     text(context, tile.label, x, tile.icon ? y + 42 : y - 6, 34);
     if (tile === lookedAt) drawProgress(context, tile, progress);
   }

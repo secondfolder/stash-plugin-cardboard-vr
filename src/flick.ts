@@ -22,6 +22,8 @@ const NOD: Rules = { fast: 50, least: 6, longestMs: 1000, comeBack: 0.5, straigh
 const MOST = 60;
 /** Slow enough to be the end of a movement, in degrees a second */
 const STILL = 40;
+/** A flick turns straight round. Stopping for this long means it was only a look at something */
+const PAUSE_MS = 120;
 /** Coming back often goes too far, which isn't another flick */
 const REST_MS = 250;
 /** Speeds are measured over this long, as single steps are uneven */
@@ -41,6 +43,7 @@ export class FlickDetector {
   private fastest = 0;
   private restUntil = 0;
   private settling = false;
+  private stillSince?: number;
 
   /** Call with each position of the head. Also gives where the head was before the flick */
   add(head: Quaternion, at: number): { flick: Flick; from: Quaternion } | undefined {
@@ -57,8 +60,16 @@ export class FlickDetector {
     if (!this.from) {
       if (speed < NOD.fast) return undefined;
       this.from = before;
+      this.stillSince = undefined;
       this.fastest = 0;
       this.furthest = { left: 0, up: 0, size: 0 };
+    }
+    if (speed > STILL / 2) this.stillSince = undefined;
+    else this.stillSince ??= at;
+    if (this.stillSince !== undefined && at - this.stillSince >= PAUSE_MS) {
+      // Ready for a flick from here
+      this.from = undefined;
+      return undefined;
     }
     this.fastest = Math.max(this.fastest, speed);
     const { left, up } = offsetFrom(this.from.head, head);

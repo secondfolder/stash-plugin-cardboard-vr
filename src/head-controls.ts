@@ -4,6 +4,7 @@ import type { IconName } from "./icons.ts";
 import { type Action, clock, HEIGHT, type Page, Stare, tileAt, tilesFor, timelineAt, WIDTH } from "./menu.ts";
 import { Panel } from "./panel.ts";
 import { offsetFrom, type Quaternion } from "./quaternion.ts";
+import { StillView } from "./still-view.ts";
 import { findParts } from "./three-parts.ts";
 import type { VideoActions } from "./video-actions.ts";
 import { type Vr, warnOnce } from "./vr-internals.ts";
@@ -36,7 +37,8 @@ const LOOKING_DOWN = -12;
 /** Each one draws the whole menu again */
 const PROGRESS_STEPS = 24;
 const POINTER_PX = 96;
-const NOTE_PX = { width: 640, height: 88 };
+const NOTE_PX = { width: 960, height: 88 };
+const NOTE_DEGREES = 39;
 
 type Panels = { menu: Panel; pointer: Panel; note: Panel };
 
@@ -51,6 +53,9 @@ export class HeadControls {
   private timeStare = new Stare<number>(TIMELINE_STARE_MS, (a, b) => Math.abs(a - b) < TIMELINE_WANDER);
   private awaySince?: number;
   private winder?: Winder;
+  /** Winding starts once the head is back to looking ahead, as the button for it is off to one side */
+  private windReady = false;
+  private readonly view = new StillView();
   private noteUntil = 0;
   private noteText = "";
   /** What's drawn, to draw only what's changed */
@@ -65,12 +70,13 @@ export class HeadControls {
   /** The VR player has started, with a new scene for it all to be put in */
   attach(vr: Vr): void {
     this.close();
+    this.view.reset();
     this.panels = undefined;
     const parts = findParts(vr);
     if (!parts) return warnOnce("The VR library has changed, so there are no head controls.");
     this.panels = {
       menu: new Panel(parts, vr, WIDTH, HEIGHT, MENU_DEGREES, 10),
-      note: new Panel(parts, vr, NOTE_PX.width, NOTE_PX.height, 26, 11),
+      note: new Panel(parts, vr, NOTE_PX.width, NOTE_PX.height, NOTE_DEGREES, 11),
       pointer: new Panel(parts, vr, POINTER_PX, POINTER_PX, 3.5, 12),
     };
     this.drawn = "";
@@ -80,12 +86,13 @@ export class HeadControls {
 
   /** Whether the head is being used for this, so looking around shouldn't also drag the video */
   get busy(): boolean {
-    return this.page !== undefined;
+    return this.page !== undefined || this.view.active;
   }
 
   close(): void {
     this.winder?.stop();
     this.winder = undefined;
+    this.view.release();
     this.page = undefined;
     if (!this.panels) return;
     this.panels.menu.visible = false;
@@ -93,11 +100,16 @@ export class HeadControls {
     this.panels.note.visible = false;
   }
 
-  /** Call for every frame, with where the head is and how that becomes where the camera is */
-  frame(head: Quaternion, toCamera: (head: Quaternion) => Quaternion, now: number): void {
+  /**
+   * Call for every frame, with where the head is and how that becomes where the camera is
+   *
+   * @returns Where to show the head as being, which isn't where it is while winding
+   */
+  frame(head: Quaternion, toCamera: (head: Quaternion) => Quaternion, now: number): Quaternion {
     const { panels } = this;
-    if (!panels) return;
-    const camera = toCamera(head);
+    if (!panels) return head;
+    const seen = this.view.look(head, now);
+    const camera = toCamera(seen);
     const found = this.flicks.add(head, now);
     if (found?.flick === "nod") {
       if (!this.page) this.open("main", found.from, toCamera(found.from));
@@ -109,6 +121,7 @@ export class HeadControls {
     if (this.page === "wind") this.wind(head, camera, now);
     if (this.page) this.look(camera, now);
     if (now > this.noteUntil) panels.note.visible = false;
+    return seen;
   }
 
   private open(page: Page, from: Quaternion, camera: Quaternion): void {
@@ -144,12 +157,19 @@ export class HeadControls {
 
   private wind(head: Quaternion, camera: Quaternion, now: number): void {
     const { left, up } = offsetFrom(this.openedFrom, head);
-    const speed = up < LOOKING_DOWN ? 1 : speedFor(-left);
-    this.winder?.wind(speed, now);
-    const time = clock(this.winder?.time ?? 0);
-    if (speed === 1) this.tell(`Look left or right   ${time}`, now);
-    else this.tell(`${Math.round(Math.abs(speed))}×   ${time}`, now, speed > 0 ? "forward" : "wind");
+    const wanted = up < LOOKING_DOWN ? 1 : speedFor(-left);
+    if (speedFor(-left) === 1) this.windReady = true;
+    const speed = this.windReady ? wanted : 1;
+    if (!this.winder) return;
+    this.winder.wind(speed, now);
+    this.tellSpeed(speed, this.winder.time, now, "Look left or right");
     this.panels?.note.place(camera, 10);
+  }
+
+  private tellSpeed(speed: number, time: number, now: number, atNormal: string): void {
+    const times = `${clock(time)} / ${clock(this.actions.player.duration())}`;
+    if (speed === 1) this.tell(`${atNormal}   ${times}`, now);
+    else this.tell(`${Math.round(Math.abs(speed))}×   ${times}`, now, speed > 0 ? "forward" : "rewind");
   }
 
   private look(camera: Quaternion, now: number): void {
@@ -203,7 +223,7 @@ export class HeadControls {
     // Tiles have a bar of their own
     this.point(camera, onTime.progress);
     if (onTime.chosen && part !== undefined) this.actions.seek(part * duration);
-    if (onTile.chosen && tile) this.act(tile.action, camera, now);
+    if (onTile.chosen && tile) this.act(tile.action, camera);
   }
 
   private lookedAway(at: { x: number; y: number } | undefined, now: number): boolean {
@@ -224,7 +244,7 @@ export class HeadControls {
     pointer.drawn();
   }
 
-  private act(action: Action, camera: Quaternion, now: number): void {
+  private act(action: Action, camera: Quaternion): void {
     const { actions, showing } = this;
     const say = (words: string | undefined) => {
       if (!words) return;
@@ -265,9 +285,10 @@ export class HeadControls {
         return showing.show(action.as);
       case "wind":
         this.winder = new Winder(actions.player);
+        this.windReady = false;
+        this.view.hold(this.openedFrom);
         this.panels?.menu.place(this.menuFacing(camera), DONE_BELOW);
-        this.turnTo("wind");
-        return this.wind(this.openedFrom, camera, now);
+        return this.turnTo("wind");
     }
   }
 

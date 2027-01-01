@@ -30,6 +30,15 @@ export function angleBetween(a: Quaternion, b: Quaternion): number {
 
 export const inverse = ([x, y, z, w]: Quaternion): Quaternion => [-x, -y, -z, w];
 
+/** Part of the way from one rotation to another, from 0 to 1. Close enough to even for easing */
+export function toward(a: Quaternion, b: Quaternion, part: number): Quaternion {
+  const same = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0 ? -1 : 1;
+  const mix = (i: 0 | 1 | 2 | 3) => a[i] * (1 - part) + b[i] * same * part;
+  const [x, y, z, w] = [mix(0), mix(1), mix(2), mix(3)];
+  const size = Math.hypot(x, y, z, w);
+  return [x / size, y / size, z / size, w / size];
+}
+
 /** How far one rotation's view is to the left of another's, and above it, as the other sees it. In degrees */
 export function offsetFrom(from: Quaternion, to: Quaternion): { left: number; up: number } {
   const [x, y, z] = forward(multiply(inverse(from), to));

@@ -47,6 +47,13 @@ describe("the menu", () => {
     expect(labels("main", { paused: true })).toContain("Play");
   });
 
+  it("can be closed from every page, and the type changed from the first", () => {
+    for (const page of ["main", "more", "kind", "timeline"] as const) {
+      expect(tilesFor(page, STATUS).filter(({ closes }) => closes)).toHaveLength(1);
+    }
+    expect(tilesFor("main", STATUS).map(({ label }) => label)).toContain("Video type");
+  });
+
   it("finds the place on the timeline", () => {
     const y = TIMELINE.y + 10;
     expect(timelineAt(TIMELINE.x + TIMELINE.width / 4, y)).toBeCloseTo(0.25);
