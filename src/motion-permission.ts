@@ -33,7 +33,7 @@ export function motionMessage(access: MotionAccess): string | undefined {
     return "The video won't follow your head without motion access. To be asked again, close Stash completely and reopen it.";
   }
   if (access === "needs-https") {
-    return "The video won't follow your head, as iPhones only share motion with secure pages. Open Stash at an https:// address.";
+    return "The video won't follow your head, as phones only share motion with secure pages. Open Stash at an https:// address.";
   }
   return undefined;
 }

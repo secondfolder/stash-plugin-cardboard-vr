@@ -1,7 +1,7 @@
 {
   "name": "stash-plugin-cardboard-vr",
   "version": "0.0.0-version-set-when-releasing",
-  "description": "Makes Stash's VR player work in a Google Cardboard style headset on an iPhone.",
+  "description": "Makes Stash's VR player work with a phone in a Google Cardboard style headset.",
   "private": true,
   "type": "module",
   "scripts": {

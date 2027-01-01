@@ -1,5 +1,5 @@
 name: Cardboard VR
-description: Makes the VR player work in a Google Cardboard style headset on an iPhone.
+description: Makes the VR player work with a phone in a Google Cardboard style headset.
 url: https://github.com/secondfolder/stash-plugin-cardboard-vr
 version: 0.0.0-version-set-when-releasing
 ui:
@@ -10,7 +10,7 @@ ui:
 settings:
   allVideos:
     displayName: Show the VR button on all videos
-    description: Not only on ones with the VR tag. Ordinary videos are shown on a big screen in front of you.
+    description: Not only on ones with the VR tag. Non-VR videos are shown on a big screen in front of you.
     type: BOOLEAN
   lensDistance:
     displayName: Distance between lenses (mm)

@@ -70,7 +70,7 @@ Stash plays VR with [videojs-vr](https://github.com/blaineam/videojs-vr), which 
 - **The VR library's controls cancel touches** on the picture, which stops the click that would follow, and clicks by a mouse pause the video. So `ScreenTaps` goes by the touches themselves, and makes the clicks that the display needs.
 - **What's been tapped** is worked out by undoing the lens correction (`throughLens`), as the picture on the screen is bent for the lenses.
 
-## Ordinary videos, and what's drawn over the video
+## Non-VR videos, and what's drawn over the video
 
 - **There's no projection for a flat screen** that all the versions have. So the plugin starts the VR player with `360`, and then moves the sphere's points to make a curved screen. The first and last rows of a sphere have only half their triangles, so they're squashed flat.
 - **Stash's VR menu doesn't know about it**, and shows "Off". So leaving Cardboard mode turns VR off as well, as choosing "Off" wouldn't.

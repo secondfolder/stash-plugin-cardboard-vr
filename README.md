@@ -1,21 +1,21 @@
 # Cardboard VR for Stash
 
-A plugin for [Stash](https://github.com/stashapp/stash) that makes its VR player work in a Google Cardboard style headset on an iPhone.
+A plugin for [Stash](https://github.com/stashapp/stash) that makes its VR player work with a phone in a Google Cardboard style headset.
 
-![On the iPhone, a lake at sunset once for each eye, and next to it the single picture that makes in the headset. In front of it is a menu, with Pause being chosen](docs/images/menu.webp)
+![On the phone, a lake at sunset once for each eye, and next to it the single picture that makes in the headset. In front of it is a menu, with Pause being chosen](docs/images/menu.webp)
 
 - Tap the player's VR button to go straight into Cardboard mode. It works out what kind of VR the video is by itself.
 - Press and hold the VR button for Stash's usual menu, to choose the kind yourself or turn VR off.
 - The picture follows your head, including when you lean it.
-- Ordinary videos can be shown on a big screen in front of you.
+- Non-VR videos can be shown on a big screen in front of you.
 - You can control the video with your head: flick to skip, or nod for a menu. Or tap the screen for the menu, or use a gamepad.
 - It works with the phone's rotation locked.
 - On 180° video, looking past the edge pulls the video along. Use that to move it to wherever is comfortable. Looking past any edge of the big screen moves that too.
-- The lenses line up on newer iPhones, and you can set the distance between them.
+- The picture lines up with the lenses, and you can set the distance between them.
 - Cardboard mode works on Stash v0.32.0, where the screen is otherwise black. It also keeps going when the video changes, and leaves the page as it was.
 - The screen stays on.
 
-It does nothing on other devices, so it's safe to have on a Stash that's also used from a computer.
+It works on iPhones so far. It does nothing on other devices, so it's safe to have on a Stash that's also used from a computer.
 
 ## Installing it
 
@@ -29,10 +29,10 @@ Or download the zip from the [latest release](https://github.com/secondfolder/st
 
 ## Using it
 
-- **Open Stash at an `https://` address.** iPhones only share their motion with secure pages, so at `http://` the picture won't follow your head.
-- **Add Stash to your Home Screen** and open it from there. In Safari itself, its bars take up some of the picture.
+- **Open Stash at an `https://` address.** Phones only share their motion with secure pages, so at `http://` the picture won't follow your head.
+- **Add Stash to your Home Screen** and open it from there. In the browser itself, its bars take up some of the picture.
 - **Allow motion access** when asked. If you said no, close Stash completely and reopen it to be asked again.
-- **Lock the phone's rotation** (Portrait Orientation Lock) if you look straight up a lot, as the page otherwise turns around then. Cardboard mode's picture goes sideways by itself, whichever way you turn the phone. The status bar then stays on, over one end of the picture.
+- **Lock the phone's rotation** if you look straight up a lot, as the page otherwise turns around then. Cardboard mode's picture goes sideways by itself, whichever way you turn the phone. The status bar then stays on, over one end of the picture.
 - **Remove any custom JavaScript you added to fix VR**, as the two would get in each other's way.
 - After updating the plugin, close Stash completely and reopen it.
 
@@ -48,15 +48,15 @@ Or download the zip from the [latest release](https://github.com/secondfolder/st
 
 ![Going forward at 18 times the speed, with a timeline of how far through the video it is](docs/images/winding.webp)
 
-### Ordinary videos
+### Non-VR videos
 
 They're shown on a big screen. Look past any of its edges to pull it along, and change its size under **More** in the menu.
 
-![An ordinary video on a big screen in the dark, on the iPhone and in the headset](docs/images/screen.webp)
+![A non-VR video on a big screen in the dark, on the phone and in the headset](docs/images/screen.webp)
 
 ### Controlling it with a gamepad
 
-Pair it with the iPhone, and press any button on it once Stash is open. In Cardboard mode, the right stick:
+Pair it with the phone, and press any button on it once Stash is open. In Cardboard mode, the right stick:
 
 - **Left or right** rewinds or goes forward, faster the further you push it.
 - **Up or down**, nearly all the way, goes to the previous or next video in the queue.
@@ -68,7 +68,7 @@ In Stash, under Settings > Plugins:
 | Setting                                  | What it does                                                                                                                                |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | Distance between lenses (mm)             | Measure your headset from the middle of one lens to the middle of the other. 0 is a standard Cardboard (64 mm). Change it if you see double |
-| Show the VR button on all videos         | Not only on ones with the VR tag. Ordinary videos are shown on a big screen                                                                 |
+| Show the VR button on all videos         | Not only on ones with the VR tag. Non-VR videos are shown on a big screen                                                                   |
 | Turn off head controls                   | Stops flicks and nods. Tapping still opens the menu                                                                                         |
 | Don't enter Cardboard mode automatically | Choosing a kind of VR from the menu then only changes the video                                                                             |
 
@@ -82,8 +82,8 @@ After the pictures it goes by words in the file's name, such as `LR` or `TB`. Th
 
 ### Known problems
 
-- 8K video stutters: a 7680 × 3840, 60 fps one is more than an iPhone 15 Pro can decode. 3840 × 1920 at 60 fps is fine.
-- With Display Zoom on (iOS Settings > Display & Brightness), the lenses don't line up, as the iPhone then reports a smaller screen.
+- 8K video stutters: a 7680 × 3840, 60 fps one can be more than a phone can decode. 3840 × 1920 at 60 fps is fine.
+- With the phone set to show everything larger (Display Zoom), the picture doesn't line up with the lenses, as the phone then reports a smaller screen.
 
 ## Which Stash versions
 
@@ -110,4 +110,4 @@ Pushing to `main` releases a new version once every check passes, if there's bee
 
 ## Licence
 
-[Apache 2.0](LICENSE)
+[Apache 2.0](LICENSE). Some of the menu's icons are from [Font Awesome Free](https://fontawesome.com) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), and some from Google's [Material icons](https://github.com/google/material-design-icons) (Apache 2.0), as Stash's own are.
