@@ -7,6 +7,7 @@ import {
   clock,
   DEGREES_WIDE,
   HEIGHT,
+  hasTimeline,
   type Page,
   Stare,
   type Tile,
@@ -44,7 +45,7 @@ const AWAY = 200;
 const NOTE_MS = 1000;
 /** What's chosen from the menu may take some reading, such as markers' names */
 const RESULT_MS = 3000;
-/** These say what's just been done in their middle, where the time is, as a note would be over their buttons */
+/** These say what's just been done in their middle, where the title is, as a note would be over their buttons */
 const SAYS_ITSELF: (Page | undefined)[] = ["main", "more"];
 const RESIZE_STEP = 1.1;
 /** Winding's Done button is this far down, and looking down at it plays normally */
@@ -282,9 +283,9 @@ export class HeadControls {
     });
     const pointedAt = at && tileAt(tiles, at.x, at.y);
     const tile = pointedAt?.disabled ? undefined : pointedAt;
-    const said = this.note && now <= this.note.until ? this.note.words : undefined;
+    const middle = this.note && now <= this.note.until ? this.note.words : this.actions.title;
     if (tapped) return this.choose(panels.menu.lookedAt(tapped), tiles, tile, camera);
-    const part = at && page === "timeline" ? timelineAt(at.x, at.y) : undefined;
+    const part = at && hasTimeline(page) ? timelineAt(at.x, at.y) : undefined;
     const [time, duration] = [player.currentTime(), player.duration() || 0];
 
     // Not by its label: Pause becomes Play once chosen, and staring on would choose that too
@@ -300,7 +301,7 @@ export class HeadControls {
       Math.floor(time),
       duration,
       !!this.actions.sprites,
-      said,
+      middle,
     ]);
     if (drawing !== this.drawn) {
       this.drawn = drawing;
@@ -312,14 +313,14 @@ export class HeadControls {
         tile,
         { time, duration, lookedAt: part, sprites, screening },
         progress,
-        said,
+        middle,
       );
       panels.menu.drawn();
     }
 
     // Tiles have a bar of their own
     this.point(camera, onTime.progress);
-    if (onTime.chosen && part !== undefined) this.actions.seek(part * duration);
+    if (onTime.chosen && part !== undefined) this.goTo(part);
     if (onTile.chosen && tile) this.act(tile.action, camera);
   }
 
@@ -336,12 +337,18 @@ export class HeadControls {
     // Like a nod. There's nothing else to choose
     if (this.page === "wind") return this.close();
     this.stareAfresh();
-    const part = at && this.page === "timeline" ? timelineAt(at.x, at.y) : undefined;
+    const part = at && this.page && hasTimeline(this.page) ? timelineAt(at.x, at.y) : undefined;
     const tile = (at && tileAt(tiles, at.x, at.y)) ?? lookedAt;
-    if (part !== undefined) return this.actions.seek(part * (this.actions.player.duration() || 0));
+    if (part !== undefined) return this.goTo(part);
     if (tile?.disabled) return;
     if (tile) return this.act(tile.action, camera);
     if (!at || at.x < 0 || at.x > WIDTH || at.y < 0 || at.y > HEIGHT) this.close();
+  }
+
+  /** Goes to a place on the timeline, and leaves only that showing, so the video can be seen */
+  private goTo(part: number): void {
+    this.actions.seek(part * (this.actions.player.duration() || 0));
+    if (this.page !== "timeline") this.turnTo("timeline");
   }
 
   private lookedAway(at: { x: number; y: number } | undefined, now: number): boolean {

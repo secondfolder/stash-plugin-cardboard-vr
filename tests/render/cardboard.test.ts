@@ -15,7 +15,7 @@ test("shows colours as they are in the video, and in the menu", async ({ cardboa
   await expect.poll(() => cardboard.brightness(0.25, 0.3)).toBeCloseTo(64, -1);
   await cardboard.tap(0.3, 0.3);
   // Between the words and the edge of the tile for pausing, which is nearly black
-  await expect.poll(() => cardboard.brightness(0.2805, 0.445)).toBeLessThan(45);
+  await expect.poll(() => cardboard.brightness(0.297, 0.445)).toBeLessThan(45);
   expect(cardboard.errors).toEqual([]);
 });
 
@@ -464,14 +464,17 @@ test("jumps to a place on the timeline", async ({ cardboard }, info) => {
   await cardboard.chooseAndEnter("180_LR");
   await cardboard.wearHeadset();
   await cardboard.flick(0, 20);
-  await cardboard.stareAt("main", "Timeline");
-  // The middle of the line is just below the middle of the menu
-  await cardboard.moveHead({ to: [0, -1.5], ms: 500 }, { to: [0, -1.5], ms: 800 });
-  await cardboard.page.screenshot({ path: info.outputPath("timeline.png") });
-  await cardboard.moveHead({ to: [0, -1.5], ms: 900 });
+  await cardboard.stareAt("main", "Timeline", {}, 800);
+  await cardboard.page.screenshot({ path: info.outputPath("aiming.png") });
+  await cardboard.keepStill(900);
   const time = await cardboard.page.evaluate(() => window.player.currentTime());
   expect(time).toBeGreaterThan(19);
   expect(time).toBeLessThan(24);
+  // Only the timeline's left, and the ways out of it
+  await cardboard.page.screenshot({ path: info.outputPath("timeline.png") });
+  await cardboard.stareAt("timeline", "Back");
+  await cardboard.stareAt("main", "Pause");
+  expect(await cardboard.page.evaluate(() => window.player.paused())).toBe(true);
   expect(cardboard.errors).toEqual([]);
 });
 

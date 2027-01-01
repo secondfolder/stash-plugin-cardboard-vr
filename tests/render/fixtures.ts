@@ -8,7 +8,16 @@ import {
   type TestFixture,
 } from "@playwright/test";
 import { PNG } from "pngjs";
-import { DEGREES_WIDE, HEIGHT, type Page as MenuPage, type Status, tilesFor, WIDTH } from "../../src/menu.ts";
+import {
+  type Box,
+  DEGREES_WIDE,
+  HEIGHT,
+  type Page as MenuPage,
+  type Status,
+  TIMELINE,
+  tilesFor,
+  WIDTH,
+} from "../../src/menu.ts";
 import { serveRepo } from "./server.ts";
 
 /** The libraries each Stash version ships */
@@ -296,6 +305,8 @@ export class CardboardPage {
 
   /** How far right of the menu's middle a tile's own middle is, and how far above it, for each metre it's away */
   private placeOf(menu: MenuPage, label: string, status: Partial<Status>): [number, number] {
+    // The middle of it
+    if (label === "Timeline") return this.fromMiddle(TIMELINE);
     const all = {
       paused: false,
       muted: true,
@@ -309,8 +320,12 @@ export class CardboardPage {
     };
     const tile = tilesFor(menu, all).find((tile) => tile.label === label);
     if (!tile) throw new Error(`The menu has no ${label}`);
+    return this.fromMiddle(tile);
+  }
+
+  private fromMiddle({ x, y, width, height }: Box): [number, number] {
     const unit = Math.tan(((DEGREES_WIDE / 2) * Math.PI) / 180) / (WIDTH / 2);
-    return [(tile.x + tile.width / 2 - WIDTH / 2) * unit, (HEIGHT / 2 - tile.y - tile.height / 2) * unit];
+    return [(x + width / 2 - WIDTH / 2) * unit, (HEIGHT / 2 - y - height / 2) * unit];
   }
 
   /** Taps one of the menu's tiles where an eye sees it, with the head facing the menu's middle */

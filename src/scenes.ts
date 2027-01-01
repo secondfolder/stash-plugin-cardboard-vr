@@ -3,6 +3,7 @@ import { graphql } from "./settings.ts";
 /** What Stash knows about a scene */
 export type SceneInfo = {
   id: string;
+  title?: string;
   files: { basename: string; width: number; height: number }[];
   paths: { sprite?: string; vtt?: string };
   scene_markers: { seconds: number; title: string; primary_tag?: { name: string } }[];
@@ -21,7 +22,7 @@ export const sceneOf = (video: HTMLVideoElement): string | undefined =>
 export async function loadScene(id: string): Promise<SceneInfo | undefined> {
   const query = `query ($id: ID!) {
     findScene(id: $id) {
-      id files { basename width height } paths { sprite vtt } scene_markers { seconds title primary_tag { name } }
+      id title files { basename width height } paths { sprite vtt } scene_markers { seconds title primary_tag { name } }
     }
   }`;
   return (await graphql<{ findScene?: SceneInfo }>(query, { id })).findScene;

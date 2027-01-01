@@ -58,11 +58,11 @@ const KIND_ICONS: Record<Screening, IconName> = {
 };
 
 export const WIDTH = 1280;
-export const HEIGHT = 768;
+export const HEIGHT = 976;
 /** How wide it looks */
 export const DEGREES_WIDE = 60;
-/** Above the tiles, for the back button. There's as much below them, for the close button */
-export const EDGE = 128;
+/** Below the tiles, for the timeline and the close button. There's as much above them, as the menu opens on its middle */
+const EDGE = 232;
 const GAP = 16;
 const TILE_WIDTH = 236;
 const TILE_HEIGHT = 190;
@@ -73,7 +73,7 @@ export const MIDDLE: Box = {
   width: WIDTH,
   height: HEIGHT - 2 * (EDGE + GAP + TILE_HEIGHT),
 };
-export const TIMELINE: Box = { x: (WIDTH - 880) / 2, y: EDGE + 270, width: 880, height: 28 };
+export const TIMELINE: Box = { x: (WIDTH - 860) / 2, y: HEIGHT - 202, width: 860, height: 28 };
 /** The timeline is easier to look at than its line is high */
 const TIMELINE_REACH = 45;
 
@@ -99,9 +99,12 @@ const place = (top: Item[], bottom: Item[]): Tile[] => [
 ];
 
 const LEAVING = { x: WIDTH / 2 - 220, width: 440, height: 100, leaves: true };
-const CLOSE: Tile = { ...LEAVING, y: HEIGHT - 108, label: "Close menu", icon: "close", action: { do: "close" } };
+const LOWEST = HEIGHT - 108;
 /** Where each page is opened from */
 const BACK_TO: Partial<Record<Page, Page>> = { more: "main", timeline: "main", kind: "more" };
+
+/** "timeline" has nothing else, so the video can be seen while going through it */
+export const hasTimeline = (page: Page): boolean => page === "main" || page === "timeline";
 
 export function titleOf(page: Page): string | undefined {
   if (page === "unsure") return "Couldn't recognise the type. What is it?";
@@ -113,8 +116,20 @@ export function tilesFor(page: Page, status: Status): Tile[] {
   const choices = choicesFor(page, status);
   if (page === "wind") return choices;
   const to = BACK_TO[page];
-  const back: Tile[] = to ? [{ ...LEAVING, y: 8, label: "Back", icon: "back", action: { do: "open", page: to } }] : [];
-  return [...back, ...choices, CLOSE];
+  const back: Tile[] = to
+    ? [{ ...LEAVING, y: EDGE - 120, label: "Back", icon: "back", action: { do: "open", page: to } }]
+    : [];
+  const close: Tile = {
+    ...LEAVING,
+    y: hasTimeline(page) ? LOWEST : HEIGHT - EDGE + 20,
+    label: "Close menu",
+    icon: "close",
+    action: { do: "close" },
+  };
+  if (page !== "timeline") return [...back, ...choices, close];
+  // Side by side, out of the way of the video
+  const aside = (LEAVING.width + GAP) / 2;
+  return [...back.map((tile) => ({ ...tile, x: tile.x - aside, y: LOWEST })), { ...close, x: close.x + aside }];
 }
 
 function choicesFor(page: Page, status: Status): Tile[] {
@@ -134,7 +149,6 @@ function choicesFor(page: Page, status: Status): Tile[] {
       [
         marker(-1, status.previousMarker),
         status.hasPrevious ? { label: "Previous", icon: "previous", action: { do: "previous" } } : undefined,
-        { label: "Fast / rewind", icon: ["rewind", "forward"], action: { do: "wind" } },
         status.paused
           ? { label: "Play", icon: "play", action: { do: "pause" } }
           : { label: "Pause", icon: "pause", action: { do: "pause" } },
@@ -143,7 +157,7 @@ function choicesFor(page: Page, status: Status): Tile[] {
       ],
       [
         { label: "Exit VR", icon: "exit", action: { do: "exit" } },
-        { label: "Timeline", icon: "timeline", action: { do: "open", page: "timeline" } },
+        { label: "Fast / rewind", icon: ["rewind", "forward"], action: { do: "wind" } },
         status.muted
           ? { label: "Unmute", icon: "muted", action: { do: "mute" } }
           : { label: "Mute", icon: "sound", action: { do: "mute" } },

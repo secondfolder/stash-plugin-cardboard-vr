@@ -1,11 +1,24 @@
 import { type Icon, ICONS, type IconName } from "./icons.ts";
-import { type Box, clock, EDGE, HEIGHT, MIDDLE, type Page, TIMELINE, type Tile, titleOf, WIDTH } from "./menu.ts";
+import {
+  type Box,
+  clock,
+  HEIGHT,
+  hasTimeline,
+  MIDDLE,
+  type Page,
+  TIMELINE,
+  type Tile,
+  titleOf,
+  WIDTH,
+} from "./menu.ts";
 import type { SpriteSheet } from "./scenes.ts";
 import type { Screening } from "./vr-kind.ts";
 
 const FONT = "-apple-system, sans-serif";
 const TILE = "rgb(28 34 40 / 92%)";
 const TILE_LOOKED_AT = "rgb(56 104 168 / 96%)";
+/** It can be over the tiles */
+const PREVIEW = "rgb(12 16 20)";
 const DISABLED = "rgb(255 255 255 / 30%)";
 const SELECTED = "#6db3ff";
 const LEAVE = "rgb(240 243 246 / 96%)";
@@ -71,18 +84,27 @@ export type Timeline = {
   screening?: Screening;
 };
 
-/** One eye's view of the frame at a time */
-function preview(context: CanvasRenderingContext2D, { sprites, screening }: Timeline, time: number, x: number): void {
+/** What's at the time that's looked at, above the timeline: one eye's view of its frame, if there is one, and the time */
+function preview(context: CanvasRenderingContext2D, timeline: Timeline, time: number, place: number): void {
+  const { sprites, screening } = timeline;
   const frame = sprites?.frames.findLast(({ from }) => from <= time);
+  const box = { width: frame ? 330 : 190, height: frame ? 246 : 64 };
+  const x = Math.max(box.width / 2 + 10, Math.min(WIDTH - box.width / 2 - 10, place));
+  const bottom = TIMELINE.y - 46;
+  context.fillStyle = PREVIEW;
+  roundedBox(context, { x: x - box.width / 2, y: bottom - box.height, ...box }, 20);
+  context.fill();
+  text(context, clock(time), x, bottom - 31, 38);
   if (!sprites || !frame) return;
   const width = screening === "180 LR" ? frame.width / 2 : frame.width;
   const height = screening === "360 TB" ? frame.height / 2 : frame.height;
-  const scale = Math.min(300 / width, 180 / height);
-  const box = { x: x - (width * scale) / 2, y: EDGE + 8, width: width * scale, height: height * scale };
+  const scale = Math.min(300 / width, 170 / height);
+  const [wide, high] = [width * scale, height * scale];
+  const picture = { x: x - wide / 2, y: bottom - 64 - high, width: wide, height: high };
   context.save();
-  roundedBox(context, box, 12);
+  roundedBox(context, picture, 12);
   context.clip();
-  context.drawImage(sprites.image, frame.x, frame.y, width, height, box.x, box.y, box.width, box.height);
+  context.drawImage(sprites.image, frame.x, frame.y, width, height, picture.x, picture.y, wide, high);
   context.restore();
 }
 
@@ -104,14 +126,16 @@ function drawTimelineBar(context: CanvasRenderingContext2D, box: Box, played: nu
 function drawTimeline(context: CanvasRenderingContext2D, timeline: Timeline): void {
   const { time, duration, lookedAt } = timeline;
   const { x, y, width, height } = TIMELINE;
+  // Room for a time at each end
+  const end = 150;
   context.fillStyle = TILE;
-  roundedBox(context, { x: x - 30, y: y - 30, width: width + 60, height: height + 60 }, 24);
+  roundedBox(context, { x: x - end, y: y - 30, width: width + 2 * end, height: height + 60 }, 24);
   context.fill();
+  text(context, clock(time), x - end / 2 - 4, y + height / 2, 32);
+  text(context, clock(duration), x + width + end / 2 + 4, y + height / 2, 32);
   const played = duration ? Math.min(1, time / duration) : 0;
-  const at = lookedAt === undefined ? time : lookedAt * duration;
   const place = drawTimelineBar(context, TIMELINE, played, lookedAt ?? played);
-  preview(context, timeline, at, Math.max(160, Math.min(WIDTH - 160, place)));
-  text(context, `${clock(at)} / ${clock(duration)}`, Math.max(190, Math.min(WIDTH - 190, place)), EDGE + 212, 38);
+  if (lookedAt !== undefined) preview(context, timeline, lookedAt * duration, place);
 }
 
 const BAR = { height: 14, margin: 22 };
@@ -160,17 +184,28 @@ function label(context: CanvasRenderingContext2D, tile: Tile, colour: string): v
   lines.forEach((line, i) => text(context, line, x, y - 20 + i * 32, size, colour));
 }
 
-/** In the middle of the menu, for a title, the time or what's just been done */
+/** How much smaller long words can get in the middle of the menu, before they're cut off */
+const SMALLEST = 0.75;
+
+function shorten(context: CanvasRenderingContext2D, words: string, room: number): string {
+  if (context.measureText(words).width <= room) return words;
+  const letters = [...words];
+  while (letters.length && context.measureText(`${letters.join("")}…`).width > room) letters.pop();
+  return `${letters.join("").trimEnd()}…`;
+}
+
+/** In the middle of the menu, for a question, the video's title or what's just been done */
 function drawMiddle(context: CanvasRenderingContext2D, words: string, size: number): void {
   context.font = `600 ${size}px ${FONT}`;
-  const wide = context.measureText(words).width;
-  const scale = Math.min(1, (WIDTH - 100) / wide);
+  const shown = shorten(context, words, (WIDTH - 130) / SMALLEST);
+  const wide = context.measureText(shown).width;
+  const scale = Math.min(1, (WIDTH - 130) / wide);
   const box = { width: Math.max(380, wide * scale + 90), height: size * 1.7 };
   const y = MIDDLE.y + MIDDLE.height / 2;
   context.fillStyle = TILE;
   roundedBox(context, { x: (WIDTH - box.width) / 2, y: y - box.height / 2, ...box }, box.height / 2);
   context.fill();
-  text(context, words, WIDTH / 2, y, size * scale);
+  text(context, shown, WIDTH / 2, y, size * scale);
 }
 
 export function drawMenu(
@@ -181,8 +216,8 @@ export function drawMenu(
   timeline: Timeline,
   /** How much of the time it takes to choose it has passed */
   progress: number,
-  /** What to say in place of the time */
-  said?: string,
+  /** What to say in the middle of it */
+  middle?: string,
 ): void {
   context.clearRect(0, 0, WIDTH, HEIGHT);
   const title = titleOf(page);
@@ -210,10 +245,10 @@ export function drawMenu(
     label(context, tile, colour);
     if (tile === lookedAt) drawProgress(context, tile, progress);
   }
-  if (page === "timeline") drawTimeline(context, timeline);
-  else if (page !== "wind" && !title) {
-    drawMiddle(context, said ?? `${clock(timeline.time)} / ${clock(timeline.duration)}`, 36);
+  if ((page === "main" || page === "more") && middle) {
+    drawMiddle(context, middle, 36);
   }
+  if (hasTimeline(page)) drawTimeline(context, timeline);
 }
 
 /** What shows where the viewer's looking, filling up as they stare */

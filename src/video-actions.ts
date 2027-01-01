@@ -53,6 +53,10 @@ export class VideoActions {
   get hasPrevious(): boolean {
     return !!this.queue?.onPrevious;
   }
+  /** As Stash shows it: the file's name if it has none */
+  get title(): string | undefined {
+    return this.scene?.title || this.scene?.files[0]?.basename;
+  }
   get hasMarkers(): boolean {
     return this.markers.length > 0;
   }

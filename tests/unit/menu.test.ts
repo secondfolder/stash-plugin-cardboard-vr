@@ -80,10 +80,10 @@ describe("the menu", () => {
       return tops.map((top) => tiles.filter(({ y }) => y === top).map(({ label }) => label));
     };
     expect(rows("main")).toEqual([
-      ["Previous marker", "Previous", "Fast / rewind", "Pause", "Next", "Next marker"],
-      ["Exit VR", "Timeline", "Mute", "More"],
+      ["Previous marker", "Previous", "Pause", "Next", "Next marker"],
+      ["Exit VR", "Fast / rewind", "Mute", "More"],
     ]);
-    expect(rows("main", { hasMarkers: false })[0]).toEqual(["Previous", "Fast / rewind", "Pause", "Next"]);
+    expect(rows("main", { hasMarkers: false })[0]).toEqual(["Previous", "Pause", "Next"]);
     expect(rows("more")).toEqual([
       ["Smaller", "Bigger", "Recentre"],
       ["Video type", "Add to O count"],
@@ -105,6 +105,17 @@ describe("the menu", () => {
     expect(labels(false)).toContain("Add to O count");
     expect(labels(true)).toContain("Remove from O count");
     expect(labels(true)).not.toContain("Add to O count");
+  });
+
+  it("keeps the timeline clear of what else can be chosen", () => {
+    for (const page of ["main", "timeline"] as const) {
+      const tiles = tilesFor(page, STATUS);
+      for (let y = 0; y < HEIGHT; y++) {
+        for (const x of [TIMELINE.x, WIDTH / 2 - 100, WIDTH / 2 + 100]) {
+          expect(timelineAt(x, y) !== undefined && tileAt(tiles, x, y) !== undefined).toBe(false);
+        }
+      }
+    }
   });
 
   it("finds the place on the timeline", () => {

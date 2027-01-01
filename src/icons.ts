@@ -90,8 +90,7 @@ export const ICONS = {
   ),
   before: ours("M15 5l-7 7 7 7"),
   after: ours("M9 5l7 7-7 7"),
-  timeline: ours("M2 12h20M10 7v10"),
-  recentre: ours("M12 2v5M12 17v5M2 12h5M17 12h5M12 9a3 3 0 100 6 3 3 0 000-6z"),
+  recentre: ours("M12 1v4M12 19v4M1 12h4M19 12h4M12 6.500a5.500 5.500 0 100 11 5.500 5.500 0 000-11z"),
   screen: ours("M2 5h20v12H2zM8 21h8"),
 } satisfies Record<string, Icon>;
 
