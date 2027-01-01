@@ -266,7 +266,12 @@ export class HeadControls {
     if (this.page === "skipped" && now - this.skippedAt > SKIPPED_MS) this.close();
     if (this.unsure) {
       this.unsure = false;
-      if (this.page !== "kind") this.open("unsure", head, camera);
+      if (this.page !== "kind") {
+        // Or whatever it was doing, such as winding, would carry on behind this
+        this.close();
+        // The view may have been stopped, and now goes back to where the head is
+        this.open("unsure", head, toCamera(head));
+      }
     }
     const { tapped } = this;
     this.tapped = undefined;
@@ -771,6 +776,8 @@ export class HeadControls {
         this.close();
         return showing.show(action.as);
       case "wind":
+        // Or the speed it was winding at would be taken for the normal one
+        this.gamepad.stop();
         this.winder = new Winder(actions.player);
         this.windReady = false;
         this.windSide = undefined;
