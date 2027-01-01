@@ -49,6 +49,16 @@ declare global {
 
 /** Makes the page look like an iPhone's to the VR library. The user agent has to as well: see the Playwright configs */
 export async function poseAsIphone(page: Page, platform = "iPhone"): Promise<void> {
+  await page.addInitScript(() => {
+    // The display has a hidden video for keeping the screen on. Safari may not play it, and leaving soon after
+    // entering interrupts it. Neither is the plugin's doing, nor does any harm
+    const { play } = HTMLMediaElement.prototype;
+    HTMLMediaElement.prototype.play = function () {
+      const playing = play.call(this);
+      if (!this.isConnected && this.src.startsWith("data:")) playing.catch(() => {});
+      return playing;
+    };
+  });
   await page.addInitScript((platform) => {
     Object.defineProperty(navigator, "platform", { get: () => platform });
     // iPhones have neither WebXR nor fullscreen for page elements. With them, the libraries take other paths.
@@ -59,7 +69,7 @@ export async function poseAsIphone(page: Page, platform = "iPhone"): Promise<voi
     remove(Navigator.prototype, ["xr"]);
     remove(Element.prototype, ["requestFullscreen", "webkitRequestFullscreen", "webkitRequestFullScreen"]);
     remove(Document.prototype, ["exitFullscreen", "webkitExitFullscreen", "webkitCancelFullScreen"]);
-    Object.defineProperty(window, "orientation", { get: () => 90 });
+    Object.defineProperty(window, "orientation", { get: () => (innerWidth > innerHeight ? 90 : 0) });
   }, platform);
 }
 
@@ -82,16 +92,6 @@ export class CardboardPage {
     await this.page.route("**/graphql", (route) =>
       route.fulfill({ json: { data: { configuration: { plugins: { "cardboard-vr": this.settings } } } } }),
     );
-    await this.page.addInitScript(() => {
-      // The display has a hidden video for keeping the screen on. Safari may not play it, and leaving soon after
-      // entering interrupts it. Neither is the plugin's doing, nor does any harm
-      const { play } = HTMLMediaElement.prototype;
-      HTMLMediaElement.prototype.play = function () {
-        const playing = play.call(this);
-        if (!this.isConnected && this.src.startsWith("data:")) playing.catch(() => {});
-        return playing;
-      };
-    });
     await this.page.goto(this.url);
     // Before the player, as Stash loads it
     if (plugin) {

@@ -9,7 +9,8 @@ export type Action =
   | { do: "close" }
   | { do: "show"; as: Screening };
 
-export type Page = "main" | "more" | "kind" | "timeline" | "wind";
+/** "unsure" is "kind", when it's the plugin that's asking */
+export type Page = "main" | "more" | "kind" | "unsure" | "timeline" | "wind";
 
 export type Box = { x: number; y: number; width: number; height: number };
 export type Tile = Box & {
@@ -83,6 +84,7 @@ const CLOSE: Tile = {
 };
 
 export function titleOf(page: Page): string | undefined {
+  if (page === "unsure") return "Couldn't recognise the type. What is it?";
   return page === "kind" ? "What type of video is it?" : undefined;
 }
 
@@ -121,14 +123,20 @@ function choicesFor(page: Page, status: Status): Tile[] {
       { label: "Exit VR", icon: "exit", action: { do: "exit" } },
     ]);
   }
-  if (page === "kind") {
+  if (page === "kind" || page === "unsure") {
     const show = (as: Screening): Item => ({
       label: KIND_LABELS[as],
       icon: as === "Screen" ? "screen" : "kind",
       action: { do: "show", as },
       selected: as === screening,
     });
-    return place([show("180 LR"), show("360 TB"), show("360 Mono"), show("Screen"), back("main")]);
+    return place([
+      show("180 LR"),
+      show("360 TB"),
+      show("360 Mono"),
+      show("Screen"),
+      page === "kind" ? back("main") : undefined,
+    ]);
   }
   const wide = { x: WIDTH / 2 - 180, y: HEIGHT - EDGE - GAP - 130, width: 360, height: 130 };
   if (page === "timeline") return [{ ...wide, label: "Back", action: { do: "open", page: "main" } }];

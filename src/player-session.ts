@@ -1,6 +1,6 @@
 import { isTagged } from "./all-videos.ts";
 import { BIGGEST_SIZE, makeBigScreen, SMALLEST_SIZE } from "./big-screen.ts";
-import { detectKind } from "./detect-kind.ts";
+import { KindDetector } from "./detect-kind.ts";
 import { hasMotion, readyDisplay } from "./display.ts";
 import { HeadControls } from "./head-controls.ts";
 import { HeadTracker } from "./head-tracking.ts";
@@ -8,6 +8,7 @@ import { askForMotion, motionMessage } from "./motion-permission.ts";
 import { coverScreen, fillWindowOnce, keepScreenOn, releaseWindow, showMessage, showOnlyVideo } from "./page-chrome.ts";
 import type { Quaternion } from "./quaternion.ts";
 import { addGetInverse } from "./render-fixes.ts";
+import { KIND_LABELS } from "./menu.ts";
 import { sceneOf } from "./scenes.ts";
 import { loadSettings, settings } from "./settings.ts";
 import { storage } from "./storage.ts";
@@ -40,6 +41,10 @@ const PROJECTIONS: Record<Screening, string> = {
   "360 Mono": "360",
   Screen: "360",
 };
+/** How long to spend on working out the kind of VR before starting. The rest is done in Cardboard mode */
+const GUESS_WITHIN_MS = 200;
+/** The video stutters as it changes, so there's longer to read what it changed to */
+const CHANGED_EXTRA_MS = 2000;
 const SCREEN_SIZE_KEY = "cardboard-vr-screen-size";
 
 const VR_BUTTON = ".vjs-vr-selector > button";
@@ -65,7 +70,13 @@ export class PlayerSession {
   private projection?: string;
   /** The scene whose kind of VR was chosen or worked out. Stash keeps the choice for the next one, which may differ */
   private chosenFor?: string;
-  private detecting = false;
+  private detector?: KindDetector;
+  /** Whether what's shown is only a guess so far, as there's more to go by */
+  private guessed = false;
+  /** Counts up whenever something's chosen, so that whatever was being worked out before then is dropped */
+  private choice = 0;
+  /** Whether it's the plugin that's choosing */
+  private showing = false;
   /** Whether it's an ordinary video, on a big screen */
   private flat = false;
   private screenSize = Number(storage.get(SCREEN_SIZE_KEY)) || 1;
@@ -99,12 +110,14 @@ export class PlayerSession {
       show: (as) => {
         const scene = this.scene();
         if (scene) this.picked.set(scene, as);
+        this.chosenByViewer();
         this.show(as);
       },
       resize: (by) => this.resizeScreen(by),
       recentre: (head) => this.tracker.recentre(head, false),
       exit: () => this.exit(),
     });
+    player.on("loadstart", () => this.detect());
     player.on("loadedmetadata", () => {
       this.look();
       void this.showNextVideo();
@@ -120,6 +133,7 @@ export class PlayerSession {
 
     this.vrButton = new VrButton(player.el(), () => void this.enterFromButton());
 
+    this.detect();
     void loadSettings();
     if (vr.initialized_) this.started();
     else void this.useDisplay();
@@ -130,7 +144,10 @@ export class PlayerSession {
     // Opening the menu, or choosing from it
     if (target?.closest(".vjs-vr-selector")) void loadSettings();
     // Whatever's chosen there isn't a big screen
-    if (event.type === "click" && target?.closest(VR_CHOICE)) this.flat = false;
+    if (event.type === "click" && target?.closest(VR_CHOICE)) {
+      this.flat = false;
+      if (!this.showing) this.chosenByViewer();
+    }
     if (!target?.closest(`${VR_CHOICE}, ${VR_BUTTON}`)) return;
     void askForMotion().then((access) => {
       const message = motionMessage(access);
@@ -140,51 +157,90 @@ export class PlayerSession {
 
   private readonly vrButton: VrButton;
 
-  /** Goes into Cardboard mode in one tap, working out the kind of VR if this video's hasn't been chosen yet */
+  /** Goes into Cardboard mode in one tap. Shows the video as its most likely kind, and then makes sure of it */
   private async enterFromButton(): Promise<void> {
-    const video = this.player.el().querySelector("video");
-    if (!video || this.detecting) return;
-    if (this.isOn() && this.chosenFor === sceneOf(video)) return this.enter();
+    const video = this.video();
+    if (!video || this.entering) return;
+    if (this.isOn() && this.chosenFor === sceneOf(video) && !this.guessed) return this.enter();
     // Now, while it's still the viewer's tap. It may also be needed for there to be a picture to look at
     this.startPlaying();
-    const [scene, projection] = [sceneOf(video), this.chosen()];
-    this.detecting = true;
-    this.vrButton.busy = true;
-    const kind = await this.decide(video);
-    this.detecting = false;
-    this.vrButton.busy = false;
-    // The viewer chose for themselves meanwhile, or went to another video
-    if (this.disposed || this.chosen() !== projection) return;
-    // A video that hasn't started may not have had its address yet
-    if (scene && sceneOf(video) !== scene) return;
+    if (await this.showAsGuessed()) void this.enter();
+  }
 
-    if (!kind) {
-      showMessage("Couldn't tell what kind of VR this is. Choose it from the menu.");
-      this.vrButton.openMenu();
-      return;
-    }
+  /** @returns Whether it did, rather than something else being chosen meanwhile */
+  private async showAsGuessed(): Promise<boolean> {
+    this.choice++;
+    const { choice } = this;
+    const scene = this.scene();
+    const picked = this.picked.get(scene ?? "");
+    const detector = this.detect();
+    const kind = picked ?? (await detector?.guessWithin(GUESS_WITHIN_MS));
+    // A video that hasn't started may not have had its address yet
+    if (!kind || this.disposed || this.choice !== choice || (scene && this.scene() !== scene)) return false;
     this.show(kind);
-    void this.enter();
+    this.guessed = !picked;
+    if (!picked && detector) void this.makeSure(detector, kind, choice);
+    return true;
+  }
+
+  /** Carries on working out the kind of VR once it's being watched, and changes it if the guess was wrong */
+  private async makeSure(detector: KindDetector, guess: Screening, choice: number): Promise<void> {
+    if (!detector.done) this.headControls.status = "Identifying the video type...";
+    const kind = await detector.finish().catch((error) => {
+      warnOnce(`Couldn't look at the video: ${error}`);
+      return undefined;
+    });
+    while (this.entering) await wait(20);
+    if (this.disposed || this.choice !== choice) return;
+    this.headControls.status = undefined;
+    // Having left, it's looked at again the next time
+    if (!this.isInCardboardMode()) return;
+    this.guessed = false;
+    if (kind === guess) return;
+    if (kind) {
+      this.show(kind);
+      this.headControls.say(`Changed to ${KIND_LABELS[kind]}`, performance.now() + CHANGED_EXTRA_MS);
+    } else if (hasMotion()) {
+      this.headControls.askForKind();
+    } else {
+      showMessage("Couldn't recognise the video type. Hold the VR button to choose it.");
+    }
+  }
+
+  /** Whatever was being worked out doesn't matter any more */
+  private chosenByViewer(): void {
+    this.choice++;
+    this.guessed = false;
+    this.headControls.status = undefined;
+  }
+
+  /** Starts on working out the kind of VR as soon as there's a video, for there to be an answer by the time it's wanted */
+  private detect(): KindDetector | undefined {
+    const video = this.video();
+    if (!video) return undefined;
+    const scene = sceneOf(video);
+    if (!this.detector || this.detector.scene !== scene) {
+      this.detector = new KindDetector(video, () => isTagged(this.player));
+    }
+    return this.detector;
+  }
+
+  private video(): HTMLVideoElement | null {
+    return this.player.el().querySelector("video");
   }
 
   private scene(): string | undefined {
-    const video = this.player.el().querySelector("video");
+    const video = this.video();
     return video ? sceneOf(video) : undefined;
   }
 
-  /** How to show this video. Undefined if there's no telling */
-  private async decide(video: HTMLVideoElement): Promise<Screening | undefined> {
-    const picked = this.picked.get(sceneOf(video) ?? "");
-    if (picked) return picked;
-    try {
-      return await detectKind(video, isTagged(this.player));
-    } catch (error) {
-      warnOnce(`Couldn't look at the video: ${error}`);
-      return undefined;
-    }
+  private show(as: Screening): void {
+    this.showing = true;
+    this.showAs(as);
+    this.showing = false;
   }
 
-  private show(as: Screening): void {
+  private showAs(as: Screening): void {
     const wasFlat = this.flat;
     const { starts } = this;
     // By way of the menu if it's there, so that it shows what was chosen
@@ -206,13 +262,11 @@ export class PlayerSession {
 
   /** In Cardboard mode, the next video may need showing another way, and there's no button to press to start it */
   private async showNextVideo(): Promise<void> {
-    const video = this.player.el().querySelector("video");
     const scene = this.scene();
-    if (this.state === "idle" || !video || !scene || scene === this.chosenFor) return;
+    if (this.state === "idle" || !scene || scene === this.chosenFor) return;
     this.chosenFor = scene;
     if (this.player.paused()) this.player.play()?.catch(() => {});
-    const as = await this.decide(video);
-    if (as && this.scene() === scene && this.isInCardboardMode()) this.show(as);
+    await this.showAsGuessed();
   }
 
   private isInCardboardMode(): boolean {
@@ -226,9 +280,11 @@ export class PlayerSession {
   }
 
   private putUpScreen(): void {
-    const video = this.player.el().querySelector("video");
+    const video = this.video();
     if (!this.flat || !video) return;
-    if (!makeBigScreen(this.vr, video.videoWidth / video.videoHeight, this.screenSize)) {
+    // Before it's loaded there's no telling. The VR player starts again once it has
+    const shape = video.videoWidth / video.videoHeight || 16 / 9;
+    if (!makeBigScreen(this.vr, shape, this.screenSize)) {
       warnOnce("The VR library has changed, so ordinary videos can't be shown on a big screen.");
     }
   }
@@ -286,8 +342,8 @@ export class PlayerSession {
     const projection = this.vr.currentProjection_;
     if (projection === this.projection) return;
     this.projection = projection;
-    const video = this.player.el().querySelector("video");
-    this.chosenFor = video ? sceneOf(video) : undefined;
+    this.chosenFor = this.scene();
+    if (!this.showing && this.isOn()) this.chosenByViewer();
     if (this.isOn() && settings().enterAutomatically) void this.enter();
   }
 
@@ -326,6 +382,7 @@ export class PlayerSession {
     this.state = "idle";
     for (const undo of this.undo.splice(0)) undo();
     this.headControls.close();
+    this.headControls.status = undefined;
     this.keepCanvasStyle();
     // An ordinary video goes back to being one, once everything else that's leaving is done
     if (this.flat) setTimeout(() => this.turnOffScreen());
@@ -360,7 +417,12 @@ export class PlayerSession {
     const update = controls.update;
     controls.update = () => {
       const facing = this.state === "idle" ? undefined : this.cameraOrientation();
-      if (!facing || !camera) return update.call(controls);
+      if (!facing || !camera) {
+        update.call(controls);
+        const { x, y, z, w } = camera?.quaternion ?? { x: 0, y: 0, z: 0, w: 1 };
+        if (this.state !== "idle") this.headControls.frameWithoutHead([x, y, z, w], performance.now());
+        return;
+      }
       // Otherwise the view jumps by however far the head has moved, when these controls take over again
       delete controls.lastAngle_;
       camera.quaternion.set(...facing);
@@ -376,9 +438,8 @@ export class PlayerSession {
     const head = this.head();
     if (!head) return undefined;
     if (!this.centred) this.recentre();
-    const shown = settings().headControls
-      ? this.headControls.frame(head, (at) => this.tracker.camera(at), performance.now())
-      : head;
+    const toCamera = (at: Quaternion) => this.tracker.camera(at);
+    const shown = this.headControls.frame(head, toCamera, performance.now(), settings().headControls);
     const draggable = this.vr.currentProjection_?.startsWith("180") && !this.headControls.busy;
     const seen = draggable && this.display?.deviceInfo_?.getFieldOfViewLeftEye?.();
     return this.tracker.camera(shown, seen ? { up: seen.upDegrees, down: seen.downDegrees } : undefined);

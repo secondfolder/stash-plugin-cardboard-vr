@@ -60,6 +60,11 @@ function kindFromName(name: string): Kind | undefined {
   return sideBySide ? "180 LR" : "360 TB";
 }
 
+/** What to show a VR video as when there's nothing to go by but its shape. Most are 180° */
+export function likelyKind({ width, height }: { width: number; height: number }): Screening {
+  return width && height && width / height < 1.1 ? "360 TB" : "180 LR";
+}
+
 /**
  * Works out the kind of VR. Stereo video has a nearly identical picture for each eye, and Stash has only one kind with
  * them side by side and one with them stacked. The picture counts for more than the name, which people get wrong.

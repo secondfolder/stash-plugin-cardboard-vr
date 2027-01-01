@@ -48,13 +48,11 @@ export function parseSprites(vtt: string): SpriteSheet["frames"] {
 export async function loadSprites({ paths: { sprite, vtt } }: SceneInfo): Promise<SpriteSheet | undefined> {
   if (!sprite || !vtt) return undefined;
   try {
-    const [layout, picture] = await Promise.all([fetch(here(vtt)), fetch(here(sprite))]);
-    if (!layout.ok || !picture.ok) return undefined;
     const image = new Image();
-    const address = URL.createObjectURL(await picture.blob());
-    image.src = address;
-    await image.decode().finally(() => URL.revokeObjectURL(address));
-    return { image, frames: parseSprites(await layout.text()) };
+    // Straight from Stash, as its security policy refuses pictures made from data that's been fetched
+    image.src = here(sprite).href;
+    const [layout] = await Promise.all([fetch(here(vtt)), image.decode()]);
+    return layout.ok ? { image, frames: parseSprites(await layout.text()) } : undefined;
   } catch {
     return undefined;
   }

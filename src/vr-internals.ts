@@ -18,7 +18,13 @@ export interface Matrix4 {
 export interface Vr {
   camera?: {
     matrixWorld: Matrix4;
-    quaternion: { set(x: number, y: number, z: number, w: number): void };
+    quaternion: {
+      x: number;
+      y: number;
+      z: number;
+      w: number;
+      set(x: number, y: number, z: number, w: number): void;
+    };
     updateMatrixWorld(): void;
   };
   scene?: Scene;

@@ -44,11 +44,6 @@ export class VrButton {
     this.lettingThrough = false;
   }
 
-  /** Shows that it's been tapped, when there's something to wait for */
-  set busy(busy: boolean) {
-    this.button?.classList.toggle("cardboard-vr-busy", busy);
-  }
-
   private menuIsOpen(): boolean {
     return !!this.player.querySelector(".vjs-vr-selector .vjs-menu.vjs-lock-showing");
   }

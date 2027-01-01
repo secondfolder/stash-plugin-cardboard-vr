@@ -97,13 +97,9 @@ test("everything can be tapped with the phone upright, even for a long video", a
   expect(cardboard.errors).toEqual([]);
 });
 
-test("one tap works out the kind of VR and goes in, with or without sprites", async ({ page, stash }) => {
+test("one tap goes in, and asks for the kind of VR if there's no telling", async ({ page, stash }) => {
   test.slow();
   await poseAsIphone(page);
-  let sprites = 0;
-  page.on("response", (response) => {
-    if (response.url().includes("_sprite") && response.ok()) sprites++;
-  });
   const cardboard = new CardboardPage(page, stash.url, { videoJs: "", videoJsVr: "" });
   const tapDetect = async (id: string) => {
     await page.goto(`${stash.url}/scenes/${id}`);
@@ -118,28 +114,81 @@ test("one tap works out the kind of VR and goes in, with or without sprites", as
   };
   const projection = () => page.evaluate(() => window.player.vr().currentProjection_);
 
+  const tap = () => page.evaluate(() => document.querySelector<HTMLElement>(".vjs-vr-selector > button")?.click());
+
   await tapDetect(stash.stereoId);
-  await expect.poll(() => cardboard.presenting(), { timeout: 10_000 }).toBe(true);
-  expect(await projection()).toBe("180_LR");
+  await expect.poll(() => cardboard.presenting()).toBe(true);
+  await expect.poll(projection).toBe("180_LR");
   await expect(page.locator(".vjs-vr-selector .vjs-selected")).toContainText("180 LR");
 
-  // Slow, so meanwhile check one that's too plain to tell
-  const generated = stash.generateSprites();
+  // One that's too plain to tell. Without the phone's motion there's no menu to choose from
   await tapDetect(stash.sceneId);
-  await expect(page.getByText("Couldn't tell what kind of VR this is")).toBeVisible({ timeout: 10_000 });
-  await expect(page.locator(".vjs-vr-selector .vjs-menu-content")).toBeVisible();
-  // It'd be in the bar, faded out with it, once the video's been playing a while
-  await expect(page.locator(".video-js")).toHaveClass(/vjs-user-inactive/);
-  await expect(page.locator(".vjs-control-bar")).toHaveCSS("opacity", "1");
-  await page.screenshot({ path: test.info().outputPath("unsure.png") });
-  expect(await cardboard.presenting()).toBe(false);
-  await generated;
+  await expect.poll(() => cardboard.presenting()).toBe(true);
+  await expect(page.getByText("Couldn't recognise the video type")).toBeVisible({ timeout: 12_000 });
 
-  sprites = 0;
-  await tapDetect(stash.stereoId);
-  await expect.poll(() => cardboard.presenting(), { timeout: 10_000 }).toBe(true);
-  expect(await projection()).toBe("180_LR");
-  expect(sprites).toBeGreaterThan(0);
+  await tapDetect(stash.sceneId);
+  await expect.poll(() => cardboard.presenting()).toBe(true);
+  await cardboard.wearHeadset();
+  await page.screenshot({ path: test.info().outputPath("identifying.png") });
+  await page.waitForTimeout(6000);
+  await page.screenshot({ path: test.info().outputPath("unsure.png") });
+  await cardboard.stareAt("unsure", "360°");
+  await expect.poll(projection).toBe("360");
+
+  // It isn't asked again
+  await cardboard.pressBackArrow();
+  await tap();
+  await expect.poll(() => cardboard.presenting()).toBe(true);
+  expect(await projection()).toBe("360");
+  expect(cardboard.errors).toEqual([]);
+});
+
+test("starts with a guess while it's still loading, and changes it if it was wrong", async ({ page, stash }) => {
+  test.slow();
+  await stash.generateSprites();
+  await poseAsIphone(page);
+  // The name's wrong, the video's frames can't be read, and the sprites come late
+  await page.addInitScript(() => {
+    const { drawImage } = CanvasRenderingContext2D.prototype;
+    CanvasRenderingContext2D.prototype.drawImage = function (...args: unknown[]) {
+      if (!(args[0] instanceof HTMLVideoElement)) Reflect.apply(drawImage, this, args);
+    };
+  });
+  await page.route("**/graphql", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replaceAll("stereo.webm", "stereo_TB.webm");
+    await route.fulfill({ response, body });
+  });
+  await page.route(/_sprite\.jpg/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 6000));
+    await route.continue();
+  });
+  const cardboard = new CardboardPage(page, stash.url, { videoJs: "", videoJsVr: "" });
+  await page.goto(`${stash.url}/scenes/${stash.stereoId}`);
+  await page.locator(".cardboard-vr-one-button .vjs-vr-selector > button").waitFor({ state: "attached" });
+  const took = await page.evaluate(async () => {
+    const element = document.getElementById("VideoJsPlayer") as unknown as { player: Window["player"] };
+    window.player = element.player;
+    window.player.muted(true);
+    window.player.loop(true);
+    const tapped = performance.now();
+    document.querySelector<HTMLElement>(".vjs-vr-selector > button")?.click();
+    while (!["360_TB", "180_LR"].includes(window.player.vr().currentProjection_)) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    return performance.now() - tapped;
+  });
+  const projection = () => page.evaluate(() => window.player.vr().currentProjection_);
+  expect(took).toBeLessThan(400);
+  expect(await projection()).toBe("360_TB");
+  await expect.poll(() => cardboard.presenting()).toBe(true);
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: test.info().outputPath("identifying.png") });
+  await expect.poll(projection, { timeout: 15_000 }).toBe("180_LR");
+  await expect.poll(() => cardboard.showingOwnCanvas()).toBe(true);
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: test.info().outputPath("changed.png") });
+  expect(await cardboard.presenting()).toBe(true);
   expect(cardboard.errors).toEqual([]);
 });
 

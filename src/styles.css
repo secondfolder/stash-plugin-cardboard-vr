@@ -10,10 +10,6 @@
   user-select: none;
 }
 
-.cardboard-vr-busy {
-  opacity: 0.4;
-}
-
 /* The bar fades out while a video plays, and would take the menu with it */
 .cardboard-vr .video-js .vjs-control-bar:has(.vjs-vr-selector .vjs-lock-showing) {
   visibility: visible !important;

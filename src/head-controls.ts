@@ -35,11 +35,14 @@ const RESIZE_STEP = 1.1;
 const DONE_BELOW = 24;
 const LOOKING_DOWN = -12;
 /** Each one draws the whole menu again */
+/** Notes are this far below the middle of the view */
+const NOTE_BELOW = 12;
 const PROGRESS_STEPS = 24;
 const POINTER_PX = 96;
 const NOTE_PX = { width: 960, height: 88 };
 const NOTE_DEGREES = 39;
 
+type Note = { words: string; icon?: IconName };
 type Panels = { menu: Panel; pointer: Panel; note: Panel };
 
 /** Controls the video by moving the head: flicks to skip, and a menu worked by staring */
@@ -56,8 +59,13 @@ export class HeadControls {
   /** Winding starts once the head is back to looking ahead, as the button for it is off to one side */
   private windReady = false;
   private readonly view = new StillView();
-  private noteUntil = 0;
-  private noteText = "";
+  private note?: Note & { until: number };
+  /** What the note shows, to draw only what's changed */
+  private noteDrawn = "";
+  /** Shown for as long as it's set, whenever there's nothing else to say */
+  status?: string;
+  /** Whether to ask for the video's type as soon as the menu can be opened */
+  private unsure = false;
   /** What's drawn, to draw only what's changed */
   private drawn = "";
   private pointerStep = -1;
@@ -81,7 +89,7 @@ export class HeadControls {
     };
     this.drawn = "";
     this.pointerStep = -1;
-    this.noteText = "";
+    this.noteDrawn = "";
   }
 
   /** Whether the head is being used for this, so looking around shouldn't also drag the video */
@@ -97,31 +105,63 @@ export class HeadControls {
     if (!this.panels) return;
     this.panels.menu.visible = false;
     this.panels.pointer.visible = false;
-    this.panels.note.visible = false;
   }
 
   /**
    * Call for every frame, with where the head is and how that becomes where the camera is
    *
+   * @param flicks Whether flicks and nods do anything
    * @returns Where to show the head as being, which isn't where it is while winding
    */
-  frame(head: Quaternion, toCamera: (head: Quaternion) => Quaternion, now: number): Quaternion {
-    const { panels } = this;
-    if (!panels) return head;
+  frame(head: Quaternion, toCamera: (head: Quaternion) => Quaternion, now: number, flicks: boolean): Quaternion {
+    if (!this.panels) return head;
     const seen = this.view.look(head, now);
     const camera = toCamera(seen);
-    const found = this.flicks.add(head, now);
+    const found = flicks ? this.flicks.add(head, now) : undefined;
     if (found?.flick === "nod") {
       if (!this.page) this.open("main", found.from, toCamera(found.from));
       else if (this.page === "wind") this.close();
     } else if (found && !this.page) {
-      this.tell(this.actions.skip(found.flick === "right" ? 1 : -1, now), now);
-      panels.note.place(camera, 12);
+      this.say(this.actions.skip(found.flick === "right" ? 1 : -1, now), now);
     }
-    if (this.page === "wind") this.wind(head, camera, now);
+    if (this.unsure) {
+      this.unsure = false;
+      if (this.page !== "kind") this.open("unsure", head, camera);
+    }
+    if (this.page === "wind") this.wind(head, now);
     if (this.page) this.look(camera, now);
-    if (now > this.noteUntil) panels.note.visible = false;
+    this.showNote(camera, now);
     return seen;
+  }
+
+  /** Call instead for every frame in which there's no telling where the head is */
+  frameWithoutHead(camera: Quaternion, now: number): void {
+    if (this.panels) this.showNote(camera, now);
+  }
+
+  /** Has the viewer choose the video's type */
+  askForKind(): void {
+    this.unsure = true;
+  }
+
+  /** Shows it for a moment */
+  say(words: string, now: number, icon?: IconName): void {
+    this.note = { words, icon, until: now + NOTE_MS };
+  }
+
+  private showNote(camera: Quaternion, now: number): void {
+    const { note: panel } = this.panels ?? {};
+    if (!panel) return;
+    if (this.note && now > this.note.until) this.note = undefined;
+    const note: Note | undefined = this.note ?? (this.status ? { words: this.status } : undefined);
+    panel.visible = !!note;
+    if (!note) return;
+    panel.place(camera, NOTE_BELOW);
+    const drawing = `${note.icon} ${note.words}`;
+    if (drawing === this.noteDrawn) return;
+    this.noteDrawn = drawing;
+    drawNote(panel.context, panel.width, panel.height, note.words, note.icon);
+    panel.drawn();
   }
 
   private open(page: Page, from: Quaternion, camera: Quaternion): void {
@@ -143,33 +183,20 @@ export class HeadControls {
     this.panels.pointer.visible = true;
   }
 
-  private tell(words: string, now: number, icon?: IconName): void {
-    const { note } = this.panels ?? {};
-    if (!note) return;
-    if (`${icon}${words}` !== this.noteText) {
-      drawNote(note.context, note.width, note.height, words, icon);
-      note.drawn();
-      this.noteText = `${icon}${words}`;
-    }
-    note.visible = true;
-    this.noteUntil = now + NOTE_MS;
-  }
-
-  private wind(head: Quaternion, camera: Quaternion, now: number): void {
+  private wind(head: Quaternion, now: number): void {
     const { left, up } = offsetFrom(this.openedFrom, head);
     const wanted = up < LOOKING_DOWN ? 1 : speedFor(-left);
     if (speedFor(-left) === 1) this.windReady = true;
     const speed = this.windReady ? wanted : 1;
     if (!this.winder) return;
     this.winder.wind(speed, now);
-    this.tellSpeed(speed, this.winder.time, now, "Look left or right");
-    this.panels?.note.place(camera, 10);
+    this.saySpeed(speed, this.winder.time, now, "Look left or right");
   }
 
-  private tellSpeed(speed: number, time: number, now: number, atNormal: string): void {
+  private saySpeed(speed: number, time: number, now: number, atNormal: string): void {
     const times = `${clock(time)} / ${clock(this.actions.player.duration())}`;
-    if (speed === 1) this.tell(`${atNormal}   ${times}`, now);
-    else this.tell(`${Math.round(Math.abs(speed))}×   ${times}`, now, speed > 0 ? "forward" : "rewind");
+    if (speed === 1) this.say(`${atNormal}   ${times}`, now);
+    else this.say(`${Math.round(Math.abs(speed))}×   ${times}`, now, speed > 0 ? "forward" : "rewind");
   }
 
   private look(camera: Quaternion, now: number): void {
@@ -247,9 +274,7 @@ export class HeadControls {
   private act(action: Action, camera: Quaternion): void {
     const { actions, showing } = this;
     const say = (words: string | undefined) => {
-      if (!words) return;
-      this.tell(words, performance.now());
-      this.panels?.note.place(camera, 12);
+      if (words) this.say(words, performance.now());
     };
     switch (action.do) {
       case "open":
