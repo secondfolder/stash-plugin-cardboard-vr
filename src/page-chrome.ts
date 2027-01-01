@@ -64,18 +64,26 @@ export function releaseWindow(player: Player): void {
   document.body.classList.remove("vjs-full-window");
 }
 
+/** How often to look whether the screen's still being kept on */
+const KEPT_ON_EVERY_MS = 5000;
+
 /**
- * Keeps the screen on, until the function it returns is called. The display tries to by playing a hidden video, which
- * iPhones refuse. The browser lets go whenever the page is hidden, so ask again when it's back.
+ * Keeps the screen on, whether or not the video's playing, until the function it returns is called. The display tries to
+ * by playing a hidden video, which iPhones refuse.
+ *
+ * The browser lets go whenever the page is hidden, and can at other times. It can also refuse until there's been a tap,
+ * such as after the page has been loaded again. So it keeps asking.
  */
 export function keepScreenOn(): () => void {
   // Not there before iOS 16.4, nor on pages without HTTPS
   const { wakeLock } = navigator as { wakeLock?: WakeLock };
   if (!wakeLock) return doNothing;
   let held: WakeLockSentinel | undefined;
+  let asking = false;
   let done = false;
   const ask = async () => {
-    if (document.visibilityState !== "visible") return;
+    if (asking || (held && !held.released) || document.visibilityState !== "visible") return;
+    asking = true;
     try {
       const lock = await wakeLock.request("screen");
       if (done) void lock.release();
@@ -83,12 +91,18 @@ export function keepScreenOn(): () => void {
     } catch {
       // Refused, such as in Low Power Mode. The screen then turns off as it usually would
     }
+    asking = false;
   };
   void ask();
+  const timer = setInterval(ask, KEPT_ON_EVERY_MS);
   document.addEventListener("visibilitychange", ask);
+  // Before anything that stops it
+  window.addEventListener("touchend", ask, { capture: true });
   return () => {
     done = true;
+    clearInterval(timer);
     document.removeEventListener("visibilitychange", ask);
+    window.removeEventListener("touchend", ask, { capture: true });
     void held?.release();
   };
 }

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { coverScreen, fillWindowOnce, keepScreenOn, releaseWindow, withViewportCover } from "../../src/page-chrome.ts";
 import type { Player } from "../../src/vr-internals.ts";
 
@@ -71,30 +71,52 @@ describe("filling the window", () => {
 });
 
 describe("keepScreenOn", () => {
-  const release = vi.fn(async () => {});
-  const request = vi.fn(async () => ({ release }));
-  const settle = () => new Promise((resolve) => setTimeout(resolve));
+  let lock = { released: false, release: vi.fn(async () => {}) };
+  const request = vi.fn(async () => {
+    lock = { released: false, release: vi.fn(async () => {}) };
+    return lock;
+  });
+  const settle = () => vi.advanceTimersByTimeAsync(0);
   beforeEach(() => {
+    vi.useFakeTimers();
     vi.clearAllMocks();
     Object.defineProperty(navigator, "wakeLock", { value: { request }, configurable: true });
   });
+  afterEach(() => vi.useRealTimers());
 
   it("asks again when the page comes back, and stops when done", async () => {
     const stop = keepScreenOn();
     await settle();
+    lock.released = true;
     document.dispatchEvent(new Event("visibilitychange"));
     await settle();
     expect(request).toHaveBeenCalledTimes(2);
     stop();
-    expect(release).toHaveBeenCalled();
+    expect(lock.release).toHaveBeenCalled();
     document.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps asking if it's refused or let go of, and only then", async () => {
+    request.mockRejectedValueOnce(new Error("There's been no tap"));
+    const stop = keepScreenOn();
+    await settle();
+    window.dispatchEvent(new Event("touchend"));
+    await settle();
+    expect(request).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(request).toHaveBeenCalledTimes(2);
+    lock.released = true;
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(request).toHaveBeenCalledTimes(3);
+    stop();
   });
 
   it("lets go of a lock that arrives after it's done", async () => {
     keepScreenOn()();
     await settle();
-    expect(release).toHaveBeenCalledOnce();
+    expect(lock.release).toHaveBeenCalledOnce();
   });
 
   it("copes with being refused, and with browsers that can't", async () => {
