@@ -913,6 +913,12 @@ test("puts the menu just in front of what it's over in a 3D video", async ({ car
   await cardboard.open();
   await cardboard.chooseAndEnter("180_LR");
   await cardboard.wearHeadset();
+  // There has to be a frame to measure, which there isn't for a moment as it loads or starts again
+  await page.evaluate(() => (window.player as unknown as { pause(): void }).pause());
+  await page.waitForFunction(() => {
+    const video = document.querySelector("video");
+    return !!video && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && !video.seeking;
+  });
   // What's ahead is a degree apart
   await cardboard.tap(0.3, 0.3);
   expect(await menuDistance(page)).toBeCloseTo(0.064 / (1.3 * (Math.PI / 180)), 0);
