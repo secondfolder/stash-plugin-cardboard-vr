@@ -35,3 +35,19 @@ it("says when the page isn't secure, instead of asking", async () => {
   expect(await (await load())()).toBe("needs-https");
   expect(request).not.toHaveBeenCalled();
 });
+
+it("says what to do about it when there's no motion", async () => {
+  const messages = async (userAgent: string) => {
+    vi.resetModules();
+    vi.stubGlobal("navigator", { platform: "", userAgent });
+    return import("../../src/motion-permission.ts");
+  };
+  const iphone = await messages("iPhone");
+  expect(iphone.motionMessage("refused")).toContain("close Stash completely and reopen it");
+  expect(iphone.motionMessage("needs-https")).toContain("https://");
+  expect(iphone.motionMessage("granted")).toBeUndefined();
+  expect(iphone.motionMessage("not-asked-for")).toBeUndefined();
+  // Android never asks, so there's nothing to be asked again
+  const android = await messages("Android Mobile");
+  expect(android.motionMessage("refused")).toBe(android.NO_MOTION);
+});
