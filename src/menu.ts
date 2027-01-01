@@ -10,6 +10,8 @@ export type Action =
   | { do: "marker"; direction: 1 | -1 }
   /** By so many mm */
   | { do: "lenses"; by: number }
+  /** So many times as far away, or back to what matches the video */
+  | { do: "depth"; times: number | "match" }
   /** By so many percent, or back to what it was */
   | { do: "picture"; by: number | "normal" }
   | { do: "wind" }
@@ -85,6 +87,8 @@ export type Status = {
   screening?: Screening;
   /** How the picture's lined up with the lenses */
   fit?: Fit;
+  /** How far away the menu is. Only for trying that out */
+  depth?: string;
   hasQueue?: boolean;
   /** What's on the queue's page */
   queue?: { items: Queued[]; offset: number; up: boolean; down: boolean };
@@ -284,6 +288,21 @@ export const headingsOf = (page: Page): { words: string; y: number }[] =>
     ? ["Show", "Sort by", "Only"].map((words, i) => ({ words, y: filterRow(i) + FILTER.heading / 2 }))
     : [];
 
+/** Above the rest, for trying out how far away the menu should be */
+function depthTiles(words: string): Tile[] {
+  const box = { y: EDGE - 130, height: 110 };
+  const [side, middle] = [180, 560];
+  const left = (WIDTH - 2 * side - middle) / 2 - GAP;
+  return [
+    { ...box, x: left, width: side, label: "Closer", action: { do: "depth", times: 1 / 1.1 }, repeats: true },
+    { ...box, x: left + side + GAP, width: middle, label: words, action: { do: "depth", times: "match" } },
+    {
+      ...{ ...box, x: left + side + middle + 2 * GAP, width: side },
+      ...{ label: "Further", action: { do: "depth", times: 1.1 }, repeats: true },
+    },
+  ];
+}
+
 function choicesFor(page: Page, status: Status): Tile[] {
   const { screening } = status;
   if (page === "main") {
@@ -297,7 +316,7 @@ function choicesFor(page: Page, status: Status): Tile[] {
             disabled: !there,
           }
         : undefined;
-    return place(
+    const rows = place(
       [
         marker(-1, status.previousMarker),
         status.hasPrevious ? { label: "Previous", icon: "previous", action: { do: "previous" } } : undefined,
@@ -317,6 +336,7 @@ function choicesFor(page: Page, status: Status): Tile[] {
         { label: "More", icon: "more", action: { do: "open", page: "more" } },
       ],
     );
+    return status.depth === undefined ? rows : [...rows, ...depthTiles(status.depth)];
   }
   if (page === "more") {
     const flat = screening === "Screen";

@@ -1,5 +1,6 @@
 import { Browse } from "./browse.ts";
 import { Covers } from "./covers.ts";
+import { MenuDepth } from "./depth.ts";
 import { Dimmer } from "./dimmer.ts";
 import { drawMenu, drawNote, drawPointer, NOTE, type Note } from "./draw.ts";
 import { FlickDetector } from "./flick.ts";
@@ -34,6 +35,7 @@ import { Queue } from "./queue.ts";
 import { type Push, type Range, Scroller } from "./scroller.ts";
 import { Spin } from "./spin.ts";
 import { StillView, turnFrom } from "./still-view.ts";
+import { isTestBuild } from "./test-builds.ts";
 import { findParts } from "./three-parts.ts";
 import type { VideoActions } from "./video-actions.ts";
 import { type Vr, warnOnce } from "./vr-internals.ts";
@@ -128,6 +130,7 @@ export class HeadControls {
   /** Where the screen's been tapped, as a turn from where the camera faces. It's for the next frame */
   private tapped?: Quaternion;
   private readonly view = new StillView();
+  private readonly depth = new MenuDepth();
   private note?: Note & { until: number };
   /** What the note shows, to draw only what's changed */
   private noteDrawn = "";
@@ -300,8 +303,21 @@ export class HeadControls {
     this.openedFrom = from;
     this.awaySince = undefined;
     this.spin = new Spin(from);
+    this.matchDepth(camera);
     this.panels?.menu.place(camera);
     this.turnTo(page);
+  }
+
+  /** Has the menu seem to be just in front of what it's over */
+  private matchDepth(camera: Quaternion): void {
+    const eyesApart = this.showing.fit().lensesMm / 1000;
+    this.depth.match(this.actions.video, this.showing.screening(), camera, eyesApart);
+    this.setDepth();
+  }
+
+  private setDepth(): void {
+    const { menu, pointer, note } = this.panels ?? {};
+    for (const panel of [menu, pointer, note]) if (panel) panel.distance = this.depth.distance;
   }
 
   /** Whatever's being looked at has to be looked away from before it can be chosen */
@@ -439,6 +455,7 @@ export class HeadControls {
       hasVrTag: this.browse.hasVrTag,
       hasQueue: page === "more" && this.queue.exists(now),
       fit,
+      depth: page === "main" && isTestBuild() ? this.depth.about : undefined,
       paused: player.paused(),
       muted: player.muted(),
       hasNext: this.actions.hasNext,
@@ -649,6 +666,15 @@ export class HeadControls {
       case "queued":
         this.close();
         return this.queue.play(action.number);
+      case "depth":
+        if (action.times === "match") {
+          this.depth.reset();
+          this.matchDepth(camera);
+        } else {
+          this.depth.move(action.times);
+          this.setDepth();
+        }
+        return;
       case "lenses":
         return showing.moveLenses(action.by);
       case "picture":

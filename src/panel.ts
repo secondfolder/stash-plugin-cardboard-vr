@@ -1,12 +1,10 @@
+import { USUAL } from "./depth.ts";
 import { aboutX, aboutZ, DEGREES, forward, inverse, multiply, type Quaternion } from "./quaternion.ts";
 import type { ThreeParts } from "./three-parts.ts";
 import type { Mesh, Vr } from "./vr-internals.ts";
 
-/**
- * In metres. 3D video often has things nearer than a room's walls, and a menu that's drawn over something it seems to be
- * behind is hard to look at. Any nearer than this, and eyes have to cross too far
- */
-const DISTANCE = 1.5;
+/** What its shape is made for, in metres. It's made bigger or smaller for others, to look the same size */
+const DISTANCE = 1;
 
 /** A flat picture that hangs in front of the video, the same for both eyes */
 export class Panel {
@@ -16,6 +14,8 @@ export class Panel {
   /** Where the camera was facing when it was put there */
   private from: Quaternion = [0, 0, 0, 1];
   private below = 0;
+  /** How far away it seems, in metres */
+  distance = USUAL;
 
   get placedFrom(): Quaternion {
     return this.from;
@@ -61,7 +61,9 @@ export class Panel {
   private hang(from: Quaternion): void {
     this.facing = multiply(from, aboutX(-this.below * DEGREES));
     const [x, y, z] = forward(this.facing);
-    this.mesh.position.set(x * DISTANCE, y * DISTANCE, z * DISTANCE);
+    this.mesh.position.set(x * this.distance, y * this.distance, z * this.distance);
+    const scale = this.distance / DISTANCE;
+    this.mesh.scale.set(scale, scale, scale);
     this.mesh.quaternion.set(...this.facing);
   }
 

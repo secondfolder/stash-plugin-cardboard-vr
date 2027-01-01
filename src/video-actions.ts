@@ -52,6 +52,9 @@ export class VideoActions {
   get sceneId(): string | undefined {
     return this.asked;
   }
+  get video(): HTMLVideoElement | null {
+    return this.player.el().querySelector("video");
+  }
   get hasNext(): boolean {
     return !!this.queue?.onNext;
   }
