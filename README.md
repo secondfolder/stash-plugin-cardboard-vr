@@ -104,6 +104,8 @@ Needs Node, Yarn and, for `yarn test:stash`, Docker. Run `npx playwright install
 | `yarn push:test`                             | Installs the build in the Stash at `STASH_TEST_URL` (set it in `.env`), which must be able to reach this computer |
 | `yarn typecheck`, `yarn lint`, `yarn format` | Checks and formatting                                                                                             |
 
+Committing checks the formatting and lint of what's staged, and the types. Those hooks are set up by `yarn install`, which each new worktree needs too.
+
 How the VR libraries behave, and why the plugin does what it does: [docs/vr-internals.md](docs/vr-internals.md).
 
 ## Releasing
