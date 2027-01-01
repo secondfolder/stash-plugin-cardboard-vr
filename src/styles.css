@@ -24,19 +24,20 @@
 }
 
 /* Upright, the bar is too narrow for a video over an hour long, and what falls off its end is the VR buttons. So leave
-   out how long the video is, and close the rest up */
+   out how long the video is, and close the rest up. Not nested, as Safari before 16.5 can't read that */
 @media (max-width: 576px) {
-  .cardboard-vr .video-js .vjs-control-bar:has(.vjs-vr-selector) {
-    .vjs-duration,
-    .vjs-time-divider {
-      display: none;
-    }
+  .cardboard-vr .video-js .vjs-control-bar:has(.vjs-vr-selector) .vjs-duration,
+  .cardboard-vr .video-js .vjs-control-bar:has(.vjs-vr-selector) .vjs-time-divider {
+    display: none;
+  }
 
+  .cardboard-vr
+    .video-js
+    .vjs-control-bar:has(.vjs-vr-selector)
     .vjs-control:not(.vjs-progress-control, .vjs-time-control, .vjs-playback-rate) {
-      flex: 0 1 2.2em;
-      width: auto;
-      min-width: 0;
-    }
+    flex: 0 1 2.2em;
+    width: auto;
+    min-width: 0;
   }
 }
 
