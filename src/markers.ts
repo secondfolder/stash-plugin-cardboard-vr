@@ -23,9 +23,16 @@ export function groupMarkers(markers: SceneInfo["scene_markers"]): MarkerGroup[]
 }
 
 /** @param direction 1 for the next one, -1 for the previous */
-export function markerFrom(groups: MarkerGroup[], now: number, direction: 1 | -1): MarkerGroup | undefined {
+export function markerFrom(groups: readonly MarkerGroup[], now: number, direction: 1 | -1): MarkerGroup | undefined {
   if (direction === 1) return groups.find(({ seconds }) => seconds > now + INEXACT);
   const passed = groups.filter(({ seconds }) => seconds <= now + INEXACT);
   const last = passed.at(-1);
   return last && now - last.seconds < JUST_AFTER ? passed.at(-2) : last;
+}
+
+/** The one closest to a time, if it's within so many seconds of it */
+export function markerNear(groups: readonly MarkerGroup[], time: number, within: number): MarkerGroup | undefined {
+  const away = ({ seconds }: MarkerGroup) => Math.abs(seconds - time);
+  const nearest = groups.reduce<MarkerGroup | undefined>((a, b) => (a && away(a) <= away(b) ? a : b), undefined);
+  return nearest && away(nearest) <= within ? nearest : undefined;
 }

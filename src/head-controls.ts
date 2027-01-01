@@ -2,6 +2,7 @@ import { drawMenu, drawNote, drawPointer, NOTE, type Note } from "./draw.ts";
 import { FlickDetector } from "./flick.ts";
 import { GamepadControls } from "./gamepad.ts";
 import type { IconName } from "./icons.ts";
+import { type MarkerGroup, markerNear } from "./markers.ts";
 import {
   type Action,
   clock,
@@ -39,6 +40,8 @@ const STARE_MS = 1000;
 const TIMELINE_STARE_MS = 1300;
 /** Eyes and heads wander by this much of the timeline */
 const TIMELINE_WANDER = 0.02;
+/** Looking this close to a marker on it is looking at the marker */
+const MARKER_REACH = 0.015;
 const LOOKED_AWAY_MS = 700;
 /** How far past the menu's edges counts as looking away, in its pixels. About 9° */
 const AWAY = 200;
@@ -61,6 +64,9 @@ const POINTER_PX = 96;
 const NOTE_DEGREES = 39;
 /** The note's timeline is drawn again for each one */
 const PLAYED_STEPS = 400;
+
+/** A place on the timeline, from 0 to 1, and the marker that's there */
+type Aim = { part: number; marker?: MarkerGroup };
 
 type Panels = { menu: Panel; pointer: Panel; note: Panel };
 
@@ -199,7 +205,8 @@ export class HeadControls {
 
   /** Shows it for a moment */
   say(words: string, now: number, icon?: IconName, played?: number, ms = NOTE_MS): void {
-    this.note = { words, icon, played, until: now + ms };
+    const markers = played === undefined ? undefined : this.markerParts();
+    this.note = { words, icon, played, markers, until: now + ms };
   }
 
   private showNote(camera: Quaternion, now: number): void {
@@ -210,7 +217,7 @@ export class HeadControls {
     panel.visible = !!note && !(this.note && SAYS_ITSELF.includes(this.page));
     if (!note || !panel.visible) return;
     panel.place(camera, NOTE_BELOW);
-    const drawing = `${note.icon} ${note.words} ${note.played}`;
+    const drawing = `${note.icon} ${note.words} ${note.played} ${note.markers}`;
     if (drawing === this.noteDrawn) return;
     this.noteDrawn = drawing;
     drawNote(panel.context, note);
@@ -285,7 +292,10 @@ export class HeadControls {
     const tile = pointedAt?.disabled ? undefined : pointedAt;
     const middle = this.note && now <= this.note.until ? this.note.words : this.actions.title;
     if (tapped) return this.choose(panels.menu.lookedAt(tapped), tiles, tile, camera);
-    const part = at && hasTimeline(page) ? timelineAt(at.x, at.y) : undefined;
+    const aim = at && hasTimeline(page) ? this.aimAt(at.x, at.y) : undefined;
+    const part = aim?.part;
+    const names = aim?.marker?.names.join(", ");
+    const markers = this.markerParts();
     const [time, duration] = [player.currentTime(), player.duration() || 0];
 
     // Not by its label: Pause becomes Play once chosen, and staring on would choose that too
@@ -298,6 +308,8 @@ export class HeadControls {
       tiles,
       tile?.label,
       part?.toFixed(3),
+      names,
+      markers,
       Math.floor(time),
       duration,
       !!this.actions.sprites,
@@ -311,7 +323,7 @@ export class HeadControls {
         page,
         tiles,
         tile,
-        { time, duration, lookedAt: part, sprites, screening },
+        { time, duration, lookedAt: part, markers, names, sprites, screening },
         progress,
         middle,
       );
@@ -320,7 +332,7 @@ export class HeadControls {
 
     // Tiles have a bar of their own
     this.point(camera, onTime.progress);
-    if (onTime.chosen && part !== undefined) this.goTo(part);
+    if (onTime.chosen && aim) this.goTo(aim);
     if (onTile.chosen && tile) this.act(tile.action, camera);
   }
 
@@ -337,17 +349,33 @@ export class HeadControls {
     // Like a nod. There's nothing else to choose
     if (this.page === "wind") return this.close();
     this.stareAfresh();
-    const part = at && this.page && hasTimeline(this.page) ? timelineAt(at.x, at.y) : undefined;
+    const aim = at && this.page && hasTimeline(this.page) ? this.aimAt(at.x, at.y) : undefined;
     const tile = (at && tileAt(tiles, at.x, at.y)) ?? lookedAt;
-    if (part !== undefined) return this.goTo(part);
+    if (aim) return this.goTo(aim);
     if (tile?.disabled) return;
     if (tile) return this.act(tile.action, camera);
     if (!at || at.x < 0 || at.x > WIDTH || at.y < 0 || at.y > HEIGHT) this.close();
   }
 
+  /** What's there on the timeline, if that's where it is */
+  private aimAt(x: number, y: number): Aim | undefined {
+    const part = timelineAt(x, y);
+    const duration = this.actions.player.duration() || 0;
+    if (part === undefined || !duration) return part === undefined ? undefined : { part };
+    const marker = markerNear(this.actions.markers, part * duration, MARKER_REACH * duration);
+    return marker ? { part: Math.min(1, marker.seconds / duration), marker } : { part };
+  }
+
+  /** Where the markers are on the timeline, from 0 to 1 */
+  private markerParts(): number[] {
+    const duration = this.actions.player.duration() || 0;
+    if (!duration) return [];
+    return this.actions.markers.map(({ seconds }) => seconds / duration).filter((part) => part <= 1);
+  }
+
   /** Goes to a place on the timeline, and leaves only that showing, so the video can be seen */
-  private goTo(part: number): void {
-    this.actions.seek(part * (this.actions.player.duration() || 0));
+  private goTo({ part, marker }: Aim): void {
+    this.actions.seek(marker?.seconds ?? part * (this.actions.player.duration() || 0));
     if (this.page !== "timeline") this.turnTo("timeline");
   }
 

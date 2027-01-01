@@ -490,7 +490,13 @@ test("goes to the next and previous markers, and says what they are", async ({ c
             id: "1",
             files: [],
             paths: { sprite: null, vtt: null },
-            scene_markers: [marker(900, "", "Sunset"), marker(700, "Lake"), marker(701, "Boat"), marker(701, "Lake")],
+            scene_markers: [
+              marker(1810, "Stars"),
+              marker(900, "", "Sunset"),
+              marker(700, "Lake"),
+              marker(701, "Boat"),
+              marker(701, "Lake"),
+            ],
           },
         },
       },
@@ -524,9 +530,17 @@ test("goes to the next and previous markers, and says what they are", async ({ c
   await cardboard.tapTile("right", "main", "Next marker", has);
   expect(await time()).toBe(900);
   await cardboard.tapTile("right", "main", "Next marker", has);
-  expect(await time()).toBe(900);
+  expect(await time()).toBe(1810);
+  await cardboard.tapTile("right", "main", "Next marker", has);
+  expect(await time()).toBe(1810);
   await cardboard.tapTile("left", "main", "Previous marker", has);
-  expect(await time()).toBe(700);
+  expect(await time()).toBe(900);
+
+  // They're on the timeline too. The one at 1810 s is as good as in its middle
+  await cardboard.stareAt("main", "Timeline", has, 300);
+  await cardboard.page.screenshot({ path: info.outputPath("on-timeline.png") });
+  await cardboard.keepStill(1300);
+  expect(await time()).toBe(1810);
   expect(cardboard.errors).toEqual([]);
 });
 

@@ -19,6 +19,8 @@ const TILE = "rgb(28 34 40 / 92%)";
 const TILE_LOOKED_AT = "rgb(56 104 168 / 96%)";
 /** It can be over the tiles */
 const PREVIEW = "rgb(12 16 20)";
+/** Unlike the line for where it is, and seen on both parts of the timeline */
+const MARKER = "#ffc73a";
 const DISABLED = "rgb(255 255 255 / 30%)";
 const SELECTED = "#6db3ff";
 const LEAVE = "rgb(240 243 246 / 96%)";
@@ -80,27 +82,39 @@ export type Timeline = {
   time: number;
   duration: number;
   lookedAt?: number;
+  /** Where the markers are, from 0 to 1 */
+  markers: readonly number[];
+  /** The names of those that are looked at */
+  names?: string;
   sprites?: SpriteSheet;
   screening?: Screening;
 };
 
-/** What's at the time that's looked at, above the timeline: one eye's view of its frame, if there is one, and the time */
+/**
+ * What's at the time that's looked at, above the timeline: one eye's view of its frame, if there is one, the time, and the
+ * names of any markers
+ */
 function preview(context: CanvasRenderingContext2D, timeline: Timeline, time: number, place: number): void {
-  const { sprites, screening } = timeline;
+  const { sprites, screening, names } = timeline;
   const frame = sprites?.frames.findLast(({ from }) => from <= time);
-  const box = { width: frame ? 330 : 190, height: frame ? 246 : 64 };
+  context.font = `600 32px ${FONT}`;
+  const named = names && shorten(context, names, 560);
+  const namesWide = named ? context.measureText(named).width + 40 : 0;
+  const words = named ? 104 : 64;
+  const box = { width: Math.max(frame ? 330 : 190, namesWide), height: words + (frame ? 182 : 0) };
   const x = Math.max(box.width / 2 + 10, Math.min(WIDTH - box.width / 2 - 10, place));
   const bottom = TIMELINE.y - 46;
   context.fillStyle = PREVIEW;
   roundedBox(context, { x: x - box.width / 2, y: bottom - box.height, ...box }, 20);
   context.fill();
   text(context, clock(time), x, bottom - 31, 38);
+  if (named) text(context, named, x, bottom - 75, 32, MARKER);
   if (!sprites || !frame) return;
   const width = screening === "180 LR" ? frame.width / 2 : frame.width;
   const height = screening === "360 TB" ? frame.height / 2 : frame.height;
   const scale = Math.min(300 / width, 170 / height);
   const [wide, high] = [width * scale, height * scale];
-  const picture = { x: x - wide / 2, y: bottom - 64 - high, width: wide, height: high };
+  const picture = { x: x - wide / 2, y: bottom - words - high, width: wide, height: high };
   context.save();
   roundedBox(context, picture, 12);
   context.clip();
@@ -108,8 +122,14 @@ function preview(context: CanvasRenderingContext2D, timeline: Timeline, time: nu
   context.restore();
 }
 
-/** How much has played, with a line across it at a place of its own. Both from 0 to 1 */
-function drawTimelineBar(context: CanvasRenderingContext2D, box: Box, played: number, marked: number): number {
+/** How much has played, with a line across it at a place of its own, and the markers. All from 0 to 1 */
+function drawTimelineBar(
+  context: CanvasRenderingContext2D,
+  box: Box,
+  played: number,
+  at: number,
+  markers: readonly number[],
+): number {
   const { x, y, width, height } = box;
   context.fillStyle = "rgb(255 255 255 / 30%)";
   roundedBox(context, box, height / 2);
@@ -117,7 +137,14 @@ function drawTimelineBar(context: CanvasRenderingContext2D, box: Box, played: nu
   context.fillStyle = SELECTED;
   roundedBox(context, { x, y, width: Math.max(height, width * played), height }, height / 2);
   context.fill();
-  const place = x + marked * width;
+  for (const marker of markers) {
+    const middle = x + marker * width;
+    context.fillStyle = DARK;
+    context.fillRect(middle - 5, y, 10, height);
+    context.fillStyle = MARKER;
+    context.fillRect(middle - 3, y, 6, height);
+  }
+  const place = x + at * width;
   context.fillStyle = "white";
   context.fillRect(place - 3, y - 12, 6, height + 24);
   return place;
@@ -134,7 +161,7 @@ function drawTimeline(context: CanvasRenderingContext2D, timeline: Timeline): vo
   text(context, clock(time), x - end / 2 - 4, y + height / 2, 32);
   text(context, clock(duration), x + width + end / 2 + 4, y + height / 2, 32);
   const played = duration ? Math.min(1, time / duration) : 0;
-  const place = drawTimelineBar(context, TIMELINE, played, lookedAt ?? played);
+  const place = drawTimelineBar(context, TIMELINE, played, lookedAt ?? played, timeline.markers);
   if (lookedAt !== undefined) preview(context, timeline, lookedAt * duration, place);
 }
 
@@ -276,12 +303,17 @@ export type Note = {
   icon?: IconName;
   /** How far through the video it is, from 0 to 1, to show on a timeline below the words */
   played?: number;
+  /** Where the markers are on it */
+  markers?: readonly number[];
 };
 
 /** The words' part of the note, and how much there is below them for a timeline */
 export const NOTE = { width: 960, height: 88, timeline: 74 };
 
-export function drawNote(context: CanvasRenderingContext2D, { words, icon: picture, played }: Note): void {
+export function drawNote(
+  context: CanvasRenderingContext2D,
+  { words, icon: picture, played, markers = [] }: Note,
+): void {
   const { width, height, timeline } = NOTE;
   const middle = width / 2;
   context.clearRect(0, 0, width, height + timeline);
@@ -295,5 +327,5 @@ export function drawNote(context: CanvasRenderingContext2D, { words, icon: pictu
   if (picture) icon(context, picture, middle - wordsWide / 2 - 10, height / 2, 52);
   text(context, words, middle + (picture ? 32 : 0), height / 2, 48);
   if (played === undefined) return;
-  drawTimelineBar(context, { x: 50, y: height + 14, width: width - 100, height: 28 }, played, played);
+  drawTimelineBar(context, { x: 50, y: height + 14, width: width - 100, height: 28 }, played, played, markers);
 }

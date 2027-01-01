@@ -44,7 +44,7 @@ Or download the zip from the [latest release](https://github.com/secondfolder/st
 - **Fast / rewind**, in the menu, goes faster the further you look to the right, and backwards to the left. At its fastest, the whole video goes by in 10 seconds. A timeline shows how far through you are, and the view stays still meanwhile. Look ahead to play normally. Nod, tap the screen, or stare at Done below, when you've finished.
 - **Recentre**, under **More**, puts the video wherever you were facing when you opened the menu, so you can watch lying down.
 - **Video type**, also there, changes how the video is shown, if it was worked out wrong.
-- **The timeline**, along the bottom of the menu, goes to wherever on it you stare at or tap. The rest of the menu then gets out of the way, so you can see the video while you look for the right place. **Back** brings it back.
+- **The timeline**, along the bottom of the menu, goes to wherever on it you stare at or tap. The rest of the menu then gets out of the way, so you can see the video while you look for the right place. **Back** brings it back. The scene's markers are marked on it in yellow, and looking at one shows its name.
 - **Previous marker** and **Next marker** are there if the scene has markers. The marker's name shows in the middle of the menu once you're at it, or all the names if there are several together.
 - **More** also has the big screen's size, and the O count. Once you've added to the count, the same button takes it back.
 

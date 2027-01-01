@@ -12,7 +12,7 @@ export class VideoActions {
   private scene?: SceneInfo;
   private asked?: string;
   sprites?: SpriteSheet;
-  private markers: MarkerGroup[] = [];
+  markers: readonly MarkerGroup[] = [];
   /** Whether this has added to the scene's O count, so that it can be taken back */
   addedO = false;
   private changingO = false;

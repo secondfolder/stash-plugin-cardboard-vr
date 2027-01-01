@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupMarkers, markerFrom } from "../../src/markers.ts";
+import { groupMarkers, markerFrom, markerNear } from "../../src/markers.ts";
 
 const marker = (seconds: number, title: string, tag?: string) => ({
   seconds,
@@ -25,6 +25,14 @@ describe("markers", () => {
 
   it("names one that has neither a title nor a tag", () => {
     expect(groupMarkers([marker(1, "")])[0]?.names).toEqual(["Marker"]);
+  });
+
+  it("finds the closest, if it's close enough", () => {
+    const groups = groupMarkers([marker(10, "a"), marker(20, "b")]);
+    expect(markerNear(groups, 14, 5)?.names).toEqual(["a"]);
+    expect(markerNear(groups, 17, 5)?.names).toEqual(["b"]);
+    expect(markerNear(groups, 40, 5)).toBeUndefined();
+    expect(markerNear([], 40, 5)).toBeUndefined();
   });
 
   it("finds the next and the previous", () => {
