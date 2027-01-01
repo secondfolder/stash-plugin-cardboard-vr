@@ -302,6 +302,8 @@ export class HeadControls {
     if (!panels || !page) return;
     const { player } = this.actions;
     const screening = this.showing.screening();
+    // The view doesn't turn with the head while winding, so it's the right way up already
+    if (page !== "wind") panels.menu.spinWith(camera, now);
     const at = panels.menu.lookedAt(camera);
     if (!tapped && page !== "wind" && !isAside(page) && this.lookedAway(at, now)) return this.close();
 
@@ -482,6 +484,6 @@ export class HeadControls {
 
   /** Where the camera faces when the head is where it was as the menu opened */
   private menuFacing(camera: Quaternion): Quaternion {
-    return this.panels?.menu.direction ?? camera;
+    return this.panels?.menu.placedFrom ?? camera;
   }
 }

@@ -46,7 +46,7 @@ export interface TestPlayer {
     init(): void;
   };
   src(source: { src: string; type: string }): void;
-  muted(muted: boolean): void;
+  muted(muted?: boolean): boolean;
   loop(loop: boolean): void;
   play(): Promise<void>;
   paused(): boolean;
@@ -285,6 +285,14 @@ export class CardboardPage {
     await this.turnHead(0);
     this.head = [0, 0];
     await this.page.waitForTimeout(1400);
+  }
+
+  /** Spins the phone anticlockwise about the way it faces, which is straight ahead */
+  async spinPhone(degrees: number): Promise<void> {
+    await this.page.evaluate((degrees) => {
+      const half = (degrees * Math.PI) / 360;
+      window.player.vr().vrDisplay.poseSensor_.getOrientation = () => [0, 0, Math.sin(half), Math.cos(half)];
+    }, degrees);
   }
 
   async flick(left: number, up = 0): Promise<void> {
