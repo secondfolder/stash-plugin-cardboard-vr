@@ -111,6 +111,8 @@ export const KIND_LABELS: Record<Screening, string> = {
   "180 LR": "180° 3D",
   "360 TB": "360° 3D",
   "360 Mono": "360°",
+  "180 Mono": "180°",
+  "180 Fisheye": "Fisheye",
   Screen: "Big screen",
 };
 
@@ -118,6 +120,8 @@ const KIND_ICONS: Record<Screening, IconName> = {
   "180 LR": "half3d",
   "360 TB": "sphere3d",
   "360 Mono": "sphere",
+  "180 Mono": "half",
+  "180 Fisheye": "fisheye",
   Screen: "screen",
 };
 
@@ -456,7 +460,10 @@ function choicesFor(page: Page, status: Status): Tile[] {
       action: { do: "show", as },
       selected: as === screening,
     });
-    return place([show("180 LR"), show("360 TB")], [show("360 Mono"), show("Screen")]);
+    return place(
+      [show("180 LR"), show("360 TB"), show("Screen")],
+      [show("180 Mono"), show("180 Fisheye"), show("360 Mono")],
+    );
   }
   if (page === "timeline" || isAside(page)) return [];
   const done = { x: WIDTH / 2 - 180, y: HEIGHT - EDGE - GAP - 130, width: 360, height: 130 };

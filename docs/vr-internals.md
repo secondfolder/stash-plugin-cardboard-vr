@@ -92,7 +92,7 @@ No real Android phone has been tried. This is from reading the libraries, and fr
 
 ## Non-VR videos, and what's drawn over the video
 
-- **There's no projection for a flat screen** that all the versions have. So the plugin starts the VR player with `360`, and then moves the sphere's points to make a curved screen. The first and last rows of a sphere have only half their triangles, so they're squashed flat.
+- **There's no projection for a flat screen** that all the versions have. So the plugin starts the VR player with `360`, and then moves the sphere's points to make a curved screen. The first and last rows of a sphere have only half their triangles, so they're squashed flat. The two types of 180° with one picture are made the same way: `180_MONO` gives the right eye only half the picture in the old version, and stretches a 16:9 one to be as high as it's wide.
 - **Stash's VR menu doesn't know about it**, and shows "Off". So leaving Cardboard mode turns VR off as well, as choosing "Off" wouldn't.
 - **Stash hides its VR button** for each scene without the VR tag, which also turns VR off. `watchVrButton` steps in when it's meant to be on all videos, and in Cardboard mode, so that the next video can be an ordinary one.
 - **The menu is in the 3D scene**, not over the page, so that the lens correction and both eyes' views apply to it. Its classes come from the video's own mesh (`findParts`). Each start of the VR player makes a new scene, so it's all made again.

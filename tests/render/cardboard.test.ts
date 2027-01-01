@@ -913,6 +913,31 @@ test("browses videos, and chooses one by staring at it for longer", { tag: "@onc
   expect(cardboard.errors).toEqual([]);
 });
 
+test("shows half a sphere with one picture, when that's chosen", async ({ cardboard }, info) => {
+  const { page } = cardboard;
+  await cardboard.open();
+  await cardboard.chooseAndEnter("180_LR");
+  await cardboard.wearHeadset();
+  const acrossBothEyes = () => cardboard.coloursAt([0.15, 0.5], [0.4, 0.5], [0.6, 0.5], [0.85, 0.5]);
+  await cardboard.tap(0.3, 0.3);
+  await cardboard.tapTile("left", "main", "More");
+  await cardboard.tapTile("left", "more", "Video type");
+  await page.screenshot({ path: info.outputPath("types.png") });
+  await cardboard.tapTile("left", "kind", "180°");
+  await cardboard.poll(() => page.evaluate(() => window.player.vr().currentProjection_)).toBe("360");
+  await cardboard.poll(acrossBothEyes).toEqual(["red", "blue", "red", "blue"]);
+  await page.screenshot({ path: info.outputPath("half.png") });
+  await cardboard.moveHead({ to: [0, 0], ms: 300 });
+  await cardboard.tap(0.3, 0.3);
+  await cardboard.tapTile("left", "main", "More");
+  await cardboard.tapTile("left", "more", "Video type");
+  await cardboard.tapTile("left", "kind", "Fisheye");
+  await cardboard.wait(300);
+  await cardboard.poll(acrossBothEyes).toEqual(["red", "blue", "red", "blue"]);
+  await page.screenshot({ path: info.outputPath("fisheye.png") });
+  expect(cardboard.errors).toEqual([]);
+});
+
 /** How far away the menu is, in metres */
 const menuDistance = (page: Page) =>
   page.evaluate(() => {

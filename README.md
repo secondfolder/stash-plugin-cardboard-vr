@@ -88,7 +88,7 @@ The gear in Cardboard mode chooses between the two standard Cardboard headsets a
 
 ### How it works out the kind of VR
 
-Stash offers three kinds. In 180 LR video the left half of the picture looks like the right, and in 360 TB the top looks like the bottom. It compares them in the small frames Stash generates for the progress bar (sprites), or in the video itself if there are none. It starts within 0.2 seconds with its best guess so far, which is 180 LR if there's nothing to go by. If that turns out wrong once the rest has loaded, it changes. If it can't tell, it asks.
+Stash offers three kinds, and the menu in Cardboard mode has two more with one picture for both eyes: 180°, and 190° fisheye. It can't tell those two apart, so choose fisheye from the menu (More, then Video type) if straight lines look bent. In 180 LR video the left half of the picture looks like the right, and in 360 TB the top looks like the bottom. It compares them in the small frames Stash generates for the progress bar (sprites), or in the video itself if there are none. It starts within 0.2 seconds with its best guess so far, which is 180 LR if there's nothing to go by. If that turns out wrong once the rest has loaded, it changes. If it can't tell, it asks.
 
 After the pictures it goes by words in the file's name, such as `LR`, `TB` or `360`. The VR button only shows on videos with the VR tag that's set in Stash's settings, unless it's set to show on all of them. A video without the tag is only taken for VR if it's the right shape too.
 

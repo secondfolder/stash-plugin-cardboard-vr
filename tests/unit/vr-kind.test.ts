@@ -23,8 +23,16 @@ describe("working out the kind of VR", () => {
     expect(kindOf(scenery)).toBe("360 Mono");
   });
 
-  it("puts an ordinary video on a big screen", () => {
-    expect(kindOf(scenery, { ...VIDEO, width: 1920, height: 1080 })).toBe("Screen");
+  it("takes one picture that isn't the shape for all round to be half of it", () => {
+    expect(kindOf(scenery, { ...VIDEO, width: 1920, height: 1080 })).toBe("180 Mono");
+    expect(kindOf(() => 0, { ...VIDEO, name: "trip_180_mono.mp4" })).toBe("180 Mono");
+    expect(kindOf(() => 0, { ...VIDEO, name: "trip_fisheye190_mono.mp4" })).toBe("180 Fisheye");
+  });
+
+  it("puts a video that isn't tagged as VR on a big screen", () => {
+    const frame = compareHalves(picture(160, 80, scenery), 0, 0, 160, 80);
+    const video = { ...VIDEO, width: 1920, height: 1080 };
+    expect(guessKind(frame ? [frame, frame, frame] : [], video, false)).toBe("Screen");
   });
 
   it("needs a video that isn't tagged as VR to have a VR video's shape too", () => {

@@ -1,5 +1,5 @@
-/** The kinds of VR that Stash's menu offers, as it names them */
-export type Kind = "180 LR" | "360 TB" | "360 Mono";
+/** The kinds of VR that Stash's menu offers, as it names them, and two more with one picture for both eyes */
+export type Kind = "180 LR" | "360 TB" | "360 Mono" | "180 Mono" | "180 Fisheye";
 /** How to show a video: as a kind of VR, or an ordinary one on a big screen */
 export type Screening = Kind | "Screen";
 
@@ -97,6 +97,8 @@ function kindFromName(name: string, allRound: boolean): Kind | undefined {
   // In small letters it's a word in French
   const topBottom = says("tb|3dv") || says("OU", "");
   if (!sideBySide && !topBottom && says("360") && (allRound || says("mono"))) return "360 Mono";
+  if (!sideBySide && !topBottom && says("180") && says("mono")) return "180 Mono";
+  if (!topBottom && says("fisheye\\d*") && says("mono")) return "180 Fisheye";
   if (sideBySide === topBottom) return undefined;
   return sideBySide ? "180 LR" : "360 TB";
 }
@@ -136,6 +138,6 @@ export function guessKind(
   // A place that looks the same all round has halves that are alike both ways
   if (leftRight >= ALIKE && topBottom >= ALIKE && square) return "360 TB";
   if (leftRight >= UNLIKE || topBottom >= UNLIKE) return undefined;
-  // All the way round is twice as wide as it's high. Otherwise it's not VR at all
-  return allRound ? "360 Mono" : "Screen";
+  // All the way round is twice as wide as it's high. It's VR of some sort, as it's tagged
+  return allRound ? "360 Mono" : "180 Mono";
 }
