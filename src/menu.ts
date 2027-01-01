@@ -63,12 +63,23 @@ const TIMELINE_REACH = 45;
 
 type Item = Omit<Tile, keyof Box> | undefined;
 
-const place = (items: Item[]): Tile[] =>
-  items.flatMap((item, i) => {
-    const x = GAP + (i % COLUMNS) * (TILE_WIDTH + GAP);
-    const y = i < COLUMNS ? EDGE + GAP : HEIGHT - EDGE - GAP - TILE_HEIGHT;
-    return item ? [{ ...item, x, y, width: TILE_WIDTH, height: TILE_HEIGHT }] : [];
-  });
+/** Each row is centred, however many tiles it turns out to have */
+function row(items: Item[], y: number): Tile[] {
+  const shown = items.filter((item) => item !== undefined);
+  const left = (WIDTH - shown.length * (TILE_WIDTH + GAP) + GAP) / 2;
+  return shown.map((item, i) => ({
+    ...item,
+    x: left + i * (TILE_WIDTH + GAP),
+    y,
+    width: TILE_WIDTH,
+    height: TILE_HEIGHT,
+  }));
+}
+
+const place = (top: Item[], bottom: Item[]): Tile[] => [
+  ...row(top, EDGE + GAP),
+  ...row(bottom, HEIGHT - EDGE - GAP - TILE_HEIGHT),
+];
 
 const back = (page: Page): Item => ({ label: "Back", icon: "back", action: { do: "open", page } });
 
@@ -96,32 +107,42 @@ export function tilesFor(page: Page, status: Status): Tile[] {
 function choicesFor(page: Page, status: Status): Tile[] {
   const { screening } = status;
   if (page === "main") {
-    return place([
-      status.hasPrevious ? { label: "Previous", icon: "previous", action: { do: "previous" } } : undefined,
-      status.paused
-        ? { label: "Play", icon: "play", action: { do: "pause" } }
-        : { label: "Pause", icon: "pause", action: { do: "pause" } },
-      { label: "Timeline", icon: "timeline", action: { do: "open", page: "timeline" } },
-      status.hasNext ? { label: "Next", icon: "next", action: { do: "next" } } : undefined,
-      { label: "Fast / rewind", icon: ["rewind", "forward"], action: { do: "wind" } },
-      { label: "Video type", icon: "kind", action: { do: "open", page: "kind" } },
-      { label: "Recentre", icon: "recentre", action: { do: "recentre" } },
-      { label: "More", icon: "more", action: { do: "open", page: "more" } },
-    ]);
+    return place(
+      [
+        status.hasPrevious ? { label: "Previous", icon: "previous", action: { do: "previous" } } : undefined,
+        status.paused
+          ? { label: "Play", icon: "play", action: { do: "pause" } }
+          : { label: "Pause", icon: "pause", action: { do: "pause" } },
+        { label: "Timeline", icon: "timeline", action: { do: "open", page: "timeline" } },
+        status.hasNext ? { label: "Next", icon: "next", action: { do: "next" } } : undefined,
+      ],
+      [
+        { label: "Video type", icon: "kind", action: { do: "open", page: "kind" } },
+        { label: "Recentre", icon: "recentre", action: { do: "recentre" } },
+        { label: "Fast / rewind", icon: ["rewind", "forward"], action: { do: "wind" } },
+        { label: "More", icon: "more", action: { do: "open", page: "more" } },
+      ],
+    );
   }
   if (page === "more") {
     const flat = screening === "Screen";
-    return place([
-      flat ? { label: "Smaller", icon: "minus", action: { do: "smaller" }, repeats: true } : undefined,
-      flat ? { label: "Bigger", icon: "plus", action: { do: "bigger" }, repeats: true } : undefined,
-      status.hasMarkers ? { label: "Next marker", icon: "marker", action: { do: "marker" }, repeats: true } : undefined,
-      { label: "Add to O count", icon: "o", action: { do: "o" } },
-      back("main"),
-      status.muted
-        ? { label: "Unmute", icon: "muted", action: { do: "mute" } }
-        : { label: "Mute", icon: "sound", action: { do: "mute" } },
-      { label: "Exit VR", icon: "exit", action: { do: "exit" } },
-    ]);
+    return place(
+      [
+        flat ? { label: "Smaller", icon: "minus", action: { do: "smaller" }, repeats: true } : undefined,
+        flat ? { label: "Bigger", icon: "plus", action: { do: "bigger" }, repeats: true } : undefined,
+        status.hasMarkers
+          ? { label: "Next marker", icon: "marker", action: { do: "marker" }, repeats: true }
+          : undefined,
+        { label: "Add to O count", icon: "o", action: { do: "o" } },
+      ],
+      [
+        back("main"),
+        status.muted
+          ? { label: "Unmute", icon: "muted", action: { do: "mute" } }
+          : { label: "Mute", icon: "sound", action: { do: "mute" } },
+        { label: "Exit VR", icon: "exit", action: { do: "exit" } },
+      ],
+    );
   }
   if (page === "kind" || page === "unsure") {
     const show = (as: Screening): Item => ({
@@ -130,13 +151,10 @@ function choicesFor(page: Page, status: Status): Tile[] {
       action: { do: "show", as },
       selected: as === screening,
     });
-    return place([
-      show("180 LR"),
-      show("360 TB"),
-      show("360 Mono"),
-      show("Screen"),
-      page === "kind" ? back("main") : undefined,
-    ]);
+    return place(
+      [show("180 LR"), show("360 TB"), show("360 Mono"), show("Screen")],
+      [page === "kind" ? back("main") : undefined],
+    );
   }
   const wide = { x: WIDTH / 2 - 180, y: HEIGHT - EDGE - GAP - 130, width: 360, height: 130 };
   if (page === "timeline") return [{ ...wide, label: "Back", action: { do: "open", page: "main" } }];

@@ -228,7 +228,7 @@ test("shows ordinary videos on a big screen when asked to, and goes on to the ne
   await cardboard.wearHeadset();
   await cardboard.flick(0, 20);
   await page.screenshot({ path: test.info().outputPath("menu.png") });
-  await cardboard.stareAt("main", "Next", { hasNext: true });
+  await cardboard.stareAt("main", "Next", { hasNext: true, hasPrevious: true });
   await expect.poll(projection, { timeout: 15_000 }).toBe("180_LR");
   await expect.poll(() => cardboard.showingOwnCanvas()).toBe(true);
   expect(await cardboard.presenting()).toBe(true);

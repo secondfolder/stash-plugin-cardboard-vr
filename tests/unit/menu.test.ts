@@ -33,6 +33,20 @@ describe("the menu", () => {
     }
   });
 
+  it("centres every row, whatever's left out of it", () => {
+    const without = { hasNext: false, hasMarkers: false, screening: "180 LR" } as const;
+    for (const page of ["main", "more", "kind", "unsure"] as const) {
+      for (const status of [STATUS, { ...STATUS, ...without }]) {
+        const all = tilesFor(page, status);
+        for (const top of new Set(all.map(({ y }) => y))) {
+          const tiles = all.filter(({ y }) => y === top);
+          const right = Math.max(...tiles.map(({ x, width }) => x + width));
+          expect(Math.min(...tiles.map(({ x }) => x))).toBeCloseTo(WIDTH - right);
+        }
+      }
+    }
+  });
+
   it("has nothing in the middle, where it's looked at as it opens", () => {
     for (const page of ["main", "more", "kind"] as const) {
       expect(tileAt(tilesFor(page, STATUS), WIDTH / 2, HEIGHT / 2)).toBeUndefined();
