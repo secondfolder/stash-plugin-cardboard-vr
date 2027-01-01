@@ -76,6 +76,17 @@ describe("flicks of the head", () => {
     expect(flicksIn([still, ...back, ...ahead, ...flick(0, 15), still])).toEqual(["nod"]);
   });
 
+  it("notices a flick straight after looking around", () => {
+    for (const ms of [500, 700, 900, 1200]) {
+      const around = [
+        { to: [40, 0] as [number, number], ms: 700 },
+        { to: [0, 0] as [number, number], ms },
+      ];
+      expect(flicksIn([still, ...around, ...flick(-25, 0, 180), still]).slice(-1)).toEqual(["right"]);
+      expect(flicksIn([still, { to: [40, 0], ms: 900 }, { to: [0, 0], ms: 900 }, still])).toEqual([]);
+    }
+  });
+
   it("ignores looking around, however far", () => {
     expect(
       flicksIn([still, { to: [50, 0], ms: 300 }, { to: [50, 0], ms: 900 }, { to: [0, 0], ms: 300 }, still]),

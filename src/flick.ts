@@ -31,6 +31,14 @@ const SPEED_MS = 45;
 
 type Sample = { head: Quaternion; at: number };
 
+/** A movement that may turn out to be one, measured from where the head was when it started */
+type Attempt = {
+  from: Sample;
+  furthest: { left: number; up: number; size: number };
+  fastest: number;
+  stillSince?: number;
+};
+
 /**
  * Spots a quick turn of the head that comes straight back: to the side, or a nod (up or down first, either will do).
  *
@@ -38,12 +46,12 @@ type Sample = { head: Quaternion; at: number };
  */
 export class FlickDetector {
   private recent: Sample[] = [];
-  private from?: Sample;
-  private furthest = { left: 0, up: 0, size: 0 };
-  private fastest = 0;
+  /** Oldest first. Turning round could be the middle of a flick or the start of another, so both are followed */
+  private attempts: Attempt[] = [];
+  /** Whether it's slowed down since the last of them started */
+  private slowed = true;
   private restUntil = 0;
   private settling = false;
-  private stillSince?: number;
 
   /** Call with each position of the head. Also gives where the head was before the flick */
   add(head: Quaternion, at: number): { flick: Flick; from: Quaternion } | undefined {
@@ -57,39 +65,59 @@ export class FlickDetector {
       if (speed < STILL && at > this.restUntil) this.settling = false;
       return undefined;
     }
-    if (!this.from) {
-      if (speed < NOD.fast) return undefined;
-      this.from = before;
-      this.stillSince = undefined;
-      this.fastest = 0;
-      this.furthest = { left: 0, up: 0, size: 0 };
+    if (speed < STILL / 2) this.slowed = true;
+    if (speed >= NOD.fast && this.slowed) {
+      this.slowed = false;
+      this.attempts.push({ from: before, furthest: { left: 0, up: 0, size: 0 }, fastest: 0 });
     }
-    if (speed > STILL / 2) this.stillSince = undefined;
-    else this.stillSince ??= at;
-    if (this.stillSince !== undefined && at - this.stillSince >= PAUSE_MS) {
-      // Ready for a flick from here
-      this.from = undefined;
-      return undefined;
-    }
-    this.fastest = Math.max(this.fastest, speed);
-    const { left, up } = offsetFrom(this.from.head, head);
-    const size = Math.hypot(left, up);
-    if (size > this.furthest.size) this.furthest = { left, up, size };
-    const [across, along] = [Math.abs(this.furthest.left), Math.abs(this.furthest.up)];
-    const rules = along > across ? NOD : SIDEWAYS;
-    if (at - this.from.at > rules.longestMs || size > MOST) return this.finish(at);
-    if (this.furthest.size < rules.least || size > this.furthest.size * (1 - rules.comeBack)) return undefined;
 
-    const from = this.from.head;
-    this.finish(at);
-    const [main, other] = along > across ? [along, across] : [across, along];
-    if (this.fastest < rules.fast || main < other * rules.straight) return undefined;
-    if (rules === NOD) return { flick: "nod", from };
-    return { flick: this.furthest.left > 0 ? "left" : "right", from };
+    const unfinished: Attempt[] = [];
+    let gaveUp = false;
+    for (const attempt of this.attempts) {
+      const result = this.follow(attempt, head, at, speed);
+      if (result === "going") unfinished.push(attempt);
+      else if (result === "no") gaveUp = true;
+      else if (result !== "paused") {
+        this.settle(at);
+        return result === "crooked" ? undefined : { flick: result, from: attempt.from.head };
+      }
+    }
+    this.attempts = unfinished;
+    // Starting again in the middle of a movement would mistake its way back for a flick
+    if (gaveUp && !unfinished.length) this.settle(at);
+    return undefined;
   }
 
-  private finish(at: number): undefined {
-    this.from = undefined;
+  /** "crooked" comes back like a flick, but went neither to the side nor up and down, or too slowly */
+  private follow(
+    attempt: Attempt,
+    head: Quaternion,
+    at: number,
+    speed: number,
+  ): Flick | "going" | "paused" | "no" | "crooked" {
+    if (speed > STILL / 2) attempt.stillSince = undefined;
+    else attempt.stillSince ??= at;
+    if (attempt.stillSince !== undefined && at - attempt.stillSince >= PAUSE_MS) return "paused";
+
+    attempt.fastest = Math.max(attempt.fastest, speed);
+    const { left, up } = offsetFrom(attempt.from.head, head);
+    const size = Math.hypot(left, up);
+    if (size > attempt.furthest.size) attempt.furthest = { left, up, size };
+    const { furthest } = attempt;
+    const [across, along] = [Math.abs(furthest.left), Math.abs(furthest.up)];
+    const rules = along > across ? NOD : SIDEWAYS;
+    if (at - attempt.from.at > rules.longestMs || size > MOST) return "no";
+    if (furthest.size < rules.least || size > furthest.size * (1 - rules.comeBack)) return "going";
+
+    const [main, other] = along > across ? [along, across] : [across, along];
+    if (attempt.fastest < rules.fast || main < other * rules.straight) return "crooked";
+    if (rules === NOD) return "nod";
+    return furthest.left > 0 ? "left" : "right";
+  }
+
+  private settle(at: number): void {
+    this.attempts = [];
+    this.slowed = true;
     this.settling = true;
     this.restUntil = at + REST_MS;
   }
