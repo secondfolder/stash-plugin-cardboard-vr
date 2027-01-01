@@ -22,6 +22,13 @@ const VERSIONS = {
   "stash-develop": { videoJs: "video.js-8", videoJsVr: "videojs-vr-3" },
 };
 
+/**
+ * Tests tagged with this are of the plugin's own controls, which are the same whichever libraries there are. So they're run
+ * with only one version's, in each browser. What's drawn, and going in and out of Cardboard mode, are tested with them all
+ */
+const ONCE = /@once/;
+const ONCE_WITH = "stash-v0.32.0";
+
 /** Safari's engine posing as an iPhone, and Chrome's as an Android phone, with the libraries each supported Stash ships */
 export default defineConfig<object, { libraries: Libraries }>({
   testDir: "./tests/render",
@@ -42,9 +49,10 @@ export default defineConfig<object, { libraries: Libraries }>({
     screenshot: "only-on-failure",
   },
   projects: Object.entries(VERSIONS).flatMap(([name, libraries]) => [
-    { name, use: { libraries } },
+    { name, use: { libraries }, grepInvert: name === ONCE_WITH ? undefined : ONCE },
     {
       name: `android-${name}`,
+      grepInvert: name === ONCE_WITH ? undefined : ONCE,
       use: { libraries, ...onAndroid },
       // Without the plugin it goes for WebXR, so there's nothing to see
       testIgnore: "**/still-needed.test.ts",

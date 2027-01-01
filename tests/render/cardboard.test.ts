@@ -391,7 +391,7 @@ test("shows an ordinary video on a big screen, chosen by staring at the menu", a
   expect(cardboard.errors).toEqual([]);
 });
 
-test("skips a minute with a flick, but not by looking around", async ({ cardboard }) => {
+test("skips a minute with a flick, but not by looking around", { tag: "@once" }, async ({ cardboard }) => {
   await cardboard.open();
   await cardboard.chooseAndEnter("180_LR");
   // A video long enough to skip in
@@ -418,7 +418,7 @@ test("skips a minute with a flick, but not by looking around", async ({ cardboar
   expect(cardboard.errors).toEqual([]);
 });
 
-test("pauses, and closes the menu by looking away", async ({ cardboard }, info) => {
+test("pauses, and closes the menu by looking away", { tag: "@once" }, async ({ cardboard }, info) => {
   await cardboard.open();
   await cardboard.chooseAndEnter("180_LR");
   await cardboard.wearHeadset();
@@ -443,7 +443,7 @@ test("pauses, and closes the menu by looking away", async ({ cardboard }, info) 
   expect(cardboard.errors).toEqual([]);
 });
 
-test("closes the menu with its close button", async ({ cardboard }, info) => {
+test("closes the menu with its close button", { tag: "@once" }, async ({ cardboard }, info) => {
   await cardboard.open();
   await cardboard.chooseAndEnter("180_LR");
   await cardboard.wearHeadset();
@@ -462,7 +462,7 @@ test("closes the menu with its close button", async ({ cardboard }, info) => {
 const winding = (cardboard: CardboardPage) =>
   cardboard.page.evaluate(() => window.player.playbackRate() > 1 || window.player.paused());
 
-test("rewinds and goes forward by looking to the side", async ({ cardboard }, info) => {
+test("rewinds and goes forward by looking to the side", { tag: "@once" }, async ({ cardboard }, info) => {
   cardboard.source = "ordinary.webm";
   await cardboard.open();
   await cardboard.chooseAndEnter("180_LR");
@@ -493,7 +493,7 @@ test("rewinds and goes forward by looking to the side", async ({ cardboard }, in
   expect(cardboard.errors).toEqual([]);
 });
 
-test("keeps the view still while winding with the head tilted down", async ({ cardboard }) => {
+test("keeps the view still while winding with the head tilted down", { tag: "@once" }, async ({ cardboard }) => {
   cardboard.source = "ordinary.webm";
   await cardboard.open();
   await cardboard.chooseAndEnter("360");
@@ -514,7 +514,7 @@ test("keeps the view still while winding with the head tilted down", async ({ ca
   expect(cardboard.errors).toEqual([]);
 });
 
-test("rewinds and goes forward with a gamepad", async ({ cardboard }, info) => {
+test("rewinds and goes forward with a gamepad", { tag: "@once" }, async ({ cardboard }, info) => {
   cardboard.source = "ordinary.webm";
   await cardboard.open();
   await cardboard.chooseAndEnter("180_LR");
@@ -529,7 +529,7 @@ test("rewinds and goes forward with a gamepad", async ({ cardboard }, info) => {
   expect(cardboard.errors).toEqual([]);
 });
 
-test("jumps to a place on the timeline", async ({ cardboard }, info) => {
+test("jumps to a place on the timeline", { tag: "@once" }, async ({ cardboard }, info) => {
   cardboard.source = "ordinary.webm";
   await cardboard.open();
   await cardboard.chooseAndEnter("180_LR");
@@ -556,7 +556,7 @@ test("jumps to a place on the timeline", async ({ cardboard }, info) => {
   expect(cardboard.errors).toEqual([]);
 });
 
-test("goes to the next and previous markers, and says what they are", async ({ cardboard }, info) => {
+test("goes to the next and previous markers, and says what they are", { tag: "@once" }, async ({ cardboard }, info) => {
   await cardboard.open();
   await cardboard.chooseAndEnter("180_LR");
   const marker = (seconds: number, title: string, name = "Place") => ({ seconds, title, primary_tag: { name } });
@@ -641,7 +641,7 @@ async function inLongVideo(cardboard: CardboardPage): Promise<() => Promise<numb
 /** The timeline's this much higher than in the menu after skipping */
 const HIGHER = 5;
 
-test("shows the timeline for a while after skipping", async ({ cardboard }, info) => {
+test("shows the timeline for a while after skipping", { tag: "@once" }, async ({ cardboard }, info) => {
   const time = await inLongVideo(cardboard);
   await cardboard.flick(-25);
   expect(await cardboard.menuIsShowing()).toBe(true);
@@ -653,25 +653,29 @@ test("shows the timeline for a while after skipping", async ({ cardboard }, info
   expect(cardboard.errors).toEqual([]);
 });
 
-test("keeps the timeline once it's been looked at, until it's hidden", async ({ cardboard }, info) => {
-  const time = await inLongVideo(cardboard);
-  await cardboard.flick(-25);
-  await cardboard.stareAt("kept", "Timeline", {}, 1500, HIGHER);
-  expect(Math.abs((await time()) - 1800)).toBeLessThan(40);
-  await cardboard.page.screenshot({ path: info.outputPath("kept.png") });
-  // Looking back up isn't a nod, and it stays however long that is
-  await cardboard.moveHead({ to: [0, 0], ms: 250 }, { to: [0, 0], ms: 3200 });
-  await cardboard.page.screenshot({ path: info.outputPath("still-there.png") });
-  const before = await time();
-  await cardboard.flick(-25);
-  expect(await time()).toBe(before + 60);
+test(
+  "keeps the timeline once it's been looked at, until it's hidden",
+  { tag: "@once" },
+  async ({ cardboard }, info) => {
+    const time = await inLongVideo(cardboard);
+    await cardboard.flick(-25);
+    await cardboard.stareAt("kept", "Timeline", {}, 1500, HIGHER);
+    expect(Math.abs((await time()) - 1800)).toBeLessThan(40);
+    await cardboard.page.screenshot({ path: info.outputPath("kept.png") });
+    // Looking back up isn't a nod, and it stays however long that is
+    await cardboard.moveHead({ to: [0, 0], ms: 250 }, { to: [0, 0], ms: 3200 });
+    await cardboard.page.screenshot({ path: info.outputPath("still-there.png") });
+    const before = await time();
+    await cardboard.flick(-25);
+    expect(await time()).toBe(before + 60);
 
-  await cardboard.stareAt("kept", "Hide timeline", {}, 1200, HIGHER);
-  await cardboard.page.screenshot({ path: info.outputPath("hidden.png") });
-  await cardboard.stareAt("kept", "Timeline", {}, 1500, HIGHER);
-  expect(await time()).toBe(before + 60);
-  expect(cardboard.errors).toEqual([]);
-});
+    await cardboard.stareAt("kept", "Hide timeline", {}, 1200, HIGHER);
+    await cardboard.page.screenshot({ path: info.outputPath("hidden.png") });
+    await cardboard.stareAt("kept", "Timeline", {}, 1500, HIGHER);
+    expect(await time()).toBe(before + 60);
+    expect(cardboard.errors).toEqual([]);
+  },
+);
 
 for (const [way, size] of [
   ["sideways", SIDEWAYS],
@@ -708,7 +712,7 @@ for (const [way, size] of [
   });
 }
 
-test("turns the menu and the timeline as the phone's spun", async ({ cardboard }, info) => {
+test("turns the menu and the timeline as the phone's spun", { tag: "@once" }, async ({ cardboard }, info) => {
   const time = await inLongVideo(cardboard);
   const paused = () => cardboard.page.evaluate(() => window.player.paused());
   await cardboard.flick(0, 20);
@@ -730,24 +734,28 @@ test("turns the menu and the timeline as the phone's spun", async ({ cardboard }
   expect(cardboard.errors).toEqual([]);
 });
 
-test("exits from the menu, and has no head controls when they're turned off", async ({ cardboard }, info) => {
-  await cardboard.open();
-  await cardboard.chooseAndEnter("180_LR");
-  await cardboard.wearHeadset();
-  await cardboard.flick(0, 20);
-  await cardboard.stareAt("main", "Exit VR", {}, 300);
-  await cardboard.page.screenshot({ path: info.outputPath("exit.png") });
-  await cardboard.keepStill(900);
-  expect(await cardboard.presenting()).toBe(false);
+test(
+  "exits from the menu, and has no head controls when they're turned off",
+  { tag: "@once" },
+  async ({ cardboard }, info) => {
+    await cardboard.open();
+    await cardboard.chooseAndEnter("180_LR");
+    await cardboard.wearHeadset();
+    await cardboard.flick(0, 20);
+    await cardboard.stareAt("main", "Exit VR", {}, 300);
+    await cardboard.page.screenshot({ path: info.outputPath("exit.png") });
+    await cardboard.keepStill(900);
+    expect(await cardboard.presenting()).toBe(false);
 
-  cardboard.settings = { noHeadControls: true };
-  await cardboard.enter();
-  await cardboard.wearHeadset();
-  await cardboard.flick(0, 20);
-  await cardboard.stareAt("main", "Pause");
-  expect(await cardboard.page.evaluate(() => window.player.paused())).toBe(false);
-  expect(cardboard.errors).toEqual([]);
-});
+    cardboard.settings = { noHeadControls: true };
+    await cardboard.enter();
+    await cardboard.wearHeadset();
+    await cardboard.flick(0, 20);
+    await cardboard.stareAt("main", "Pause");
+    expect(await cardboard.page.evaluate(() => window.player.paused())).toBe(false);
+    expect(cardboard.errors).toEqual([]);
+  },
+);
 
 test("fills the screen on Android, and leaves when the viewer goes back out of that", async ({ cardboard }) => {
   // biome-ignore lint/suspicious/noSkippedTests: only where it can't work
@@ -815,43 +823,45 @@ async function addQueue({ page }: CardboardPage, count: number): Promise<void> {
   }, count);
 }
 
-test("scrolls the queue by looking at a button, and faster past it with the view stopped", async ({
-  cardboard,
-}, info) => {
-  await cardboard.open();
-  await addQueue(cardboard, 200);
-  await cardboard.chooseAndEnter("360");
-  await cardboard.wearHeadset();
-  await cardboard.tap(0.3, 0.3);
-  await cardboard.tapTile("left", "main", "More");
-  await cardboard.tapTile("left", "more", "Queue", { hasQueue: true });
-  const queue = { items: [], offset: 0, up: false, down: true };
-  // The list has hardly moved by the time it's been looked at for as long as other buttons take
-  await cardboard.stareAt("queue", "Down", { queue }, 800);
-  await cardboard.page.screenshot({ path: info.outputPath("scrolling.png") });
+test(
+  "scrolls the queue by looking at a button, and faster past it with the view stopped",
+  { tag: "@once" },
+  async ({ cardboard }, info) => {
+    await cardboard.open();
+    await addQueue(cardboard, 200);
+    await cardboard.chooseAndEnter("360");
+    await cardboard.wearHeadset();
+    await cardboard.tap(0.3, 0.3);
+    await cardboard.tapTile("left", "main", "More");
+    await cardboard.tapTile("left", "more", "Queue", { hasQueue: true });
+    const queue = { items: [], offset: 0, up: false, down: true };
+    // The list has hardly moved by the time it's been looked at for as long as other buttons take
+    await cardboard.stareAt("queue", "Down", { queue }, 800);
+    await cardboard.page.screenshot({ path: info.outputPath("scrolling.png") });
 
-  const onButton = (await cardboard.cameraFacing()).up;
-  await cardboard.moveHead({ to: [0, onButton - 20], ms: 600 }, { to: [0, onButton - 20], ms: 3000 });
-  const stopped = (await cardboard.cameraFacing()).up;
-  expect(stopped).toBeLessThan(onButton);
-  expect(stopped).toBeGreaterThan(onButton - 6);
-  await cardboard.page.screenshot({ path: info.outputPath("stopped.png") });
+    const onButton = (await cardboard.cameraFacing()).up;
+    await cardboard.moveHead({ to: [0, onButton - 20], ms: 600 }, { to: [0, onButton - 20], ms: 3000 });
+    const stopped = (await cardboard.cameraFacing()).up;
+    expect(stopped).toBeLessThan(onButton);
+    expect(stopped).toBeGreaterThan(onButton - 6);
+    await cardboard.page.screenshot({ path: info.outputPath("stopped.png") });
 
-  // Back up past the button, where the view goes with the head again. What's in the middle is now far down the list
-  await cardboard.moveHead({ to: [0, 0], ms: 700 }, { to: [0, 0], ms: 400 });
-  expect((await cardboard.cameraFacing()).up).toBe(0);
-  await cardboard.page.screenshot({ path: info.outputPath("after.png") });
-  await cardboard.keepStill(1000);
-  const numberChosen = () => cardboard.page.evaluate(() => Number(location.hash.slice(1)));
-  // It may have stopped with the gap between two of them in the middle
-  if (!(await numberChosen())) await cardboard.moveHead({ to: [0, 2], ms: 200 }, { to: [0, 2], ms: 1300 });
-  const chosen = await numberChosen();
-  expect(chosen).toBeGreaterThan(40);
-  expect(chosen).toBeLessThan(120);
-  expect(cardboard.errors).toEqual([]);
-});
+    // Back up past the button, where the view goes with the head again. What's in the middle is now far down the list
+    await cardboard.moveHead({ to: [0, 0], ms: 700 }, { to: [0, 0], ms: 400 });
+    expect((await cardboard.cameraFacing()).up).toBe(0);
+    await cardboard.page.screenshot({ path: info.outputPath("after.png") });
+    await cardboard.keepStill(1000);
+    const numberChosen = () => cardboard.page.evaluate(() => Number(location.hash.slice(1)));
+    // It may have stopped with the gap between two of them in the middle
+    if (!(await numberChosen())) await cardboard.moveHead({ to: [0, 2], ms: 200 }, { to: [0, 2], ms: 1300 });
+    const chosen = await numberChosen();
+    expect(chosen).toBeGreaterThan(40);
+    expect(chosen).toBeLessThan(120);
+    expect(cardboard.errors).toEqual([]);
+  },
+);
 
-test("browses videos, and chooses one by staring at it for longer", async ({ cardboard }, info) => {
+test("browses videos, and chooses one by staring at it for longer", { tag: "@once" }, async ({ cardboard }, info) => {
   await cardboard.open();
   const { page } = cardboard;
   await page.route("**/graphql", (route) => {
@@ -937,7 +947,7 @@ test("puts the menu just in front of what it's over in a 3D video", async ({ car
   expect(cardboard.errors).toEqual([]);
 });
 
-test("has a control for the menu's distance in test builds", async ({ cardboard }, info) => {
+test("has a control for the menu's distance in test builds", { tag: "@once" }, async ({ cardboard }, info) => {
   const { page } = cardboard;
   await cardboard.open({
     version: "0.0.0-dev.1.a",
@@ -956,39 +966,43 @@ test("has a control for the menu's distance in test builds", async ({ cardboard 
   expect(cardboard.errors).toEqual([]);
 });
 
-test("compares how far away things in the video seem with the pointer, in test builds", async ({ cardboard }, info) => {
-  const { page } = cardboard;
-  await cardboard.open({ version: "0.0.0-dev.1.a" });
-  await cardboard.chooseAndEnter("360");
-  await cardboard.wearHeadset();
-  await cardboard.tap(0.3, 0.3);
-  const panel = (order: number) =>
-    page.evaluate((wanted) => {
-      type Hung = { renderOrder: number; visible: boolean; position: { length(): number } };
-      const { scene } = window.player.vr() as unknown as { scene: { children: Hung[] } };
-      const found = scene.children.find(({ renderOrder }) => renderOrder === wanted);
-      return { visible: found?.visible, distance: found?.position.length() ?? 0 };
-    }, order);
-  await cardboard.tapTile("left", "main", "Compare", { depth: "" });
-  expect(await panel(10)).toMatchObject({ visible: false });
-  expect(await panel(12)).toMatchObject({ visible: true });
-  await cardboard.moveHead({ to: [20, 0], ms: 500 }, { to: [20, 0], ms: 2000 });
-  // Now the view's stopped, and turning moves the pointer
-  const before = await cardboard.coloursAt([0.1, 0.1], [0.4, 0.9]);
-  await cardboard.moveHead({ to: [10, 0], ms: 500 }, { to: [10, 0], ms: 2500 });
-  expect((await panel(12)).distance).toBeCloseTo(1.5 * 1.5, 1);
-  expect(await cardboard.coloursAt([0.1, 0.1], [0.4, 0.9])).toEqual(before);
-  await page.screenshot({ path: info.outputPath("further.png") });
-  await cardboard.moveHead({ to: [30, 0], ms: 500 }, { to: [30, 0], ms: 300 });
-  expect((await panel(12)).distance).toBeCloseTo(1, 1);
-  await cardboard.moveHead({ to: [30, 30], ms: 800 }, { to: [30, 0], ms: 600 }, { to: [30, 0], ms: 600 });
-  expect(await panel(10)).toMatchObject({ visible: false });
-  expect(await panel(12)).toMatchObject({ visible: false });
-  // The menu's then where the pointer was left
-  await cardboard.tap(0.3, 0.3);
-  expect((await panel(10)).distance).toBeCloseTo(1, 1);
-  expect(cardboard.errors).toEqual([]);
-});
+test(
+  "compares how far away things in the video seem with the pointer, in test builds",
+  { tag: "@once" },
+  async ({ cardboard }, info) => {
+    const { page } = cardboard;
+    await cardboard.open({ version: "0.0.0-dev.1.a" });
+    await cardboard.chooseAndEnter("360");
+    await cardboard.wearHeadset();
+    await cardboard.tap(0.3, 0.3);
+    const panel = (order: number) =>
+      page.evaluate((wanted) => {
+        type Hung = { renderOrder: number; visible: boolean; position: { length(): number } };
+        const { scene } = window.player.vr() as unknown as { scene: { children: Hung[] } };
+        const found = scene.children.find(({ renderOrder }) => renderOrder === wanted);
+        return { visible: found?.visible, distance: found?.position.length() ?? 0 };
+      }, order);
+    await cardboard.tapTile("left", "main", "Compare", { depth: "" });
+    expect(await panel(10)).toMatchObject({ visible: false });
+    expect(await panel(12)).toMatchObject({ visible: true });
+    await cardboard.moveHead({ to: [20, 0], ms: 500 }, { to: [20, 0], ms: 2000 });
+    // Now the view's stopped, and turning moves the pointer
+    const before = await cardboard.coloursAt([0.1, 0.1], [0.4, 0.9]);
+    await cardboard.moveHead({ to: [10, 0], ms: 500 }, { to: [10, 0], ms: 2500 });
+    expect((await panel(12)).distance).toBeCloseTo(1.5 * 1.5, 1);
+    expect(await cardboard.coloursAt([0.1, 0.1], [0.4, 0.9])).toEqual(before);
+    await page.screenshot({ path: info.outputPath("further.png") });
+    await cardboard.moveHead({ to: [30, 0], ms: 500 }, { to: [30, 0], ms: 300 });
+    expect((await panel(12)).distance).toBeCloseTo(1, 1);
+    await cardboard.moveHead({ to: [30, 30], ms: 800 }, { to: [30, 0], ms: 600 }, { to: [30, 0], ms: 600 });
+    expect(await panel(10)).toMatchObject({ visible: false });
+    expect(await panel(12)).toMatchObject({ visible: false });
+    // The menu's then where the pointer was left
+    await cardboard.tap(0.3, 0.3);
+    expect((await panel(10)).distance).toBeCloseTo(1, 1);
+    expect(cardboard.errors).toEqual([]);
+  },
+);
 
 test("shows that the video's loading, if that takes a while", async ({ cardboard }, info) => {
   const { page } = cardboard;
@@ -1097,27 +1111,29 @@ test("shows what's at each place on the timeline, and a marker's own picture if 
   expect(cardboard.errors).toEqual([]);
 });
 
-test("shows where the viewer's looking once they move after skipping, until the timeline goes", async ({
-  cardboard,
-}, info) => {
-  await inLongVideo(cardboard);
-  const pointing = () =>
-    cardboard.page.evaluate(() => {
-      type Hung = { renderOrder: number; visible: boolean };
-      const { scene } = window.player.vr() as unknown as { scene: { children: Hung[] } };
-      return scene.children.find(({ renderOrder }) => renderOrder === 12)?.visible;
-    });
-  await cardboard.flick(-25);
-  expect(await pointing()).toBe(false);
-  await cardboard.moveHead({ to: [6, 0], ms: 400 });
-  expect(await pointing()).toBe(true);
-  await cardboard.page.screenshot({ path: info.outputPath("pointing.png") });
-  await cardboard.moveHead({ to: [0, 0], ms: 400 });
-  expect(await pointing()).toBe(true);
-  await cardboard.keepStill(3000);
-  expect(await pointing()).toBe(false);
-  expect(cardboard.errors).toEqual([]);
-});
+test(
+  "shows where the viewer's looking once they move after skipping, until the timeline goes",
+  { tag: "@once" },
+  async ({ cardboard }, info) => {
+    await inLongVideo(cardboard);
+    const pointing = () =>
+      cardboard.page.evaluate(() => {
+        type Hung = { renderOrder: number; visible: boolean };
+        const { scene } = window.player.vr() as unknown as { scene: { children: Hung[] } };
+        return scene.children.find(({ renderOrder }) => renderOrder === 12)?.visible;
+      });
+    await cardboard.flick(-25);
+    expect(await pointing()).toBe(false);
+    await cardboard.moveHead({ to: [6, 0], ms: 400 });
+    expect(await pointing()).toBe(true);
+    await cardboard.page.screenshot({ path: info.outputPath("pointing.png") });
+    await cardboard.moveHead({ to: [0, 0], ms: 400 });
+    expect(await pointing()).toBe(true);
+    await cardboard.keepStill(3000);
+    expect(await pointing()).toBe(false);
+    expect(cardboard.errors).toEqual([]);
+  },
+);
 
 test("draws the whole menu however close it is, and whichever way the head's turned", async ({ cardboard }, info) => {
   const { page } = cardboard;
