@@ -82,6 +82,7 @@ No real Android phone has been tried. This is from reading the libraries, and fr
 
 ## Upright pages
 
+- **The display draws half as many pixels as the screen has**, across and down, going by `BUFFER_SCALE`. Small words then look ragged, so the plugin has it draw them all (`drawSharply`).
 - **The display draws for a phone on its side** whatever the page does, so on an upright page only the canvas has to be turned (`TurnedPicture`). Everything there is to see in Cardboard mode is drawn in it.
 - **The lenses only line up if the canvas is exactly as long as the screen.** Stash's app on the Home Screen starts below the status bar, with no inset to say so. The canvas then starts above the page, and that end of it is hidden.
 - **The sensor goes by `window.orientation`**, so on an upright page it takes the phone to be upright too. The plugin adds the quarter turn that the display would have.

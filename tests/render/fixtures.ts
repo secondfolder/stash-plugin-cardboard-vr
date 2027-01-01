@@ -10,15 +10,12 @@ import {
 import { PNG } from "pngjs";
 import {
   type Box,
-  DEGREES_WIDE,
-  HEIGHT,
   sizeOf,
   stareBoxOf,
   type Page as MenuPage,
   type Status,
   TIMELINE,
   tilesFor,
-  WIDTH,
 } from "../../src/menu.ts";
 import { serveRepo } from "./server.ts";
 
@@ -483,9 +480,11 @@ export class CardboardPage {
     return this.fromMiddle(stareBoxOf(tile), sizeOf(menu));
   }
 
-  private fromMiddle({ x, y, width, height }: Box, page = { width: WIDTH, height: HEIGHT }): [number, number] {
-    const unit = Math.tan(((DEGREES_WIDE / 2) * Math.PI) / 180) / (WIDTH / 2);
-    return [(x + width / 2 - page.width / 2) * unit, (page.height / 2 - y - height / 2) * unit];
+  private fromMiddle({ x, y, width, height }: Box, page = sizeOf("main")): [number, number] {
+    // It curves around the viewer
+    const unit = (page.degrees * Math.PI) / 180 / page.width;
+    const angle = (x + width / 2 - page.width / 2) * unit;
+    return [Math.tan(angle), ((page.height / 2 - y - height / 2) * unit) / Math.cos(angle)];
   }
 
   /** Taps one of the menu's tiles where an eye sees it, with the head facing the menu's middle */

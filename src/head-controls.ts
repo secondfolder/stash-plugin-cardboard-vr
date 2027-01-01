@@ -13,9 +13,7 @@ import {
   type Action,
   CARD_PITCH,
   clock,
-  DEGREES_WIDE,
   type Fit,
-  HEIGHT,
   isKinds,
   sizeOf,
   stareBoxOf,
@@ -31,7 +29,6 @@ import {
   tileAt,
   tilesFor,
   timelineAt,
-  WIDTH,
 } from "./menu.ts";
 import { aboutScreen } from "./page-chrome.ts";
 import { Panel } from "./panel.ts";
@@ -90,7 +87,7 @@ const DIMMED: (Page | undefined)[] = ["main", "more", "queue", "browse", "filter
 /** The timeline goes away by itself this long after skipping, unless it's looked at */
 const SKIPPED_MS = 3000;
 /** How much further up the timeline is then than in the menu. It's about 10° below the middle, which is quick to look at */
-const SKIPPED_ABOVE = 5;
+const SKIPPED_ABOVE = 8;
 /** Having moved this far since, in degrees, the viewer may be looking for it, so they're shown where they're looking */
 const LOOKING_FOR = 3;
 /** Not while the head's still coming to rest from the flick */
@@ -102,7 +99,7 @@ const TESTED_MS = 1500;
 const EXPLAINED_MS = 2500;
 const RESIZE_STEP = 1.1;
 /** Winding's Done button is this far down, and looking down at it plays normally */
-const DONE_BELOW = 24;
+const DONE_BELOW = 23;
 const LOOKING_DOWN = -12;
 /** Winding starts once the head is within this much of straight ahead */
 const AHEAD = 4;
@@ -118,7 +115,7 @@ const NEAR = 0.02;
 /** The wide menu has more in it than can be seen at that size, and it all goes to the GPU each time it's drawn */
 const WIDE_DETAIL = 0.75;
 const POINTER_PX = 96;
-const NOTE_DEGREES = 52;
+const NOTE_DEGREES = 56;
 /** The note's timeline is drawn again for each one */
 const PLAYED_STEPS = 400;
 
@@ -210,12 +207,10 @@ export class HeadControls {
     this.depth.forget();
     const parts = findParts(vr);
     if (!parts) return warnOnce("The VR library has changed, so there are no head controls.");
-    const wide = sizeOf("kind");
-    const perPixel = Math.tan((DEGREES_WIDE / 2) * DEGREES) / WIDTH;
-    const wideDegrees = (2 * Math.atan(perPixel * wide.width)) / DEGREES;
+    const [usual, wide] = [sizeOf("main"), sizeOf("kind")];
     const menus = {
-      usual: new Panel(parts, vr, WIDTH, HEIGHT, DEGREES_WIDE, 10),
-      wide: new Panel(parts, vr, wide.width, wide.height, wideDegrees, 10, WIDE_DETAIL),
+      usual: new Panel(parts, vr, usual.width, usual.height, usual.degrees, 10),
+      wide: new Panel(parts, vr, wide.width, wide.height, wide.degrees, 10, WIDE_DETAIL),
     };
     this.panels = {
       menus,

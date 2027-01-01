@@ -159,6 +159,9 @@ export interface Display {
   fireVRDisplayPresentChange_?(): void;
   /** Puts the canvas in what's to be made fullscreen. On iPhones it's left as it is */
   wrapForFullscreen?(canvas: HTMLCanvasElement): HTMLElement;
+  /** How many pixels are drawn for each of the screen's, across and down. The second is a copy, for some of it */
+  config?: { BUFFER_SCALE?: number };
+  bufferScale_?: number;
   submitFrame(...args: unknown[]): void;
   exitPresent(): Promise<void>;
   poseSensor_?: { getOrientation(): ArrayLike<number> | null };

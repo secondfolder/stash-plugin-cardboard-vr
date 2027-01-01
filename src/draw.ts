@@ -229,8 +229,9 @@ function drawLeaving(context: CanvasRenderingContext2D, tile: Tile, lookedAt: bo
     if (lookedAt) drawProgress(context, tile, progress);
     return;
   }
-  if (typeof tile.icon === "string") icon(context, tile.icon, tile.x + 78, y, 56, DARK);
-  text(context, tile.label, tile.x + tile.width / 2 + 28, y, 40, DARK);
+  const scale = tile.height / 100;
+  if (typeof tile.icon === "string") icon(context, tile.icon, tile.x + 78 * scale, y, 56 * scale, DARK);
+  text(context, tile.label, tile.x + tile.width / 2 + 28 * scale, y, 40 * scale, DARK);
   if (lookedAt) drawProgress(context, tile, progress);
 }
 
@@ -304,9 +305,9 @@ function drawCard(context: CanvasRenderingContext2D, tile: Tile, picture: HTMLCa
     context.fill();
     text(context, tile.corner, corner.x + width / 2, corner.y + 20, 26);
   }
-  context.font = `600 28px ${FONT}`;
+  context.font = `600 32px ${FONT}`;
   const name = shorten(context, tile.label, tile.width - 30);
-  text(context, name, tile.x + tile.width / 2, tile.y + tile.height - CARD_NAME / 2 + 1, 28);
+  text(context, name, tile.x + tile.width / 2, tile.y + tile.height - CARD_NAME / 2 + 1, 32);
 }
 
 /** What the video would look like, which can be looked at without choosing it. Its name below is a button for that */

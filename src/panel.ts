@@ -6,7 +6,13 @@ import type { Mesh, Vr } from "./vr-internals.ts";
 /** What its shape is made for, in metres. It's made bigger or smaller for others, to look the same size */
 const DISTANCE = 1;
 
-/** A flat picture that hangs in front of the video, the same for both eyes */
+/** Few enough to be quick, and too many to see the corners between them */
+const DEGREES_PER_COLUMN = 4;
+
+/**
+ * A picture that hangs in front of the video, the same for both eyes. It curves around the viewer, so that its sides are
+ * as near as its middle. Otherwise they'd look squeezed, and eyes would have to adjust on the way there.
+ */
 export class Panel {
   readonly context: CanvasRenderingContext2D;
   private readonly mesh: Mesh;
@@ -53,10 +59,18 @@ export class Panel {
     if (!context) throw new Error("There's no canvas to draw the menu on");
     context.scale(detail, detail);
     this.context = context;
-    this.scale = (2 * DISTANCE * Math.tan((degrees / 2) * DEGREES)) / width;
-    const [x, y] = [(width / 2) * this.scale, (height / 2) * this.scale];
-    const corners = [-x, y, 0, x, y, 0, -x, -y, 0, x, -y, 0];
-    this.mesh = parts.makeMesh(corners, [0, 1, 1, 1, 0, 0, 1, 0], [0, 2, 1, 2, 3, 1], canvas);
+    this.scale = (degrees * DEGREES * DISTANCE) / width;
+    const columns = Math.ceil(degrees / DEGREES_PER_COLUMN);
+    const top = (height / 2) * this.scale;
+    const edges = Array.from({ length: columns + 1 }, (_, i) => i / columns);
+    const points = edges.flatMap((across) => {
+      const angle = (across - 0.5) * degrees * DEGREES;
+      const [x, z] = [DISTANCE * Math.sin(angle), DISTANCE * (1 - Math.cos(angle))];
+      return [x, top, z, x, -top, z];
+    });
+    const places = edges.flatMap((across) => [across, 1, across, 0]);
+    const triangles = edges.slice(1).flatMap((_, i) => [0, 1, 2, 1, 3, 2].map((corner) => 2 * i + corner));
+    this.mesh = parts.makeMesh(points, places, triangles, canvas);
     this.mesh.renderOrder = order;
     this.mesh.visible = false;
     vr.scene?.add(this.mesh);
@@ -104,17 +118,18 @@ export class Panel {
     this.mesh.visible = visible;
   }
 
-  /** How far away it is where the camera's looking. Its sides are further than its middle, as it's flat */
+  /** How far away it is where the camera's looking. Its top and bottom are further than its middle */
   distanceAt(camera: Quaternion): number {
-    const [, , z] = forward(multiply(inverse(this.facing), camera));
-    return this.distance / Math.max(0.5, -z);
+    const [x, , z] = forward(multiply(inverse(this.facing), camera));
+    return this.distance / Math.max(0.5, Math.hypot(x, z));
   }
 
   /** Where on it the camera is looking, which may be off its edges. Undefined if it's looking away from it */
   lookedAt(camera: Quaternion): { x: number; y: number } | undefined {
     const [x, y, z] = forward(multiply(inverse(this.facing), camera));
-    if (z > -0.2) return undefined;
-    const reach = DISTANCE / -z / this.scale;
-    return { x: this.width / 2 + x * reach, y: this.height / 2 - y * reach };
+    const level = Math.hypot(x, z);
+    if (z > 0 || level < 0.2) return undefined;
+    const reach = DISTANCE / this.scale;
+    return { x: this.width / 2 + Math.atan2(x, -z) * reach, y: this.height / 2 - (y / level) * reach };
   }
 }

@@ -122,8 +122,8 @@ export function labelOf(screening: Screening): string {
 
 export const WIDTH = 1280;
 export const HEIGHT = 976;
-/** How wide it looks */
-export const DEGREES_WIDE = 60;
+/** How wide it looks. Phones have few pixels for each degree, so words have to be big */
+const DEGREES_WIDE = 78;
 /** Below the tiles, for the timeline and the close button. There's as much above them, as the menu opens on its middle */
 const EDGE = 232;
 const GAP = 16;
@@ -219,16 +219,13 @@ export function tilesFor(page: Page, status: Status): Tile[] {
     action: { do: "close" },
   };
   if (page !== "timeline" && !isKinds(page)) return [...back, ...choices, close];
-  // Side by side, out of the way of the video or the pictures
-  const aside = back.length ? (LEAVING.width + GAP) / 2 : 0;
+  // Side by side, out of the way of the video or the pictures. Those are on a page whose pixels look smaller
+  const scale = isKinds(page) ? 1.2 : 1;
+  const [width, height] = [LEAVING.width * scale, LEAVING.height * scale];
+  const leaving = [...back, close];
+  const left = (sizeOf(page).width - leaving.length * (width + GAP) + GAP) / 2;
   const y = isKinds(page) ? KINDS.leaving : LOWEST;
-  // They're placed for the usual width
-  const across = (sizeOf(page).width - WIDTH) / 2;
-  return [
-    ...choices,
-    ...back.map((tile) => ({ ...tile, x: tile.x + across - aside, y })),
-    { ...close, x: close.x + across + aside, y },
-  ];
+  return [...choices, ...leaving.map((tile, i) => ({ ...tile, x: left + i * (width + GAP), y, width, height }))];
 }
 
 /** The ways out of a list's page, and what else there is to do there */
@@ -305,7 +302,7 @@ export function headingsOf(page: Page): { words: string; y: number }[] {
 /** An object's keys that are numbers would come first */
 const ORDER: Shape[] = ["180", "Fisheye", "360", "Screen"];
 
-const KINDS = { original: 6, shapes: 510, layouts: 1014, leaving: 1440, height: 1546, width: 524, picture: 294 };
+const KINDS = { original: 6, shapes: 510, layouts: 1014, leaving: 1440, height: 1566, width: 524, picture: 294 };
 /** How high the name under a preview is */
 const PREVIEW_NAME = 110;
 
@@ -313,9 +310,11 @@ const PREVIEW_NAME = 110;
 export const stareBoxOf = ({ preview, x, y, width, height }: Tile): Box =>
   preview ? { x, y: y + height - PREVIEW_NAME, width, height: PREVIEW_NAME } : { x, y, width, height };
 
-/** How big a page is. Its pixels look as big on any of them. Previews need more room, and the head turned a little */
-export const sizeOf = (page: Page): { width: number; height: number } =>
-  isKinds(page) ? { width: 4 * (KINDS.width + GAP) + GAP, height: KINDS.height } : { width: WIDTH, height: HEIGHT };
+/** How big a page is, and how wide it looks. Previews need more room, and the head turned a little */
+export const sizeOf = (page: Page): { width: number; height: number; degrees: number } =>
+  isKinds(page)
+    ? { width: 4 * (KINDS.width + GAP) + GAP, height: KINDS.height, degrees: 102 }
+    : { width: WIDTH, height: HEIGHT, degrees: DEGREES_WIDE };
 
 /** Whether it's for choosing the type of video */
 export const isKinds = (page: Page | undefined): boolean => page === "kind" || page === "unsure";

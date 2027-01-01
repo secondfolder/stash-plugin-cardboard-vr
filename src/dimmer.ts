@@ -10,6 +10,8 @@ const FADE_MS = 250;
 const WIDE = 150;
 /** It's all one colour */
 const PX = 4;
+/** It only curves sideways, so it has to be tall to reach as far up and down as it does around */
+const TALL = 4 * PX;
 /** It's only drawn again for each one */
 const STEPS = 20;
 
@@ -21,7 +23,7 @@ export class Dimmer {
   private lastAt = 0;
 
   constructor(parts: ThreeParts, vr: Vr, order: number) {
-    this.panel = new Panel(parts, vr, PX, PX, WIDE, order);
+    this.panel = new Panel(parts, vr, PX, TALL, WIDE, order);
   }
 
   /** Call for every frame */
@@ -39,9 +41,9 @@ export class Dimmer {
     if (step === this.step) return;
     this.step = step;
     const { context } = this.panel;
-    context.clearRect(0, 0, PX, PX);
+    context.clearRect(0, 0, PX, TALL);
     context.fillStyle = `rgb(0 0 0 / ${(100 * DARKEST * step) / STEPS}%)`;
-    context.fillRect(0, 0, PX, PX);
+    context.fillRect(0, 0, PX, TALL);
     this.panel.drawn();
   }
 

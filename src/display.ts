@@ -41,6 +41,18 @@ function measureScreen(display: Display): void {
   list.recalculateDeviceParams_();
 }
 
+/** Any more across than this is a lot of work for little gain. No iPhone has many more */
+const MOST_PIXELS = 2900;
+/** The display draws half the pixels the screen has, across and down, which makes words hard to read through lenses */
+export function drawSharply(display: Display): void {
+  const { config } = display;
+  if (!config?.BUFFER_SCALE || !display.bufferScale_) return;
+  const across = Math.max(screen.width, screen.height) * window.devicePixelRatio;
+  const scale = Math.max(config.BUFFER_SCALE, Math.min(1, MOST_PIXELS / across));
+  config.BUFFER_SCALE = scale;
+  display.bufferScale_ = scale;
+}
+
 /** The page's Cardboard display, with what's wrong with it fixed */
 export async function readyDisplay(): Promise<Display | undefined> {
   const display = await findDisplay();
@@ -48,6 +60,7 @@ export async function readyDisplay(): Promise<Display | undefined> {
     guardVertexArray(display);
     if (phone === "android") presentWithoutFullscreen(display);
     measureScreen(display);
+    drawSharply(display);
   }
   return display;
 }
