@@ -38,7 +38,7 @@ Or download the zip from the [latest release](https://github.com/secondfolder/st
 
 ### Controlling it with your head
 
-- **Flick your head left or right**, and straight back, to skip back or forward a minute. The timeline shows for a few seconds, near the bottom of the view. Look at it and it stays, until you stare at **Hide timeline**.
+- **Flick your head left or right**, and straight back, to skip back or forward a minute. The timeline shows for a few seconds, near the bottom of the view, with the video showing through it. Look at it and it stays, until you stare at **Hide timeline**. Once you've used it to go somewhere, the video no longer shows through.
 - **Flick it up or down**, and straight back, for the menu. Stare at something in it for a second to choose it. To close it, look away or stare at **Close menu**.
 - **Or tap the screen** for the menu, and tap what you want in it, in either eye's picture. A tap beside the menu chooses what you're looking at, for headsets with a button that touches the screen, or closes the menu if that's nothing.
 - **Fast / rewind**, in the menu, goes faster the further you look to the right, and backwards to the left. At its fastest, the whole video goes by in 10 seconds. A timeline shows how far through you are, and the view stays still meanwhile. Look ahead to play normally. Nod, tap the screen, or stare at Done below, when you've finished.

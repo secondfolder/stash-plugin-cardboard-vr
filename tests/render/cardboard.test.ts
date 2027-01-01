@@ -661,17 +661,34 @@ test("shows the timeline for a while after skipping", { tag: "@once" }, async ({
   expect(cardboard.errors).toEqual([]);
 });
 
+/** How solid the menu or the timeline is, from 0 to 1 */
+const menuOpacity = (page: Page) =>
+  page.evaluate(() => {
+    type Hung = { renderOrder: number; visible: boolean; material: { opacity: number } };
+    const { scene } = window.player.vr() as unknown as { scene: { children: Hung[] } };
+    return scene.children.find(({ renderOrder, visible }) => renderOrder === 10 && visible)?.material.opacity;
+  });
+
 test(
   "keeps the timeline once it's been looked at, until it's hidden",
   { tag: "@once" },
   async ({ cardboard }, info) => {
     const time = await inLongVideo(cardboard);
     await cardboard.flick(-25);
+    expect(await menuOpacity(cardboard.page)).toBe(0.5);
+    await cardboard.page.screenshot({ path: info.outputPath("see-through.png") });
+    // It's solid while it's looked at
+    await cardboard.stareAt("kept", "Timeline", {}, 300, HIGHER);
+    expect(await menuOpacity(cardboard.page)).toBe(1);
+    await cardboard.moveHead({ to: [0, 0], ms: 250 }, { to: [0, 0], ms: 1000 });
+    expect(await menuOpacity(cardboard.page)).toBe(0.5);
+    // And for good once it's been used
     await cardboard.stareAt("kept", "Timeline", {}, 1500, HIGHER);
     expect(Math.abs((await time()) - 1800)).toBeLessThan(40);
     await cardboard.page.screenshot({ path: info.outputPath("kept.png") });
     // Looking back up isn't a nod, and it stays however long that is
     await cardboard.moveHead({ to: [0, 0], ms: 250 }, { to: [0, 0], ms: 3200 });
+    expect(await menuOpacity(cardboard.page)).toBe(1);
     await cardboard.page.screenshot({ path: info.outputPath("still-there.png") });
     const before = await time();
     await cardboard.flick(-25);

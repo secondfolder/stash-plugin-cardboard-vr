@@ -84,6 +84,9 @@ const SAYS_ITSELF: (Page | undefined)[] = ["main", "more", "display", "skipped",
 const DIMMED: (Page | undefined)[] = ["main", "more", "queue", "browse", "filter"];
 /** The timeline goes away by itself this long after skipping, unless it's looked at */
 const SKIPPED_MS = 3000;
+/** The video's still what's being watched then, so it shows through unless the timeline's being used */
+const ASIDE_OPACITY = 0.5;
+const LOOKED_AT_MS = 300;
 /** How much further up the timeline is then than in the menu. It's about 10° below the middle, which is quick to look at */
 const SKIPPED_ABOVE = 8;
 /** Having moved this far since, in degrees, the viewer may be looking for it, so they're shown where they're looking */
@@ -146,6 +149,8 @@ export class HeadControls {
   private pointing = false;
   /** When the timeline was last looked at, if it's there by itself */
   private aimedAt = -Infinity;
+  /** Whether it's been used to go somewhere, if so */
+  private jumped = false;
   private winder?: Winder;
   /** Winding starts once the head is back to looking ahead, as the button for it is off to one side */
   private windReady = false;
@@ -344,7 +349,10 @@ export class HeadControls {
     this.say(this.actions.skip(direction, now), now, undefined, undefined, SKIPPED_MS);
     this.skippedAt = now;
     this.skippedFrom = from;
-    if (!isAside(this.page)) this.pointing = false;
+    if (!isAside(this.page)) {
+      this.pointing = false;
+      this.jumped = false;
+    }
     this.panels?.menu.place(camera, -SKIPPED_ABOVE);
     if (!isAside(this.page)) this.turnTo("skipped");
   }
@@ -400,6 +408,7 @@ export class HeadControls {
       this.panels.menu = menu;
     }
     menu.visible = true;
+    if (!isAside(page)) menu.opacity = 1;
     this.panels.pointer.visible = !isAside(page);
   }
 
@@ -529,6 +538,8 @@ export class HeadControls {
     const part = aim?.part;
     if (isAside(page)) {
       if (aim || tile) this.aimedAt = now;
+      const inUse = this.jumped || now - this.aimedAt < LOOKED_AT_MS;
+      panels.menu.opacity = inUse ? 1 : ASIDE_OPACITY;
       const isLooking = angleBetween(this.head, this.skippedFrom) > LOOKING_FOR * DEGREES;
       if (isLooking && now - this.skippedAt > FLICK_OVER_MS) this.pointing = true;
       panels.pointer.visible = this.pointing || !!aim || !!tile;
@@ -642,6 +653,9 @@ export class HeadControls {
   private goTo({ part, marker }: Aim): void {
     this.actions.seek(marker?.seconds ?? part * (this.actions.player.duration() || 0));
     if (this.page === "main") this.turnTo("timeline");
+    if (!isAside(this.page)) return;
+    this.jumped = true;
+    if (this.page === "skipped") this.turnTo("kept");
   }
 
   /** Nothing if it all fits */

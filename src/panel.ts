@@ -122,6 +122,11 @@ export class Panel {
     this.mesh.visible = visible;
   }
 
+  /** From 0 to 1, where the video shows through anything less */
+  set opacity(opacity: number) {
+    this.mesh.material.opacity = opacity;
+  }
+
   /** How far away it is where the camera's looking. Its top and bottom are further than its middle */
   distanceAt(camera: Quaternion): number {
     return this.distance / Math.max(0.5, this.towards(camera).ahead);

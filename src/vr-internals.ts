@@ -90,6 +90,7 @@ export interface Material {
   isMeshBasicMaterial?: boolean;
   map: Texture;
   side: number;
+  opacity: number;
   needsUpdate: boolean;
 }
 export interface Mesh {
