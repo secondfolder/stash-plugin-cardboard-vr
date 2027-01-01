@@ -126,6 +126,8 @@ export interface Player {
   playbackRate(rate: number): void;
   muted(): boolean;
   muted(muted: boolean): void;
+  /** From 0 to 1, whether or not it's muted */
+  volume(): number;
   /** Stash's own plugins. Calling them again gives the same object */
   skipButtons?(): { onNext?: () => void; onPrevious?: () => void };
   vrMenu?(): VrMenu;

@@ -20,7 +20,7 @@ import type { Quaternion } from "./quaternion.ts";
 import { addGetInverse, keepColours, showVideoNotPoster } from "./render-fixes.ts";
 import { labelOf, LENSES_MM } from "./menu.ts";
 import { throughLens } from "./optics.ts";
-import { type Resume, stayAt, takeResume } from "./resume.ts";
+import { type Resume, stayAt, takeResume, tapMessage } from "./resume.ts";
 import { sceneOf } from "./scenes.ts";
 import { ScreenTaps } from "./screen-taps.ts";
 import { loadSettings, setLensDistance, settings } from "./settings.ts";
@@ -223,15 +223,29 @@ export class PlayerSession {
   /** What the browser only allows from a tap, and the last page had */
   private untilTapped({ silenced, still, sleeps }: Record<"silenced" | "still" | "sleeps", boolean>): void {
     if (this.disposed || !(silenced || still || sleeps)) return;
-    const gets = [still && "head tracking", silenced && "sound"].filter(Boolean).join(" and ");
+    const { player } = this;
+    let waiting = true;
+    let { status: words } = this.headControls;
+    let owed = silenced;
+    const say = (next: string | undefined) => {
+      if (this.headControls.status === words) this.headControls.status = next;
+      words = next;
+    };
+    const update = () => {
+      if (!waiting || this.disposed) return;
+      // Once the viewer's unmuted it themselves, whether it's muted is up to them
+      if (!player.muted()) owed = false;
+      say(tapMessage({ silenced: owed && player.volume() > 0, still, sleeps }));
+    };
+    update();
+    player.on("volumechange", update);
     // Keeping it on asks again by itself after a tap
-    const words = gets ? `Tap the screen for ${gets}` : "Tap the screen to keep it on";
-    this.headControls.status = words;
     const tapped = () => {
       window.removeEventListener("touchend", tapped, { capture: true });
-      if (this.headControls.status === words) this.headControls.status = undefined;
+      waiting = false;
+      say(undefined);
       if (this.disposed) return;
-      if (silenced) this.player.muted(false);
+      if (owed) player.muted(false);
       if (still) this.askForMotion();
     };
     window.addEventListener("touchend", tapped, { capture: true });

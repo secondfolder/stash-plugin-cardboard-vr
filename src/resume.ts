@@ -11,6 +11,13 @@ export type Resume = {
   as?: Screening;
 };
 
+/** What to tell the viewer that a tap would get them, out of what the browser only allows from one */
+export function tapMessage({ still, silenced, sleeps }: Record<"still" | "silenced" | "sleeps", boolean>) {
+  const gets = [still && "head tracking", silenced && "sound"].filter(Boolean).join(" and ");
+  if (gets) return `Tap the screen for ${gets}`;
+  return sleeps ? "Tap the screen to keep it on" : undefined;
+}
+
 const KEY = "cardboard-vr-resume";
 /** Any later, and it's not from a reload that's just been */
 const WITHIN_MS = 60_000;

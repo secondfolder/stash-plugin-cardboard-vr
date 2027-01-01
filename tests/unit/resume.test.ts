@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { leaveToResume, stayAt, takeResume } from "../../src/resume.ts";
+import { leaveToResume, stayAt, takeResume, tapMessage } from "../../src/resume.ts";
 
 /** Plays on as time goes by */
 function playerAt(time: number) {
@@ -101,5 +101,19 @@ describe("what's left to go on with", () => {
     leaveToResume(left);
     vi.advanceTimersByTime(60_000);
     expect(takeResume()).toBeUndefined();
+  });
+});
+
+describe("saying what a tap is for", () => {
+  const nothing = { still: false, silenced: false, sleeps: false };
+  it("only mentions sound if there would be some", () => {
+    expect(tapMessage({ ...nothing, silenced: true })).toBe("Tap the screen for sound");
+    expect(tapMessage({ ...nothing, silenced: true, still: true })).toBe("Tap the screen for head tracking and sound");
+    expect(tapMessage({ ...nothing, still: true, sleeps: true })).toBe("Tap the screen for head tracking");
+  });
+
+  it("says nothing when there's nothing to tap for", () => {
+    expect(tapMessage(nothing)).toBeUndefined();
+    expect(tapMessage({ ...nothing, sleeps: true })).toBe("Tap the screen to keep it on");
   });
 });
