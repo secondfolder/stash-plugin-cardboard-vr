@@ -50,6 +50,7 @@ export interface TestPlayer {
   loop(loop: boolean): void;
   play(): Promise<void>;
   paused(): boolean;
+  ended(): boolean;
   currentTime(): number;
   playbackRate(): number;
   dispose(): void;

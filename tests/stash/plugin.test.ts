@@ -246,7 +246,7 @@ test("shows ordinary videos on a big screen when asked to, and goes on to the ne
   await cardboard.poll(projection).toBe("180_LR");
   await cardboard.poll(() => cardboard.showingOwnCanvas()).toBe(true);
   expect(await cardboard.presenting()).toBe(true);
-  await cardboard.poll(() => page.evaluate(() => window.player.paused())).toBe(false);
+  await cardboard.poll(() => hasPlayed(page)).toBe(true);
   await page.screenshot({ path: test.info().outputPath("next.png") });
 
   const scene = () => page.evaluate(() => /scene\/(\d+)/.exec(document.querySelector("video")?.currentSrc ?? "")?.[1]);
@@ -261,6 +261,9 @@ test("shows ordinary videos on a big screen when asked to, and goes on to the ne
   await stash.configure({});
   expect(cardboard.errors).toEqual([]);
 });
+
+/** Whether it's playing, or has got to its end, as the videos are only seconds long and a busy computer can be slower */
+const hasPlayed = (page: Page) => page.evaluate(() => !window.player.paused() || window.player.ended());
 
 /** Finds the player, once there is one */
 async function findPlayer(page: Page): Promise<void> {
@@ -297,7 +300,7 @@ test("goes to another video in the queue", async ({ page, stash }) => {
   await cardboard.tapTile("right", "queue", `3. ${titles[2]}`, { queue: { items, offset: 0 } });
   await cardboard.poll(() => sceneIn(page)).toBe(ids[2]);
   await cardboard.poll(() => cardboard.showingOwnCanvas()).toBe(true);
-  await cardboard.poll(() => page.evaluate(() => window.player.paused())).toBe(false);
+  await cardboard.poll(() => hasPlayed(page)).toBe(true);
   expect(await cardboard.presenting()).toBe(true);
   await stash.configure({});
   expect(cardboard.errors).toEqual([]);
@@ -330,7 +333,7 @@ test("goes to a video found by browsing, with the rest as the queue", async ({ p
   await cardboard.tapTile("right", "browse", "stereo.webm", { browse });
   await cardboard.poll(() => sceneIn(page)).toBe(stash.stereoId);
   await cardboard.poll(() => cardboard.showingOwnCanvas()).toBe(true);
-  await cardboard.poll(() => page.evaluate(() => window.player.paused())).toBe(false);
+  await cardboard.poll(() => hasPlayed(page)).toBe(true);
   await cardboard.poll(() => page.evaluate(() => window.player.vr().currentProjection_)).toBe("180_LR");
   expect(await cardboard.presenting()).toBe(true);
   await expect(page.locator(".queue-scene-title")).toHaveText(["pattern.webm", "stereo.webm"]);
@@ -361,7 +364,7 @@ test("reloads for a new test build, and goes on where it was", async ({ page, st
   await cardboard.poll(() => cardboard.presenting()).toBe(true);
   await cardboard.poll(() => cardboard.showingOwnCanvas()).toBe(true);
   expect(await page.evaluate(() => window.player.vr().currentProjection_)).toBe("360");
-  await cardboard.poll(() => page.evaluate(() => window.player.paused())).toBe(false);
+  await cardboard.poll(() => hasPlayed(page)).toBe(true);
   // It may start from the beginning, and then be put back
   const time = () => page.evaluate(() => window.player.currentTime());
   await cardboard.poll(time).toBeGreaterThanOrEqual(20);
