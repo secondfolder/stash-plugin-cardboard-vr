@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { fastestFor, speedFor, type Windable, Winder } from "../../src/winder.ts";
 
 /** A player that can only play up to so fast */
-function makePlayer(fastest: number) {
+function makePlayer(fastest: number, duration = 600) {
   const state = { time: 100, rate: 1, paused: false };
   const player = {
     currentTime: (to?: number) => {
@@ -13,7 +13,7 @@ function makePlayer(fastest: number) {
       if (to !== undefined) state.rate = to;
       return state.rate;
     },
-    duration: () => 600,
+    duration: () => duration,
     paused: () => state.paused,
     pause: () => {
       state.paused = true;
@@ -49,10 +49,11 @@ describe("winding", () => {
     expect(speedFor(35, fastestFor(5))).toBe(2);
     expect([fastestFor(Number.NaN), fastestFor(0), fastestFor(Infinity)]).toEqual([32, 32, 32]);
 
-    const { player, windFor } = makePlayer(16);
+    const { state, player, windFor } = makePlayer(16);
     const winder = new Winder(player);
     windFor(winder, fastestFor(600), 5, 0);
     expect(winder.time).toBeCloseTo(100 + 300, -1);
+    expect(Math.abs(state.time - 400)).toBeLessThan(20);
   });
 
   it("goes backwards, stops at the start, and then plays on as before", () => {
@@ -60,8 +61,10 @@ describe("winding", () => {
     const winder = new Winder(player);
     windFor(winder, -10, 3, 0);
     expect(winder.time).toBeCloseTo(70, 0);
+    expect(Math.abs(state.time - 70)).toBeLessThan(3);
     windFor(winder, -32, 5, 3000);
     expect(winder.time).toBe(0);
+    expect(state.time).toBe(0);
     winder.stop();
     expect(state).toMatchObject({ paused: false, rate: 1, time: 0 });
   });
@@ -72,7 +75,21 @@ describe("winding", () => {
     windFor(winder, 16, 5, 0);
     // The first second is lost to finding out
     expect(winder.time).toBeGreaterThan(100 + 16 * 3.5);
+    expect(state.time).toBeGreaterThan(100 + 16 * 3);
     expect(state.paused).toBe(true);
+  });
+
+  it("jumps along in a video that doesn't say how long it is", () => {
+    for (const duration of [Number.NaN, 0, Infinity]) {
+      const { state, player, windFor } = makePlayer(2, duration);
+      const winder = new Winder(player);
+      windFor(winder, 32, 2, 0);
+      expect(state.time).toBeGreaterThan(150);
+      const before = state.time;
+      windFor(winder, -10, 1, 2000);
+      expect(state.time).toBeGreaterThan(before - 15);
+      expect(state.time).toBeLessThan(before);
+    }
   });
 
   it("plays fast when the browser can", () => {

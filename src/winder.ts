@@ -97,7 +97,9 @@ export class Winder {
   private jump(speed: number, elapsed: number, now: number): void {
     this.trial = undefined;
     if (!this.player.paused()) this.player.pause();
-    const end = Math.max(0, (this.player.duration() || 0) - 0.5);
+    const duration = this.player.duration();
+    // There's no telling for some
+    const end = duration > 0 ? Math.max(0, duration - 0.5) : Infinity;
     this.position = Math.max(0, Math.min(end, (this.position ?? this.player.currentTime()) + speed * elapsed));
     if (this.player.seeking() || now - this.jumpedAt < JUMP_MS) return;
     this.jumpedAt = now;
