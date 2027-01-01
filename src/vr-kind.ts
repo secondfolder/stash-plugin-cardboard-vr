@@ -53,9 +53,11 @@ const median = (values: number[]) => values.toSorted((a, b) => a - b)[Math.floor
 
 /** What the file's name says, going by the usual endings */
 function kindFromName(name: string): Kind | undefined {
-  const says = (words: string) => new RegExp(`(^|[^a-z0-9])(${words})([^a-z0-9]|$)`, "i").test(name);
+  const says = (words: string, flags = "i") =>
+    new RegExp(`(^|[^a-zA-Z0-9])(${words})([^a-zA-Z0-9]|$)`, flags).test(name);
   const sideBySide = says("lr|sbs|3dh|mkx\\d+|vrca\\d+|fisheye\\d*");
-  const topBottom = says("tb|ou|3dv");
+  // In small letters it's a word in French
+  const topBottom = says("tb|3dv") || says("OU", "");
   if (sideBySide === topBottom) return undefined;
   return sideBySide ? "180 LR" : "360 TB";
 }

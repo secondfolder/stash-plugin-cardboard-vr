@@ -44,6 +44,11 @@ describe("working out the kind of VR", () => {
     expect(kindOf(() => 0, { ...VIDEO, name: "tbilisi.mp4" })).toBeUndefined();
   });
 
+  it('doesn\'t take the French for "or" for over and under', () => {
+    expect(kindOf(() => 0, { ...VIDEO, name: "chien ou chat.mp4" })).toBeUndefined();
+    expect(kindOf(() => 0, { ...VIDEO, name: "trip_360_OU.mp4" })).toBe("360 TB");
+  });
+
   it("believes the picture over the name", () => {
     const sideBySide = (x: number, y: number) => scenery(x % 80, y);
     expect(kindOf(sideBySide, { ...VIDEO, name: "trip_TB.mp4" })).toBe("180 LR");
