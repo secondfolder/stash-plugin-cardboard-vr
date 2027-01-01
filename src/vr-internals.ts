@@ -17,6 +17,8 @@ export interface Matrix4 {
 /** The videojs-vr plugin's object: one per player */
 export interface Vr {
   camera?: {
+    /** Nothing closer than this is drawn, in metres */
+    near: number;
     matrixWorld: Matrix4;
     quaternion: {
       x: number;

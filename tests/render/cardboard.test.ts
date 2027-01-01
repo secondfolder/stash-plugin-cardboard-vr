@@ -1040,3 +1040,26 @@ test("shows where the viewer's looking once they move after skipping, until the 
   expect(await pointing()).toBe(false);
   expect(cardboard.errors).toEqual([]);
 });
+
+test("draws the whole menu however close it is, and whichever way the head's turned", async ({ cardboard }, info) => {
+  const { page } = cardboard;
+  await cardboard.open({ version: "0.0.0-dev.1.a" });
+  await cardboard.chooseAndEnter("360");
+  await cardboard.wearHeadset();
+  await cardboard.tap(0.3, 0.3);
+  /** How much of it is the close button, which is the only thing that's white */
+  const white = async () => {
+    const { data } = PNG.sync.read(await page.screenshot());
+    let found = 0;
+    for (let i = 0; i < data.length; i += 4) if (Math.min(...data.subarray(i, i + 3)) > 230) found++;
+    return found;
+  };
+  await cardboard.wait(400);
+  const before = await white();
+  for (let i = 0; i < 13; i++) await cardboard.tapTile(i % 2 ? "left" : "right", "main", "Closer", { depth: "" });
+  expect(await menuDistance(page)).toBeLessThan(0.45);
+  await cardboard.moveHead({ to: [15, 0], ms: 400 });
+  await page.screenshot({ path: info.outputPath("close.png") });
+  expect(await white()).toBeGreaterThan(before * 0.9);
+  expect(cardboard.errors).toEqual([]);
+});

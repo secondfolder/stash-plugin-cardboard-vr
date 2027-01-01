@@ -100,6 +100,11 @@ const AHEAD = 4;
 const NOTE_BELOW = 13.5;
 /** Each one draws the whole menu again */
 const PROGRESS_STEPS = 24;
+/**
+ * The library draws nothing closer than a metre, or half that with the display's own sums. That's straight ahead, so the
+ * far side of a close menu is cut off as the head turns away from it
+ */
+const NEAR = 0.05;
 const POINTER_PX = 96;
 const NOTE_DEGREES = 52;
 /** The note's timeline is drawn again for each one */
@@ -184,6 +189,7 @@ export class HeadControls {
       pointer: new Panel(parts, vr, POINTER_PX, POINTER_PX, 3.5, 12),
       dimmer: new Dimmer(parts, vr, 9),
     };
+    if (vr.camera) vr.camera.near = NEAR;
     this.drawn = "";
     this.pointerStep = -1;
     this.noteDrawn = "";
