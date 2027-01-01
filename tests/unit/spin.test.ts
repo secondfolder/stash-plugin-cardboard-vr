@@ -20,6 +20,15 @@ describe("turning with the head's tilt", () => {
     }
   });
 
+  it.each([36, 45, 55])("doesn't turn when it's opened while facing %i° up, and the head's then turned", (up) => {
+    for (const left of [-60, -30, 20, 45]) {
+      // With the body, or about the neck of someone who's leaning back
+      expect(spun(head(0, up), head(left, up))).toBeCloseTo(0);
+      expect(spun(head(0, up), multiply(head(0, up), head(left, 0)))).toBeCloseTo(0);
+    }
+    expect(spun(head(0, up), head(0, up, 25))).toBeCloseTo(25);
+  });
+
   it("starts from however the head was tilted", () => {
     expect(spun(head(0, 0, 20), head(30, -30, 20))).toBeCloseTo(0);
     expect(spun(head(0, 0, 20), head(0, 0, 35))).toBeCloseTo(15);

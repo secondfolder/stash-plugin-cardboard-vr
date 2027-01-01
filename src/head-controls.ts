@@ -36,6 +36,7 @@ import { angleBetween, DEGREES, multiply, type Quaternion } from "./quaternion.t
 import { Queue } from "./queue.ts";
 import { type Push, type Range, Scroller } from "./scroller.ts";
 import { Spin } from "./spin.ts";
+import { Spinner } from "./spinner.ts";
 import { StillView, turnFrom } from "./still-view.ts";
 import { isTestBuild } from "./test-builds.ts";
 import { findParts } from "./three-parts.ts";
@@ -118,7 +119,7 @@ const PLAYED_STEPS = 400;
 /** A place on the timeline, from 0 to 1, and the marker that's there */
 type Aim = { part: number; marker?: MarkerGroup };
 
-type Panels = { menu: Panel; pointer: Panel; note: Panel; dimmer: Dimmer };
+type Panels = { menu: Panel; pointer: Panel; note: Panel; dimmer: Dimmer; spinner: Spinner };
 
 /** Controls the video by moving the head: flicks to skip, and a menu worked by staring */
 export class HeadControls {
@@ -198,6 +199,7 @@ export class HeadControls {
       note: new Panel(parts, vr, NOTE.width, NOTE.height + NOTE.timeline, NOTE_DEGREES, 11),
       pointer: new Panel(parts, vr, POINTER_PX, POINTER_PX, 3.5, 12),
       dimmer: new Dimmer(parts, vr, 9),
+      spinner: new Spinner(parts, vr, 8),
     };
     if (vr.camera) vr.camera.near = NEAR;
     this.drawn = "";
@@ -244,6 +246,8 @@ export class HeadControls {
     this.head = head;
     const seen = this.view.look(head, now);
     const camera = toCamera(seen);
+    const isCovered = !!this.page && !isAside(this.page) && this.page !== "wind";
+    this.panels.spinner.frame(this.actions.video, isCovered, camera, this.depth.distance, now);
     const found = flicks ? this.flicks.add(head, now) : undefined;
     if (this.depthTest) {
       this.testDepth(this.depthTest, head, camera, now);
@@ -284,6 +288,7 @@ export class HeadControls {
   stop(): void {
     this.close();
     this.panels?.dimmer.stop();
+    this.panels?.spinner.stop();
     this.gamepad.stop();
     this.status = undefined;
     this.note = undefined;

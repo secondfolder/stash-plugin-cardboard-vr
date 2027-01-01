@@ -980,6 +980,40 @@ test("compares how far away things in the video seem with the pointer, in test b
   expect(cardboard.errors).toEqual([]);
 });
 
+test("shows that the video's loading, if that takes a while", async ({ cardboard }, info) => {
+  const { page } = cardboard;
+  await cardboard.open();
+  await cardboard.chooseAndEnter("360");
+  await cardboard.wearHeadset();
+  const spinner = () =>
+    page.evaluate(() => {
+      type Hung = { renderOrder: number; visible: boolean };
+      const { scene } = window.player.vr() as unknown as { scene: { children: Hung[] } };
+      return scene.children.find(({ renderOrder }) => renderOrder === 8)?.visible;
+    });
+  const loads = (readyState: number) =>
+    page.evaluate((state) => {
+      const video = document.querySelector("video");
+      if (video) Object.defineProperty(video, "readyState", { value: state, configurable: true });
+    }, readyState);
+  await loads(2);
+  await cardboard.wait(1000);
+  expect(await spinner()).toBe(false);
+  await cardboard.wait(700);
+  expect(await spinner()).toBe(true);
+  await page.screenshot({ path: info.outputPath("spinner.png") });
+  // The menu's there instead
+  await cardboard.tap(0.3, 0.3);
+  expect(await spinner()).toBe(false);
+  await cardboard.tapTile("left", "main", "Close menu");
+  await cardboard.wait(50);
+  expect(await spinner()).toBe(true);
+  await loads(4);
+  await cardboard.wait(50);
+  expect(await spinner()).toBe(false);
+  expect(cardboard.errors).toEqual([]);
+});
+
 test("shows what's at each place on the timeline, and a marker's own picture if there is one", async ({
   cardboard,
 }, info) => {
