@@ -1,5 +1,5 @@
-import { CardboardPage, poseAsPhone } from "../render/fixtures.ts";
-import { expect, findPlayer, hasPlayed, sceneIn, tapVrButton, test } from "./fixtures.ts";
+import { CardboardPage, picture, poseAsPhone } from "../render/fixtures.ts";
+import { expect, findPlayer, hasPlayed, sceneIn, tapVrButton, test, untilReloaded } from "./fixtures.ts";
 
 test("Stash loads the plugin, and Cardboard mode draws and leaves cleanly", async ({ page, stash }) => {
   await poseAsPhone(page);
@@ -34,7 +34,7 @@ test("Stash loads the plugin, and Cardboard mode draws and leaves cleanly", asyn
   await cardboard.poll(() => cardboard.coloursAt([0.5, 0.25], [0.5, 0.75])).toEqual(["red", "blue"]);
   const onTop = () => page.evaluate(() => document.elementFromPoint(innerWidth / 2, innerHeight - 10)?.closest("nav"));
   expect(await onTop()).toBeNull();
-  await page.screenshot({ path: test.info().outputPath("upright.png") });
+  await picture(page, "upright");
   await page.setViewportSize({ width: 852, height: 393 });
 
   await cardboard.pressBackArrow();
@@ -74,7 +74,7 @@ test("everything can be tapped with the phone upright, even for a long video", a
     expect(button.x + button.width).toBeLessThanOrEqual(bar.x + bar.width + 0.5);
   };
   await fits(".vjs-fullscreen-control");
-  await page.screenshot({ path: test.info().outputPath("off.png") });
+  await picture(page, "off");
   // The narrowest iPhone with a current iOS
   await page.setViewportSize({ width: 375, height: 667 });
   await fits(".vjs-fullscreen-control");
@@ -87,14 +87,14 @@ test("everything can be tapped with the phone upright, even for a long video", a
     // As a browser does
     if (!end.defaultPrevented) (button as HTMLElement).click();
   });
-  await page.screenshot({ path: test.info().outputPath("menu.png") });
+  await picture(page, "menu");
   await click(".vjs-vr-selector .vjs-menu-item:has-text('180 LR')");
   await cardboard.poll(() => cardboard.presenting()).toBe(true);
   await cardboard.pressBackArrow();
   await cardboard.poll(() => cardboard.presenting()).toBe(false);
 
   await page.evaluate(() => window.player.userActive(true));
-  await page.screenshot({ path: test.info().outputPath("bar.png") });
+  await picture(page, "bar");
   await expect(page.locator(".vjs-button-vr")).toBeHidden();
   await fits(".vjs-vr-selector");
   await click(".vjs-vr-selector > button");
@@ -137,10 +137,10 @@ test("one tap goes in, and asks for the kind of VR if there's no telling", async
   // motion, and there's no menu
   await Promise.all([cardboard.turnHead(0), cardboard.poll(() => cardboard.presenting()).toBe(true)]);
   await cardboard.wearHeadset();
-  await page.screenshot({ path: test.info().outputPath("identifying.png") });
+  await picture(page, "identifying");
   await cardboard.wait(6000);
   await cardboard.poll(() => cardboard.menuIsShowing()).toBe(true);
-  await page.screenshot({ path: test.info().outputPath("unsure.png") });
+  await picture(page, "unsure");
   await cardboard.stareAt("unsure", "360°");
   await cardboard.poll(projection).toBe("360");
 
@@ -200,12 +200,12 @@ test("starts with a guess while it's still loading, and changes it if it was wro
   expect(guess).toBe("360_TB");
   await cardboard.poll(() => cardboard.presenting()).toBe(true);
   await cardboard.wait(300);
-  await page.screenshot({ path: test.info().outputPath("identifying.png") });
+  await picture(page, "identifying");
   sendSprites();
   await cardboard.poll(projection).toBe("180_LR");
   await cardboard.poll(() => cardboard.showingOwnCanvas()).toBe(true);
   await cardboard.wait(300);
-  await page.screenshot({ path: test.info().outputPath("changed.png") });
+  await picture(page, "changed");
   expect(await cardboard.presenting()).toBe(true);
   expect(cardboard.errors).toEqual([]);
 });
@@ -236,17 +236,17 @@ test("shows ordinary videos on a big screen when asked to, and goes on to the ne
   expect(await projection()).toBe("360");
   // The dark around the screen
   await cardboard.poll(() => cardboard.colours(0.07, 0.93)).toEqual(["black", "black"]);
-  await page.screenshot({ path: test.info().outputPath("screen.png") });
+  await picture(page, "screen");
 
   await cardboard.wearHeadset();
   await cardboard.flick(0, 20);
-  await page.screenshot({ path: test.info().outputPath("menu.png") });
+  await picture(page, "menu");
   await cardboard.stareAt("main", "Next", { hasNext: true, hasPrevious: true });
   await cardboard.poll(projection).toBe("180_LR");
   await cardboard.poll(() => cardboard.showingOwnCanvas()).toBe(true);
   expect(await cardboard.presenting()).toBe(true);
   await cardboard.poll(() => hasPlayed(page)).toBe(true);
-  await page.screenshot({ path: test.info().outputPath("next.png") });
+  await picture(page, "next");
 
   const scene = () => page.evaluate(() => /scene\/(\d+)/.exec(document.querySelector("video")?.currentSrc ?? "")?.[1]);
   await cardboard.pushStick(0, -1);
@@ -277,7 +277,7 @@ test("goes to another video in the queue", async ({ page, stash }) => {
   const titles = await page.locator(".queue-scene-title").allTextContents();
   const items = titles.map((title, i) => ({ number: i + 1, title, current: false }));
   await cardboard.wait(1000);
-  await page.screenshot({ path: test.info().outputPath("queue.png") });
+  await picture(page, "queue");
   await cardboard.tapTile("right", "queue", `3. ${titles[2]}`, { queue: { items, offset: 0 } });
   await cardboard.poll(() => sceneIn(page)).toBe(ids[2]);
   await cardboard.poll(() => cardboard.showingOwnCanvas()).toBe(true);
@@ -304,12 +304,12 @@ test("goes to a video found by browsing, with the rest as the queue", async ({ p
   );
   await cardboard.tapTile("left", "browse", "Filter & sort");
   await cardboard.wait(300);
-  await page.screenshot({ path: test.info().outputPath("filter.png") });
+  await picture(page, "filter");
   await cardboard.untilAnswered("findScenes(", () => cardboard.tapTile("left", "filter", "A to Z"));
   await cardboard.tapTile("left", "filter", "Back");
   const items = ["pattern.webm", "stereo.webm"].map((title) => ({ id: "", title, vr: true }));
   await cardboard.wait(1000);
-  await page.screenshot({ path: test.info().outputPath("browse.png") });
+  await picture(page, "browse");
   const browse = { items, from: 0, offset: 0 };
   await cardboard.tapTile("right", "browse", "stereo.webm", { browse });
   await cardboard.poll(() => sceneIn(page)).toBe(stash.stereoId);
@@ -338,9 +338,8 @@ test("reloads for a new test build, and goes on where it was", async ({ page, st
   await page.evaluate(() => (window.player.currentTime as (to: number) => void)(20));
   await cardboard.wait(500);
 
-  const reloaded = page.waitForEvent("load");
   version = "0.0.0-dev.2.b";
-  await reloaded;
+  await untilReloaded(page);
   await findPlayer(page);
   await cardboard.poll(() => cardboard.presenting()).toBe(true);
   await cardboard.poll(() => cardboard.showingOwnCanvas()).toBe(true);
@@ -350,7 +349,7 @@ test("reloads for a new test build, and goes on where it was", async ({ page, st
   const time = () => page.evaluate(() => window.player.currentTime());
   await cardboard.poll(time).toBeGreaterThanOrEqual(20);
   expect(await time()).toBeLessThan(35);
-  await page.screenshot({ path: test.info().outputPath("resumed.png") });
+  await picture(page, "resumed");
   await stash.configure({});
   expect(cardboard.errors).toEqual([]);
 });
@@ -428,11 +427,11 @@ test("adds to the O count, and takes it back", async ({ page, stash }) => {
   await cardboard.tapTile("left", "main", "More");
   await cardboard.untilAnswered("sceneAddO", () => cardboard.tapTile("left", "more", "Add to O count"));
   expect(await count()).toBe(before + 1);
-  await page.screenshot({ path: test.info().outputPath("added.png") });
+  await picture(page, "added");
   await cardboard.untilAnswered("sceneDeleteO", () =>
     cardboard.tapTile("left", "more", "Remove from O count", { addedO: true }),
   );
   expect(await count()).toBe(before);
-  await page.screenshot({ path: test.info().outputPath("removed.png") });
+  await picture(page, "removed");
   expect(cardboard.errors).toEqual([]);
 });

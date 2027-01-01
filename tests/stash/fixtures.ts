@@ -108,7 +108,7 @@ export const test = base.extend<object, StashOptions & { stash: Stash }>({
           });
         };
         const generateSprites = async () => {
-          await gql("mutation { metadataGenerate(input: { sprites: true }) }");
+          await gql(`mutation { metadataGenerate(input: { sprites: true, sceneIDs: ["${stereoId}"] }) }`);
           await until("the sprites", async () => {
             const { findScene } = await gql<{ findScene: { paths: { sprite: string } } }>(
               `{ findScene(id: ${stereoId}) { paths { sprite } } }`,
@@ -128,6 +128,25 @@ export const test = base.extend<object, StashOptions & { stash: Stash }>({
 
 /** Whether it's playing, or has got to its end, as the videos are only seconds long and a busy computer can be slower */
 export const hasPlayed = (page: Page) => page.evaluate(() => !window.player.paused() || window.player.ended());
+
+/** Has the page's time go by until it loads itself again */
+export async function untilReloaded(page: Page): Promise<void> {
+  let reloaded = false;
+  page.once("load", () => {
+    reloaded = true;
+  });
+  // It goes away in the middle of this
+  const wait = () => page.evaluate(() => window.pageClock.passTime(1000)).catch(() => undefined);
+  await expect
+    .poll(
+      async () => {
+        if (!reloaded) await wait();
+        return reloaded;
+      },
+      { intervals: [50] },
+    )
+    .toBe(true);
+}
 
 /** Finds the player, once there is one */
 export async function findPlayer(page: Page): Promise<void> {

@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
-import { CardboardPage, isAndroid, poseAsPhone } from "../render/fixtures.ts";
-import { expect, findPlayer, hasPlayed, sceneIn, test } from "./fixtures.ts";
+import { CardboardPage, isAndroid, picture, poseAsPhone } from "../render/fixtures.ts";
+import { expect, findPlayer, hasPlayed, sceneIn, test, untilReloaded } from "./fixtures.ts";
 
 test.use({ file: "vr-page" });
 
@@ -24,7 +24,7 @@ test("plays the VR videos in a random order, all at its own address", async ({ p
   const cardboard = new CardboardPage(page, stash.url, { videoJs: "", videoJsVr: "" });
   await page.goto(`${stash.url}/vr`);
   await expect(start(page)).toBeEnabled();
-  await page.screenshot({ path: test.info().outputPath("cover.png") });
+  await picture(page, "cover");
   await findPlayer(page);
   await mute(page);
   await expect(queue(page)).toHaveCount(2);
@@ -35,7 +35,11 @@ test("plays the VR videos in a random order, all at its own address", async ({ p
   await tapStart(page);
   await cardboard.poll(() => cardboard.presenting()).toBe(true);
   await expect(cover(page)).toHaveCount(0);
-  // It goes on to the next when it ends
+  // It goes on to the next when it ends, which is soon enough from here
+  await page.evaluate(() => {
+    const { player } = window as unknown as { player: { currentTime(to: number): void; duration(): number } };
+    player.currentTime(player.duration() - 0.5);
+  });
   await cardboard.poll(() => sceneIn(page)).not.toBe(first);
   await cardboard.poll(() => cardboard.showingOwnCanvas()).toBe(true);
   await cardboard.poll(() => hasPlayed(page)).toBe(true);
@@ -96,13 +100,13 @@ test("it's in the menu, which shuffles again", async ({ page, stash }) => {
   };
   await page.locator(".nav-menu-toggle").click();
   await expect(item).toBeInViewport({ ratio: 1 });
-  await page.screenshot({ path: test.info().outputPath("menu.png") });
+  await picture(page, "menu");
   await page.locator(".nav-menu-toggle").click();
   await expect(item).toBeHidden();
   await choose();
   await expect(start(page)).toBeEnabled();
   expect(pathOf(page)).toBe("/vr");
-  await page.screenshot({ path: test.info().outputPath("cover-upright.png") });
+  await picture(page, "cover-upright");
   await page.getByRole("button", { name: "Show the page" }).click();
   await expect(cover(page)).toHaveCount(0);
   await choose();
@@ -142,7 +146,7 @@ test("is switched on in Stash's setting for the menu the first time, and can be 
   await expect(page.locator(".setting", { has: choice })).toContainText("VR");
   await expect(choice).toBeChecked();
   await choice.scrollIntoViewIfNeeded();
-  await page.screenshot({ path: test.info().outputPath("setting.png") });
+  await picture(page, "setting");
   // Changing another leaves it on
   await page.locator("#menu-items-images").press("Space");
   await expect.poll(async () => (await inStash()).menuItems.toSorted()).toEqual(["images", "scenes", "tags", "vr"]);
@@ -220,7 +224,7 @@ test("on a computer it says to open it on a phone", async ({ page, stash }) => {
   await page.goto(`${stash.url}/vr`);
   await expect(page.getByRole("heading", { name: "Open this on your phone" })).toBeVisible();
   await expect(page.getByText(`${stash.url}/vr`, { exact: true })).toBeVisible();
-  await page.screenshot({ path: test.info().outputPath("computer.png") });
+  await picture(page, "computer");
   await expect(cover(page)).toHaveCount(0);
   await expect(page.locator(".video-js")).toHaveCount(0);
   expect(pathOf(page)).toBe("/vr");
@@ -231,7 +235,7 @@ test("can be added to the Home Screen, to open there", async ({ page, stash }) =
   await page.goto(`${stash.url}/vr`);
   await page.getByRole("link", { name: "Add to Home Screen" }).click();
   await expect(page.getByRole("heading", { name: "Add to Home Screen" })).toBeVisible();
-  await page.screenshot({ path: test.info().outputPath("install.png") });
+  await picture(page, "install");
   // An iPhone only goes by what's there from the start
   const html = await (await page.request.get(page.url())).text();
   const at = new URL(/rel="manifest"[^>]* href="([^"]+)"/.exec(html)?.[1] ?? "", page.url());
@@ -269,9 +273,8 @@ test("goes on with the same video there after reloading for a new test build", a
   const before = await page.locator(".queue-scene-title").allTextContents();
   const scene = await sceneIn(page);
 
-  const reloaded = page.waitForEvent("load");
   version = "0.0.0-dev.2.b";
-  await reloaded;
+  await untilReloaded(page);
   await findPlayer(page);
   await page.evaluate(() => window.player.loop(true));
   await cardboard.poll(() => cardboard.presenting()).toBe(true);

@@ -1,0 +1,208 @@
+import { PNG } from "pngjs";
+import { expect, test } from "./fixtures.ts";
+
+test("shows colours as they are in the video, and in the menu", async ({ cardboard }) => {
+  cardboard.source = "grey.webm";
+  await cardboard.open();
+  await cardboard.chooseAndEnter("180_LR");
+  await cardboard.wearHeadset();
+  await cardboard.poll(() => cardboard.brightness(0.25, 0.3)).toBeCloseTo(64, -1);
+  await cardboard.tap(0.3, 0.3);
+  // Between the words and the edge of the tile for pausing, which is nearly black
+  await cardboard.poll(() => cardboard.brightness(0.297, 0.445)).toBeLessThan(45);
+  expect(cardboard.errors).toEqual([]);
+});
+
+test("shows an ordinary video on a big screen, chosen by staring at the menu", async ({ cardboard }) => {
+  await cardboard.open();
+  await cardboard.chooseAndEnter("180_LR");
+  await cardboard.wearHeadset();
+  await cardboard.flick(0, 20);
+  await cardboard.picture("menu");
+  await cardboard.stareAt("main", "More");
+  await cardboard.stareAt("more", "Video type");
+  await cardboard.picture("kind");
+  // Its picture's only for looking at. It's above the name
+  const middle: [number, number] = [-36, 3];
+  await cardboard.moveHead({ to: middle, ms: 500 }, { to: middle, ms: 2500 });
+  expect(await cardboard.showingOwnCanvas()).toBe(true);
+  expect(await cardboard.page.evaluate(() => window.player.vr().currentProjection_)).toBe("180_LR");
+  await cardboard.picture("looking");
+  await cardboard.stareAt("kind", "Big screen");
+  await cardboard.poll(() => cardboard.showingOwnCanvas()).toBe(true);
+  // It stays, in case that wasn't the right one
+  await cardboard.stareAt("kind", "Close menu");
+  await cardboard.moveHead({ to: [0, 0], ms: 300 });
+  // Both halves of the video, in each eye
+  await cardboard.poll(() => cardboard.colours(0.2, 0.3, 0.7, 0.8)).toEqual(["red", "blue", "red", "blue"]);
+  await cardboard.picture("screen");
+
+  // Looking past its edge brings it along. This one's 80° wide, and its left half red
+  await cardboard.moveHead({ to: [30, 0], ms: 1200 }, { to: [0, 0], ms: 1200 });
+  expect((await cardboard.cameraFacing()).left).toBe(0);
+  await cardboard.moveHead({ to: [70, 0], ms: 3000 }, { to: [70, 0], ms: 900 });
+  expect(Math.abs((await cardboard.cameraFacing()).left - 40)).toBeLessThanOrEqual(1);
+  await cardboard.picture("dragged");
+  await cardboard.moveHead({ to: [30, 0], ms: 1500 });
+  expect(Math.abs((await cardboard.cameraFacing()).left)).toBeLessThanOrEqual(1);
+
+  // It's only for VR. The page gets its ordinary video back
+  await cardboard.pressBackArrow();
+  await cardboard.poll(() => cardboard.page.evaluate(() => window.player.vr().currentProjection_)).toBe("NONE");
+  expect(cardboard.errors).toEqual([]);
+});
+
+test("shows half a sphere with one picture, when that's chosen", async ({ cardboard }) => {
+  const { page } = cardboard;
+  await cardboard.open();
+  await cardboard.chooseAndEnter("180_LR");
+  await cardboard.wearHeadset();
+  const acrossBothEyes = () => cardboard.coloursAt([0.15, 0.5], [0.4, 0.5], [0.6, 0.5], [0.85, 0.5]);
+  await cardboard.tap(0.3, 0.3);
+  await cardboard.tapTile("left", "main", "More");
+  await cardboard.tapTile("left", "more", "Video type");
+  await cardboard.picture("types");
+  await cardboard.tapTile("left", "kind", "180°");
+  await cardboard.wait(300);
+  // It was 180° already, for each eye
+  await cardboard.tapTile("left", "kind", "Same for both");
+  await cardboard.poll(() => page.evaluate(() => window.player.vr().currentProjection_)).toBe("360");
+  await cardboard.wait(300);
+  await cardboard.picture("mono-types");
+  await cardboard.tapTile("left", "kind", "Close menu");
+  await cardboard.poll(acrossBothEyes).toEqual(["red", "blue", "red", "blue"]);
+  await cardboard.picture("half");
+  await cardboard.moveHead({ to: [0, 0], ms: 300 });
+  await cardboard.tap(0.3, 0.3);
+  await cardboard.tapTile("left", "main", "More");
+  await cardboard.tapTile("left", "more", "Video type");
+  await cardboard.tapTile("left", "kind", "Fisheye");
+  await cardboard.wait(300);
+  await cardboard.tapTile("left", "kind", "Close menu");
+  await cardboard.poll(acrossBothEyes).toEqual(["red", "blue", "red", "blue"]);
+  await cardboard.picture("fisheye");
+
+  // And with a picture for each eye, which the library has no fisheye or big screen for. Its left half is red
+  for (const shape of ["Fisheye", "Big screen"]) {
+    await cardboard.tap(0.3, 0.3);
+    await cardboard.tapTile("left", "main", "More");
+    await cardboard.tapTile("left", "more", "Video type");
+    await cardboard.tapTile("left", "kind", shape);
+    await cardboard.wait(300);
+    await cardboard.tapTile("left", "kind", "Side by side");
+    await cardboard.wait(300);
+    await cardboard.tapTile("left", "kind", "Close menu");
+    await cardboard.poll(acrossBothEyes).toEqual(["red", "red", "blue", "blue"]);
+    await cardboard.picture(`${shape} side by side`);
+  }
+  expect(cardboard.errors).toEqual([]);
+});
+
+test("makes the big screen bigger and smaller, and remembers it", { tag: "@once" }, async ({ cardboard }) => {
+  /** How far around the viewer it goes, in degrees */
+  const size = () =>
+    cardboard.page.evaluate(() => {
+      const { array } = (
+        window.player.vr() as unknown as {
+          movieScreen: { geometry: { attributes: { position: { array: Float32Array } } } };
+        }
+      ).movieScreen.geometry.attributes.position;
+      const turns = Array.from({ length: array.length / 3 }, (_, i) =>
+        Math.atan2(array[i * 3] ?? 0, -(array[i * 3 + 2] ?? 0)),
+      );
+      return Math.round((360 / Math.PI) * Math.max(...turns));
+    });
+  const screening = { screening: "Screen" } as const;
+  await cardboard.open();
+  await cardboard.chooseAndEnter("180_LR");
+  await cardboard.wearHeadset();
+  await cardboard.tap(0.3, 0.3);
+  await cardboard.tapTile("left", "main", "More");
+  await cardboard.tapTile("left", "more", "Video type");
+  await cardboard.tapTile("left", "kind", "Big screen");
+  await cardboard.poll(() => cardboard.showingOwnCanvas()).toBe(true);
+  await cardboard.poll(size).toBe(80);
+  await cardboard.tapTile("left", "kind", "Close menu");
+
+  await cardboard.tap(0.3, 0.3);
+  await cardboard.tapTile("left", "main", "More");
+  await cardboard.tapTile("left", "more", "Bigger screen", screening);
+  await cardboard.poll(size).toBe(88);
+  await cardboard.tapTile("left", "more", "Smaller screen", screening);
+  await cardboard.tapTile("left", "more", "Smaller screen", screening);
+  await cardboard.poll(size).toBe(73);
+  const saved = await cardboard.page.evaluate(() => Object.values(localStorage));
+  expect(saved).toContain("0.909");
+  expect(cardboard.errors).toEqual([]);
+});
+
+test("shows the video even if its poster loads once it's playing", async ({ cardboard, libraries }) => {
+  // biome-ignore lint/suspicious/noSkippedTests: only where there's a poster
+  test.skip(libraries.videoJsVr === "videojs-vr-1", "It doesn't show posters");
+  const { page } = cardboard;
+  let sendPoster = () => {};
+  const held = new Promise<void>((resolve) => {
+    sendPoster = resolve;
+  });
+  await page.route("**/poster.png", async (route) => {
+    await held;
+    await route.fulfill({ contentType: "image/png", body: PNG.sync.write(new PNG({ width: 8, height: 4 })) });
+  });
+  await cardboard.open();
+  await page.evaluate(() => {
+    const player = window.player as unknown as { poster(address: string): void; hasStarted(): boolean };
+    player.poster("/poster.png");
+    // The VR player only loads it if the video has yet to start
+    const { hasStarted } = player;
+    player.hasStarted = () => false;
+    window.player.vr().setProjection("180_LR");
+    window.player.vr().init();
+    player.hasStarted = hasStarted;
+  });
+  await cardboard.poll(() => cardboard.presenting()).toBe(true);
+  await cardboard.expectBothEyes();
+  // The VR player puts it right itself when it hears this, as it does each time the video loops in Chrome. Most don't loop
+  await page.evaluate(() => {
+    window.addEventListener("playing", (event) => event.stopImmediatePropagation(), { capture: true });
+  });
+  sendPoster();
+  await cardboard
+    .poll(() => page.evaluate(() => !!(window.player.vr() as unknown as { posterTexture?: object }).posterTexture))
+    .toBe(true);
+  await cardboard.expectBothEyes();
+  expect(cardboard.errors).toEqual([]);
+});
+
+test("shows that the video's loading, if that takes a while", async ({ cardboard }) => {
+  const { page } = cardboard;
+  await cardboard.open();
+  await cardboard.chooseAndEnter("360");
+  await cardboard.wearHeadset();
+  const spinner = () =>
+    page.evaluate(() => {
+      type Hung = { renderOrder: number; visible: boolean };
+      const { scene } = window.player.vr() as unknown as { scene: { children: Hung[] } };
+      return scene.children.find(({ renderOrder }) => renderOrder === 8)?.visible;
+    });
+  const loads = (readyState: number) =>
+    page.evaluate((state) => {
+      const video = document.querySelector("video");
+      if (video) Object.defineProperty(video, "readyState", { value: state, configurable: true });
+    }, readyState);
+  await loads(2);
+  await cardboard.wait(1000);
+  expect(await spinner()).toBe(false);
+  await cardboard.wait(700);
+  expect(await spinner()).toBe(true);
+  await cardboard.picture("spinner");
+  // The menu's there instead
+  await cardboard.tap(0.3, 0.3);
+  expect(await spinner()).toBe(false);
+  await cardboard.tapTile("left", "main", "Close menu");
+  await cardboard.wait(50);
+  expect(await spinner()).toBe(true);
+  await loads(4);
+  await cardboard.wait(50);
+  expect(await spinner()).toBe(false);
+  expect(cardboard.errors).toEqual([]);
+});

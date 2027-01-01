@@ -36,7 +36,8 @@ export default defineConfig<object, { libraries: Libraries }>({
   testDir: "./tests/render",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  workers: 2,
+  // All there is to be had of CI's computers, but not of somebody's own
+  workers: process.env.CI ? "100%" : 5,
   // Only for what never finishes. How long the tests take depends on how busy the computer is, which mustn't fail them
   timeout: 300_000,
   expect: { timeout: 60_000 },

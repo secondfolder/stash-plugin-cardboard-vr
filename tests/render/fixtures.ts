@@ -1,11 +1,12 @@
 import {
+  type Browser,
   type BrowserContext,
   test as base,
   expect,
   type Page,
   type PlaywrightWorkerArgs,
   type PlaywrightWorkerOptions,
-  type TestFixture,
+  type WorkerFixture,
 } from "@playwright/test";
 import { PNG } from "pngjs";
 import {
@@ -17,6 +18,7 @@ import {
   TIMELINE,
   tilesFor,
 } from "../../src/menu.ts";
+import { installPageClock } from "./page-clock.ts";
 import { serveRepo } from "./server.ts";
 
 /** The libraries each Stash version ships */
@@ -64,8 +66,15 @@ declare global {
     videojs(element: Element, options: object): TestPlayer;
     /** The player being tested */
     player: TestPlayer;
-    /** Lets the page's clocks go on while this is done, and holds them where they are after the last that's being done */
-    whileClockRuns(work: () => Promise<void>): Promise<void>;
+    /** See `installPageClock` */
+    pageClock: {
+      /** Goes through this much of the page's time at once, and holds it there. `beforeEach` is done before each frame */
+      passTime(ms: number, beforeEach?: () => void): Promise<void>;
+      /** The same, no faster than a clock does */
+      passRealTime(ms: number): Promise<void>;
+      /** Draws what there is now */
+      drawNow(): Promise<void>;
+    };
     /** On Android, whether the page may have fullscreen */
     allowFullscreen?: boolean;
   }
@@ -90,62 +99,8 @@ export async function poseAsPhone(page: Page, platform = isAndroid(page) ? "Andr
       this.play = () => Promise.resolve();
     };
   });
-  await page.addInitScript(() => {
-    // The page's clocks go on by no more than this with each frame, and not at all in between. A busy computer can take so
-    // long over one that a whole flick would go by unseen. The head's movements and the plugin both go by these, so they
-    // slow down together instead. They can also be held, so that no time goes by while the test itself is being slow.
-    // At 50 a flick is sometimes missed
-    const LONGEST_FRAME_MS = 30;
-    const real = performance.now.bind(performance);
-    const started = Date.now() - real();
-    let frameAt = real();
-    let shown = frameAt;
-    let held = false;
-    performance.now = () => shown;
-    const hold = (to: boolean) => {
-      frameAt = real();
-      held = to;
-    };
-    let running = 0;
-    window.whileClockRuns = async (work) => {
-      if (running++ === 0) hold(false);
-      try {
-        await work();
-      } finally {
-        if (--running === 0) hold(true);
-      }
-    };
-    Date.now = () => Math.round(started + performance.now());
-    Object.defineProperty(Event.prototype, "timeStamp", { get: () => performance.now(), configurable: true });
-    // Shorter ones are only for looking again soon, or for doing something after everything else
-    const SHORTEST_TIMER_MS = 200;
-    const [setTimer, clearTimer] = [window.setTimeout.bind(window), window.clearTimeout.bind(window)];
-    const timers = new Map<number, number>();
-    const setTimeout = (handler: TimerHandler, ms = 0, ...args: unknown[]): number => {
-      if (typeof handler !== "function" || !(ms >= SHORTEST_TIMER_MS)) return setTimer(handler, ms, ...args);
-      const due = performance.now() + ms;
-      const check = () => {
-        const left = due - performance.now();
-        if (left > 0) return timers.set(id, setTimer(check, Math.max(10, left)));
-        timers.delete(id);
-        handler(...args);
-      };
-      const id = setTimer(check, ms);
-      timers.set(id, id);
-      return id;
-    };
-    window.setTimeout = setTimeout as typeof window.setTimeout;
-    window.clearTimeout = (id) => {
-      clearTimer(timers.get(Number(id)) ?? id);
-      timers.delete(Number(id));
-    };
-    const tick = () => {
-      if (!held) shown += Math.min(LONGEST_FRAME_MS, real() - frameAt);
-      frameAt = real();
-      requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-  });
+  await page.addInitScript(installPageClock);
+  drawBeforePictures(page);
   // Neither browser says the page is on its side when only its size is
   await page.addInitScript(() => {
     Object.defineProperty(window, "orientation", {
@@ -183,6 +138,20 @@ export async function poseAsPhone(page: Page, platform = isAndroid(page) ? "Andr
     remove(Element.prototype, ["requestFullscreen", "webkitRequestFullscreen", "webkitRequestFullScreen"]);
     remove(Document.prototype, ["exitFullscreen", "webkitExitFullscreen", "webkitCancelFullScreen"]);
   }, platform);
+}
+
+/** So that they show what's there now, as it's only drawn now and then otherwise */
+function drawBeforePictures(page: Page): void {
+  const take = page.screenshot.bind(page);
+  page.screenshot = async (options) => {
+    await page.evaluate(() => window.pageClock.drawNow());
+    return take(options);
+  };
+}
+
+/** A picture for people to look at, in `test-results`. They're only taken when asked for, with `PICTURES=1` */
+export async function picture(page: Page, name: string): Promise<void> {
+  if (process.env.PICTURES) await page.screenshot({ path: base.info().outputPath(`${name}.png`) });
 }
 
 export class CardboardPage {
@@ -270,33 +239,33 @@ export class CardboardPage {
   }
 
   /**
-   * Waits for so long by the page's clock, and for what's changed to be drawn. However busy the computer, the page gets
-   * as many frames as it would have needed.
+   * Has so much time go by in the page, which takes far less. However busy the computer, the page gets as many frames as it
+   * would have needed.
    *
    * The clock is held after this and after moving the head, until the next of either or `poll`. Otherwise a slow
    * screenshot would be time spent staring at whatever the head was left facing
    */
   async wait(ms: number): Promise<void> {
-    await this.page.evaluate(
-      (ms) =>
-        window.whileClockRuns(async () => {
-          const until = performance.now() + ms;
-          while (performance.now() < until) await new Promise(requestAnimationFrame);
-          for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame);
-        }),
-      ms,
-    );
+    await this.page.evaluate((ms) => window.pageClock.passTime(ms), ms);
   }
 
   /** The same as `expect.poll`, with the page's clock going on for as long as it takes */
   poll<T>(read: () => T | Promise<T>) {
+    let first = true;
     return expect.poll(
       async () => {
-        await this.wait(100);
+        // Whatever it's waiting for after that may take real time
+        if (first) await this.wait(50);
+        else await this.page.evaluate(() => window.pageClock.passRealTime(50));
+        first = false;
         return read();
       },
-      { intervals: [20] },
+      { intervals: [0] },
     );
+  }
+
+  picture(name: string): Promise<void> {
+    return picture(this.page, name);
   }
 
   /** Does something that asks Stash for what includes this, and waits for the page to have the answer */
@@ -360,30 +329,26 @@ export class CardboardPage {
     await this.page.evaluate(
       async ({ down: [x, y, z], turning, ms }) => {
         const sign = /Android/.test(navigator.userAgent) ? -1 : 1;
-        const move = async ([alpha, beta, gamma]: [number, number, number]) => {
+        const move = ([alpha, beta, gamma]: [number, number, number]) => {
           const motion = new Event("devicemotion");
           Object.assign(motion, {
             rotationRate: { alpha, beta, gamma },
             accelerationIncludingGravity: { x: x * 9.8 * sign, y: y * 9.8 * sign, z: z * 9.8 * sign },
           });
           window.dispatchEvent(motion);
-          await new Promise(requestAnimationFrame);
         };
-        await window.whileClockRuns(async () => {
-          // The library takes it to have been turning ever since the last of these, however long ago that was
-          await move([0, 0, 0]);
-          const until = performance.now() + ms;
-          while (performance.now() < until) await move(turning);
-        });
+        // The library takes it to have been turning ever since the last of these, however long ago that was
+        move([0, 0, 0]);
+        await window.pageClock.passTime(ms, () => move(turning));
       },
       { down, turning, ms },
     );
-    await this.wait(0);
   }
 
   /** The page turning on its side or upright, as it does when the phone's rotation isn't locked */
   async turnPage(size: { width: number; height: number }): Promise<void> {
     await this.page.setViewportSize(size);
+    await this.page.waitForFunction(({ width }) => innerWidth === width, size);
     await this.page.evaluate(() => window.dispatchEvent(new Event("orientationchange")));
   }
 
@@ -582,6 +547,9 @@ export class CardboardPage {
   /** What the on-screen back arrow does */
   async pressBackArrow(): Promise<void> {
     await this.page.evaluate(() => window.player.vr().vrDisplay.exitPresent());
+    // The display resizes the canvas for 100 ms after that. Going back in meanwhile, which nobody's that quick to do, can
+    // leave it tiny
+    await this.wait(150);
   }
 
   /** Whether the display is on, which outlives players */
@@ -625,7 +593,7 @@ export class CardboardPage {
 
   /** The colours so far across the screen and down it */
   async coloursAt(...places: [number, number][]): Promise<string[]> {
-    const image = PNG.sync.read(await this.page.screenshot());
+    const image = PNG.sync.read(await this.page.screenshot({ scale: "css" }));
     return places.map(([x, y]) => {
       const at = (Math.floor(image.height * y) * image.width + Math.floor(image.width * x)) * 4;
       const [r = 0, g = 0, b = 0] = image.data.subarray(at, at + 3);
@@ -637,7 +605,7 @@ export class CardboardPage {
 
   /** How bright a grey is, so far across the screen and down it, from 0 to 255 */
   async brightness(x: number, y: number): Promise<number> {
-    const { data, width, height } = PNG.sync.read(await this.page.screenshot());
+    const { data, width, height } = PNG.sync.read(await this.page.screenshot({ scale: "css" }));
     return data[(Math.floor(height * y) * width + Math.floor(width * x)) * 4] ?? 0;
   }
 
@@ -653,21 +621,39 @@ export class CardboardPage {
 }
 
 /**
- * A browser for each test, rather than one for each worker. For every page, WebKit on a Mac asks the system's Screen
- * Time agent about it. If that has hung, each page leaves a thread of the browser's waiting for good, and once there are
- * as many as the Mac has cores, no page in that browser can go anywhere. CI's Macs are new each time, and so slow that
- * starting this many browsers upsets the tests that depend on timing
+ * How many tests have the same WebKit. For every page, on a Mac it asks the system's Screen Time agent about it. If that
+ * has hung, each page leaves a thread of the browser's waiting for good, and once there are as many as the Mac has cores, no
+ * page in that browser can go anywhere. Starting one takes longer than most tests do, though.
+ *
+ * Chrome hasn't that trouble, and is best left open: on a Mac it now and then takes half a minute to close
  */
-const ownBrowser: TestFixture<BrowserContext, PlaywrightWorkerArgs & PlaywrightWorkerOptions> = async (
+const TESTS_PER_WEBKIT = 4;
+
+/** Gives each test a new context, in a browser that hasn't had too many */
+type Browsers = { newContext(): Promise<BrowserContext> };
+const browsers: WorkerFixture<Browsers, PlaywrightWorkerArgs & PlaywrightWorkerOptions> = async (
   { playwright, browserName },
   use,
 ) => {
-  const browser = await playwright[browserName].launch();
-  await use(await browser.newContext());
-  await browser.close();
+  let browser: Browser | undefined;
+  let tests = 0;
+  await use({
+    async newContext() {
+      if (!browser || (browserName === "webkit" && tests % TESTS_PER_WEBKIT === 0)) {
+        await browser?.close();
+        browser = await playwright[browserName].launch();
+      }
+      tests++;
+      return browser.newContext();
+    },
+  });
+  await browser?.close();
 };
 
-export const test = base.extend<{ cardboard: CardboardPage }, { libraries: Libraries; site: string }>({
+export const test = base.extend<
+  { cardboard: CardboardPage },
+  { libraries: Libraries; site: string; browsers: Browsers }
+>({
   libraries: [
     { videoJs: "", videoJsVr: "" },
     { option: true, scope: "worker" },
@@ -682,7 +668,12 @@ export const test = base.extend<{ cardboard: CardboardPage }, { libraries: Libra
     },
     { scope: "worker" },
   ],
-  ...(!process.env.CI && { context: ownBrowser }),
+  browsers: [browsers, { scope: "worker" }],
+  context: async ({ browsers }, use) => {
+    const context = await browsers.newContext();
+    await use(context);
+    await context.close();
+  },
   cardboard: async ({ page, site, libraries }, use) => {
     await use(new CardboardPage(page, site, libraries));
   },
