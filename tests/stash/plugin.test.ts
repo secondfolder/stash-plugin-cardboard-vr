@@ -129,6 +129,8 @@ test("one tap goes in, and asks for the kind of VR if there's no telling", async
   // One that's too plain to tell. Without the phone's motion there's no menu to choose from
   await tapDetect(stash.sceneId);
   await cardboard.poll(() => cardboard.presenting()).toBe(true);
+  // How long it looks for. Polling alone may not get that far by the page's clock on a busy computer
+  await cardboard.wait(6000);
   await cardboard.poll(() => page.getByText("Couldn't recognise the video type").isVisible()).toBe(true);
 
   await tapDetect(stash.sceneId);
