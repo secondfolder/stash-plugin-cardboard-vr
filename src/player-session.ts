@@ -13,7 +13,7 @@ import type { Quaternion } from "./quaternion.ts";
 import { addGetInverse, keepColours, showVideoNotPoster } from "./render-fixes.ts";
 import { KIND_LABELS, LENSES_MM } from "./menu.ts";
 import { throughLens } from "./optics.ts";
-import { type Resume, takeResume } from "./resume.ts";
+import { type Resume, stayAt, takeResume } from "./resume.ts";
 import { sceneOf } from "./scenes.ts";
 import { ScreenTaps } from "./screen-taps.ts";
 import { loadSettings, setLensDistance, settings } from "./settings.ts";
@@ -55,9 +55,6 @@ const GUESS_WITHIN_MS = 200;
 /** The video stutters as it changes, so there's longer to read what it changed to */
 const CHANGED_EXTRA_MS = 2000;
 const SCREEN_SIZE_KEY = "cardboard-vr-screen-size";
-
-/** How far off where it was is near enough */
-const RESUMED_WITHIN_S = 5;
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -191,9 +188,8 @@ export class PlayerSession {
     const { unfinished: left, player } = this;
     this.unfinished = undefined;
     if (!left || this.scene() !== left.scene) return;
-    const goBack = () => player.currentTime(left.time);
     player.muted(left.muted);
-    goBack();
+    player.currentTime(left.time);
     if (left.as) {
       this.picked.set(left.scene, left.as);
       this.chosenByViewer();
@@ -209,8 +205,7 @@ export class PlayerSession {
       player.muted(true);
       await player.play()?.catch(doNothing);
     }
-    // Stash goes to where it last saved, and that can be after this has
-    if (Math.abs(player.currentTime() - left.time) > RESUMED_WITHIN_S) goBack();
+    void stayAt(player, left.time, () => !this.disposed && this.scene() === left.scene);
     if (left.paused) player.pause();
     const access = left.as ? await askForMotion() : "granted";
     this.untilTapped({ silenced, still: access === "refused" });

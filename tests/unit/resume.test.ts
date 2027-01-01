@@ -1,0 +1,105 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { leaveToResume, stayAt, takeResume } from "../../src/resume.ts";
+
+/** Plays on as time goes by */
+function playerAt(time: number) {
+  const state = { time, seeking: false, readyState: 4 };
+  setInterval(() => {
+    if (state.readyState >= 2) state.time += 0.1;
+  }, 100);
+  const player = {
+    currentTime: vi.fn((to?: number) => {
+      if (to !== undefined) state.time = to;
+      return state.time;
+    }),
+    seeking: () => state.seeking,
+    readyState: () => state.readyState,
+  };
+  const seeks = () => player.currentTime.mock.calls.filter(([to]) => to !== undefined).length;
+  return { state, player: player as unknown as Parameters<typeof stayAt>[0], seeks };
+}
+
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  sessionStorage.clear();
+});
+
+describe("stayAt", () => {
+  it("puts the video back if it's moved after it's started", async () => {
+    const { state, player } = playerAt(20);
+    void stayAt(player, 20, () => true);
+    await vi.advanceTimersByTimeAsync(500);
+    state.time = 0;
+    await vi.advanceTimersByTimeAsync(300);
+    expect(state.time).toBeGreaterThan(20);
+  });
+
+  it("puts the video back if it only said it was there until it had loaded", async () => {
+    const { state, player } = playerAt(20);
+    state.readyState = 0;
+    void stayAt(player, 20, () => true);
+    await vi.advanceTimersByTimeAsync(3000);
+    Object.assign(state, { readyState: 4, time: 0 });
+    await vi.advanceTimersByTimeAsync(300);
+    expect(state.time).toBeGreaterThan(20);
+  });
+
+  it("lets it finish going there", async () => {
+    const { state, player, seeks } = playerAt(0);
+    state.seeking = true;
+    void stayAt(player, 20, () => true);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(seeks()).toBe(0);
+  });
+
+  it("leaves the viewer to go elsewhere once it's stayed there", async () => {
+    const { state, player, seeks } = playerAt(20);
+    void stayAt(player, 20, () => true);
+    await vi.advanceTimersByTimeAsync(1500);
+    state.time = 200;
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(seeks()).toBe(0);
+  });
+
+  it("leaves the next video alone", async () => {
+    const { state, player, seeks } = playerAt(20);
+    let wanted = true;
+    void stayAt(player, 20, () => wanted);
+    await vi.advanceTimersByTimeAsync(300);
+    wanted = false;
+    state.time = 0;
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(seeks()).toBe(0);
+  });
+
+  it("gives up if it never gets there", async () => {
+    const { state, player, seeks } = playerAt(0);
+    const moving = setInterval(() => {
+      state.time = 0;
+    }, 10);
+    void stayAt(player, 20, () => true);
+    await vi.advanceTimersByTimeAsync(11_000);
+    const before = seeks();
+    expect(before).toBeGreaterThan(0);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(seeks()).toBe(before);
+    clearInterval(moving);
+  });
+});
+
+describe("what's left to go on with", () => {
+  const left = { scene: "1", time: 20, paused: false, muted: true };
+
+  it("is only used once", () => {
+    leaveToResume(left);
+    expect(takeResume()).toEqual(left);
+    expect(takeResume()).toBeUndefined();
+  });
+
+  it("is forgotten after a minute", () => {
+    leaveToResume(left);
+    vi.advanceTimersByTime(60_000);
+    expect(takeResume()).toBeUndefined();
+  });
+});

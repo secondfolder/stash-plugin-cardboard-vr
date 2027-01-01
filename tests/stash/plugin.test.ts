@@ -359,9 +359,10 @@ test("reloads for a new test build, and goes on where it was", async ({ page, st
   await cardboard.poll(() => cardboard.showingOwnCanvas()).toBe(true);
   expect(await page.evaluate(() => window.player.vr().currentProjection_)).toBe("360");
   await cardboard.poll(() => page.evaluate(() => window.player.paused())).toBe(false);
-  const time = await page.evaluate(() => window.player.currentTime());
-  expect(time).toBeGreaterThanOrEqual(20);
-  expect(time).toBeLessThan(35);
+  // It may start from the beginning, and then be put back
+  const time = () => page.evaluate(() => window.player.currentTime());
+  await cardboard.poll(time).toBeGreaterThanOrEqual(20);
+  expect(await time()).toBeLessThan(35);
   await page.screenshot({ path: test.info().outputPath("resumed.png") });
   await stash.configure({});
   expect(cardboard.errors).toEqual([]);

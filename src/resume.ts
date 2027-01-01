@@ -1,4 +1,5 @@
 import type { Screening } from "./vr-kind.ts";
+import type { Player } from "./vr-internals.ts";
 
 /** What was being watched when the page was reloaded, to go on with it */
 export type Resume = {
@@ -30,5 +31,38 @@ export function takeResume(): Resume | undefined {
     return Date.now() - at < WITHIN_MS ? resume : undefined;
   } catch {
     return undefined;
+  }
+}
+
+/** Any further from where it should be, in seconds, and it isn't there */
+const NEAR_S = 5;
+/** It's there to stay once it's been there for this long */
+const STAYED_MS = 1000;
+const GIVE_UP_MS = 10_000;
+const LOOK_EVERY_MS = 100;
+
+/**
+ * Sees that a video that's just been put somewhere stays there. Stash also goes to where it last saved, and that can be
+ * later. And a browser can forget where a video's been put if nothing of it has loaded, and then play it from the start.
+ *
+ * @param wanted Whether it's still the same video
+ */
+export async function stayAt(
+  player: Pick<Player, "currentTime" | "seeking" | "readyState">,
+  time: number,
+  wanted: () => boolean,
+): Promise<void> {
+  const started = Date.now();
+  let thereSince: number | undefined;
+  while (wanted() && Date.now() - started < GIVE_UP_MS) {
+    const isNear = Math.abs(player.currentTime() - time) <= NEAR_S;
+    // Before then, it only says where it's been told to go
+    const isSettled = !player.seeking() && player.readyState() >= 2;
+    if (!isNear || !isSettled) thereSince = undefined;
+    else if (thereSince === undefined) thereSince = Date.now();
+    // Any longer, and it would undo what the viewer does
+    else if (Date.now() - thereSince >= STAYED_MS) return;
+    if (!isNear && !player.seeking()) player.currentTime(time);
+    await new Promise((resolve) => setTimeout(resolve, LOOK_EVERY_MS));
   }
 }
