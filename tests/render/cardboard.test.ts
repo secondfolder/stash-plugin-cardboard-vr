@@ -397,6 +397,24 @@ test("rewinds and goes forward by looking to the side", async ({ cardboard }, in
   expect(cardboard.errors).toEqual([]);
 });
 
+test("keeps the view still while winding with the head tilted down", async ({ cardboard }) => {
+  cardboard.source = "ordinary.webm";
+  await cardboard.open();
+  await cardboard.chooseAndEnter("360");
+  await cardboard.wearHeadset();
+  await cardboard.moveHead({ to: [0, -25], ms: 800 }, { to: [0, -25], ms: 500 });
+  await cardboard.moveHead({ to: [0, -5], ms: 180 }, { to: [0, -25], ms: 180 }, { to: [0, -25], ms: 400 });
+  await cardboard.stareAt("main", "Fast / rewind", {}, 1300, -25);
+  await cardboard.moveHead({ to: [0, -25], ms: 400 }, { to: [0, -25], ms: 500 });
+  const before = await cardboard.cameraFacing();
+  await cardboard.moveHead({ to: [-35, -25], ms: 500 }, { to: [-35, -25], ms: 500 });
+  expect(await cardboard.page.evaluate(() => window.player.currentTime())).toBeGreaterThan(8);
+  const after = await cardboard.cameraFacing();
+  expect(Math.abs(after.left - before.left)).toBeLessThanOrEqual(1);
+  expect(Math.abs(after.up - before.up)).toBeLessThanOrEqual(1);
+  expect(cardboard.errors).toEqual([]);
+});
+
 test("rewinds and goes forward with a gamepad", async ({ cardboard }, info) => {
   cardboard.source = "ordinary.webm";
   await cardboard.open();

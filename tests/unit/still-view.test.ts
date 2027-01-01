@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { aboutX, aboutY, DEGREES, multiply, offsetFrom, type Quaternion } from "../../src/quaternion.ts";
-import { StillView } from "../../src/still-view.ts";
+import {
+  aboutX,
+  aboutY,
+  aboutZ,
+  DEGREES,
+  inverse,
+  multiply,
+  offsetFrom,
+  type Quaternion,
+  toward,
+} from "../../src/quaternion.ts";
+import { StillView, turnFrom } from "../../src/still-view.ts";
 
 const AHEAD: Quaternion = [0, 0, 0, 1];
 const facing = (left: number, up: number) => multiply(aboutY(left * DEGREES), aboutX(up * DEGREES));
@@ -29,5 +39,28 @@ describe("keeping the view still", () => {
     view.release();
     expect(run(view, facing(30, 0), 600, 500).at(-1)?.left).toBeCloseTo(30);
     expect(view.active).toBe(false);
+  });
+
+  it("doesn't take turning a tilted or leaning head for looking up or down", () => {
+    for (const pitch of [-30, 0, 40]) {
+      for (const lean of [-12, 0, 12]) {
+        const ahead = multiply(aboutX(pitch * DEGREES), aboutZ(lean * DEGREES));
+        for (const turn of [-35, -15, 15, 35]) {
+          const aboutVertical = multiply(aboutY(turn * DEGREES), ahead);
+          const aboutNeck = multiply(ahead, aboutY(turn * DEGREES));
+          for (const head of [aboutVertical, toward(aboutVertical, aboutNeck, 0.5), aboutNeck]) {
+            expect(Math.abs(turnFrom(ahead, head).up)).toBeLessThan(0.5);
+            const view = new StillView();
+            view.look(ahead, 0);
+            view.hold(ahead);
+            for (let at = 16; at < 500; at += 16) view.look(head, at);
+            const { left, up } = offsetFrom([0, 0, 0, 1], multiply(inverse(ahead), view.look(head, 500)));
+            expect(Math.hypot(left, up)).toBeLessThan(0.5);
+          }
+        }
+        expect(Math.abs(turnFrom(ahead, multiply(ahead, aboutX(-20 * DEGREES))).up + 20)).toBeLessThan(1);
+      }
+    }
+    expect(turnFrom(AHEAD, facing(30, -5)).up).toBeCloseTo(0);
   });
 });

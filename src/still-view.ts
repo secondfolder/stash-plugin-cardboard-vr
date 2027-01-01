@@ -1,7 +1,27 @@
-import { aboutX, DEGREES, multiply, offsetFrom, type Quaternion, toward } from "./quaternion.ts";
+import { aboutX, DEGREES, forward, multiply, offsetFrom, type Quaternion, toward } from "./quaternion.ts";
 
 /** Long enough not to be a jump */
 const EASE_MS = 350;
+
+/** Turning the head dips it a little too. This much is ignored for each degree it's turned, up to so many degrees */
+const DIP = 0.25;
+const MOST_DIP = 8;
+
+const elevation = (head: Quaternion) => Math.asin(Math.max(-1, Math.min(1, forward(head)[1]))) / DEGREES;
+
+/**
+ * How far the head has been turned to the left, and up, in degrees, without taking turning for looking up or down.
+ *
+ * A head that's tilted or leaning turns about the vertical, or its own neck, or something in between. About one of them,
+ * it goes up or down as the other has it. So only what both agree on counts.
+ */
+export function turnFrom(ahead: Quaternion, head: Quaternion): { left: number; up: number } {
+  const { left, up } = offsetFrom(ahead, head);
+  const byGravity = elevation(head) - elevation(ahead);
+  const agreed = up * byGravity > 0 ? Math.min(Math.abs(up), Math.abs(byGravity)) : 0;
+  const dip = Math.min(MOST_DIP, DIP * Math.abs(left));
+  return { left, up: Math.sign(up) * Math.max(0, agreed - dip) };
+}
 
 /** Keeps the view from turning sideways with the head for a while, such as when that's being used for something else */
 export class StillView {
@@ -40,7 +60,7 @@ export class StillView {
     this.lastAt = now;
     if (!this.ahead) return head;
     this.still = Math.max(0, Math.min(1, this.still + (this.held ? elapsed : -elapsed)));
-    const ahead = multiply(this.ahead, aboutX(offsetFrom(this.ahead, head).up * DEGREES));
+    const ahead = multiply(this.ahead, aboutX(turnFrom(this.ahead, head).up * DEGREES));
     if (!this.held && this.still === 0) this.ahead = undefined;
     return toward(head, ahead, this.still * this.still * (3 - 2 * this.still));
   }

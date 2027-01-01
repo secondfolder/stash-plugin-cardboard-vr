@@ -4,8 +4,8 @@ import { GamepadControls } from "./gamepad.ts";
 import type { IconName } from "./icons.ts";
 import { type Action, clock, HEIGHT, type Page, Stare, tileAt, tilesFor, timelineAt, WIDTH } from "./menu.ts";
 import { Panel } from "./panel.ts";
-import { offsetFrom, type Quaternion } from "./quaternion.ts";
-import { StillView } from "./still-view.ts";
+import type { Quaternion } from "./quaternion.ts";
+import { StillView, turnFrom } from "./still-view.ts";
 import { findParts } from "./three-parts.ts";
 import type { VideoActions } from "./video-actions.ts";
 import { type Vr, warnOnce } from "./vr-internals.ts";
@@ -206,7 +206,7 @@ export class HeadControls {
   }
 
   private wind(head: Quaternion, now: number): void {
-    const { left, up } = offsetFrom(this.openedFrom, head);
+    const { left, up } = turnFrom(this.openedFrom, head);
     const wanted = up < LOOKING_DOWN ? 1 : speedFor(-left);
     if (speedFor(-left) === 1) this.windReady = true;
     const speed = this.windReady ? wanted : 1;

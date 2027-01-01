@@ -264,16 +264,20 @@ export class CardboardPage {
     await this.moveHead({ to: [left, up], ms: 180 }, { to: [0, 0], ms: 180 }, { to: [0, 0], ms: 400 });
   }
 
-  /** Looks at one of the menu's tiles for long enough to choose it, given the menu was opened looking straight ahead */
-  async stareAt(menu: MenuPage, label: string, status: Partial<Status> = {}, ms = 1300): Promise<void> {
+  /**
+   * Looks at one of the menu's tiles for long enough to choose it
+   *
+   * @param up Where the head was facing when the menu was opened, in degrees above straight ahead
+   */
+  async stareAt(menu: MenuPage, label: string, status: Partial<Status> = {}, ms = 1300, up = 0): Promise<void> {
     const all = { paused: false, muted: true, hasNext: false, hasPrevious: false, hasMarkers: false, ...status };
     const tile = tilesFor(menu, all).find((tile) => tile.label === label);
     if (!tile) throw new Error(`The menu has no ${label}`);
     const unit = Math.tan((25 * Math.PI) / 180) / (WIDTH / 2);
     const [x, y] = [(tile.x + tile.width / 2 - WIDTH / 2) * unit, (HEIGHT / 2 - tile.y - tile.height / 2) * unit];
     const degrees = (angle: number) => (angle * 180) / Math.PI;
-    const to: [number, number] = [degrees(Math.atan(-x)), degrees(Math.atan(y / Math.hypot(x, 1)))];
-    await this.moveHead({ to: [0, 0], ms: 400 }, { to, ms: 500 }, { to, ms });
+    const to: [number, number] = [degrees(Math.atan(-x)), up + degrees(Math.atan(y / Math.hypot(x, 1)))];
+    await this.moveHead({ to: [0, up], ms: 400 }, { to, ms: 500 }, { to, ms });
   }
 
   /** Pushes a gamepad's right stick, from -1 to 1, right and down. There's a gamepad from then on */
