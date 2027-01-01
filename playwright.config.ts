@@ -11,8 +11,9 @@ export default defineConfig<object, { libraries: Libraries }>({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   workers: 2,
-  timeout: 20_000,
-  expect: { timeout: 7_000 },
+  // Only for what never finishes. How long the tests take depends on how busy the computer is, which mustn't fail them
+  timeout: 300_000,
+  expect: { timeout: 60_000 },
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : [["list"]],
   use: {
     browserName: "webkit",

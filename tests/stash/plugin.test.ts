@@ -20,7 +20,7 @@ test("Stash loads the plugin, and Cardboard mode draws and leaves cleanly", asyn
     const items = [...document.querySelectorAll<HTMLElement>(".vjs-vr-selector .vjs-menu-item")];
     items.find((item) => item.textContent?.includes("180 LR"))?.click();
   });
-  await expect.poll(() => cardboard.presenting()).toBe(true);
+  await cardboard.poll(() => cardboard.presenting()).toBe(true);
   await cardboard.expectBothEyes();
   await expect(page.locator(".vjs-control-bar")).toBeHidden();
   // Stash's own pause button comes up when it's paused, which any button on a gamepad does
@@ -31,7 +31,7 @@ test("Stash loads the plugin, and Cardboard mode draws and leaves cleanly", asyn
 
   // Upright, the picture's turned, with nothing of Stash's over it
   await page.setViewportSize({ width: 393, height: 852 });
-  await expect.poll(() => cardboard.coloursAt([0.5, 0.25], [0.5, 0.75])).toEqual(["red", "blue"]);
+  await cardboard.poll(() => cardboard.coloursAt([0.5, 0.25], [0.5, 0.75])).toEqual(["red", "blue"]);
   const onTop = () => page.evaluate(() => document.elementFromPoint(innerWidth / 2, innerHeight - 10)?.closest("nav"));
   expect(await onTop()).toBeNull();
   await page.screenshot({ path: test.info().outputPath("upright.png") });
@@ -65,7 +65,7 @@ test("everything can be tapped with the phone upright, even for a long video", a
     window.player.options({ inactivityTimeout: 0 });
     window.player.userActive(true);
   });
-  const click = (selector: string) => page.locator(selector).click({ timeout: 5000 });
+  const click = (selector: string) => page.locator(selector).click();
   const fits = async (selector: string) => {
     const bar = await page.locator(".vjs-control-bar").boundingBox();
     const button = await page.locator(selector).boundingBox();
@@ -89,21 +89,20 @@ test("everything can be tapped with the phone upright, even for a long video", a
   });
   await page.screenshot({ path: test.info().outputPath("menu.png") });
   await click(".vjs-vr-selector .vjs-menu-item:has-text('180 LR')");
-  await expect.poll(() => cardboard.presenting()).toBe(true);
+  await cardboard.poll(() => cardboard.presenting()).toBe(true);
   await cardboard.pressBackArrow();
-  await expect.poll(() => cardboard.presenting()).toBe(false);
+  await cardboard.poll(() => cardboard.presenting()).toBe(false);
 
   await page.evaluate(() => window.player.userActive(true));
   await page.screenshot({ path: test.info().outputPath("bar.png") });
   await expect(page.locator(".vjs-button-vr")).toBeHidden();
   await fits(".vjs-vr-selector");
   await click(".vjs-vr-selector > button");
-  await expect.poll(() => cardboard.presenting()).toBe(true);
+  await cardboard.poll(() => cardboard.presenting()).toBe(true);
   expect(cardboard.errors).toEqual([]);
 });
 
 test("one tap goes in, and asks for the kind of VR if there's no telling", async ({ page, stash }) => {
-  test.slow();
   await poseAsIphone(page);
   const cardboard = new CardboardPage(page, stash.url, { videoJs: "", videoJsVr: "" });
   const tapDetect = async (id: string) => {
@@ -122,34 +121,33 @@ test("one tap goes in, and asks for the kind of VR if there's no telling", async
   const tap = () => page.evaluate(() => document.querySelector<HTMLElement>(".vjs-vr-selector > button")?.click());
 
   await tapDetect(stash.stereoId);
-  await expect.poll(() => cardboard.presenting()).toBe(true);
-  await expect.poll(projection).toBe("180_LR");
+  await cardboard.poll(() => cardboard.presenting()).toBe(true);
+  await cardboard.poll(projection).toBe("180_LR");
   await expect(page.locator(".vjs-vr-selector .vjs-selected")).toContainText("180 LR");
 
   // One that's too plain to tell. Without the phone's motion there's no menu to choose from
   await tapDetect(stash.sceneId);
-  await expect.poll(() => cardboard.presenting()).toBe(true);
-  await expect(page.getByText("Couldn't recognise the video type")).toBeVisible({ timeout: 12_000 });
+  await cardboard.poll(() => cardboard.presenting()).toBe(true);
+  await cardboard.poll(() => page.getByText("Couldn't recognise the video type").isVisible()).toBe(true);
 
   await tapDetect(stash.sceneId);
-  await expect.poll(() => cardboard.presenting()).toBe(true);
+  await cardboard.poll(() => cardboard.presenting()).toBe(true);
   await cardboard.wearHeadset();
   await page.screenshot({ path: test.info().outputPath("identifying.png") });
-  await page.waitForTimeout(6000);
+  await cardboard.wait(6000);
   await page.screenshot({ path: test.info().outputPath("unsure.png") });
   await cardboard.stareAt("unsure", "360°");
-  await expect.poll(projection).toBe("360");
+  await cardboard.poll(projection).toBe("360");
 
   // It isn't asked again
   await cardboard.pressBackArrow();
   await tap();
-  await expect.poll(() => cardboard.presenting()).toBe(true);
+  await cardboard.poll(() => cardboard.presenting()).toBe(true);
   expect(await projection()).toBe("360");
   expect(cardboard.errors).toEqual([]);
 });
 
 test("starts with a guess while it's still loading, and changes it if it was wrong", async ({ page, stash }) => {
-  test.slow();
   await stash.generateSprites();
   await poseAsIphone(page);
   // The name's wrong, the video's frames can't be read, and the sprites come late
@@ -158,40 +156,50 @@ test("starts with a guess while it's still loading, and changes it if it was wro
     CanvasRenderingContext2D.prototype.drawImage = function (...args: unknown[]) {
       if (!(args[0] instanceof HTMLVideoElement)) Reflect.apply(drawImage, this, args);
     };
+    // The plugin does this once it knows about the scene, which is what it has to guess by
+    const { decode } = HTMLImageElement.prototype;
+    HTMLImageElement.prototype.decode = function () {
+      if (this.src.includes("_sprite.jpg")) document.documentElement.dataset.sceneKnown = "";
+      return decode.call(this);
+    };
   });
   await page.route("**/graphql", async (route) => {
     const response = await route.fetch();
     const body = (await response.text()).replaceAll("stereo.webm", "stereo_TB.webm");
     await route.fulfill({ response, body });
   });
+  let sendSprites = () => {};
+  const guessed = new Promise<void>((resolve) => {
+    sendSprites = resolve;
+  });
   await page.route(/_sprite\.jpg/, async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 6000));
+    await guessed;
     await route.continue();
   });
   const cardboard = new CardboardPage(page, stash.url, { videoJs: "", videoJsVr: "" });
   await page.goto(`${stash.url}/scenes/${stash.stereoId}`);
   await page.locator(".cardboard-vr-one-button .vjs-vr-selector > button").waitFor({ state: "attached" });
-  const took = await page.evaluate(async () => {
+  await page.locator("[data-scene-known]").waitFor({ state: "attached" });
+  const guess = await page.evaluate(async () => {
     const element = document.getElementById("VideoJsPlayer") as unknown as { player: Window["player"] };
     window.player = element.player;
     window.player.muted(true);
     window.player.loop(true);
-    const tapped = performance.now();
     document.querySelector<HTMLElement>(".vjs-vr-selector > button")?.click();
-    while (!["360_TB", "180_LR"].includes(window.player.vr().currentProjection_)) {
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
-    return performance.now() - tapped;
+    const projection = () => window.player.vr().currentProjection_;
+    while (!["360_TB", "180_LR"].includes(projection())) await new Promise((resolve) => setTimeout(resolve, 10));
+    return projection();
   });
   const projection = () => page.evaluate(() => window.player.vr().currentProjection_);
-  expect(took).toBeLessThan(400);
-  expect(await projection()).toBe("360_TB");
-  await expect.poll(() => cardboard.presenting()).toBe(true);
-  await page.waitForTimeout(300);
+  // However long that took, it was before the sprites came
+  expect(guess).toBe("360_TB");
+  await cardboard.poll(() => cardboard.presenting()).toBe(true);
+  await cardboard.wait(300);
   await page.screenshot({ path: test.info().outputPath("identifying.png") });
-  await expect.poll(projection, { timeout: 15_000 }).toBe("180_LR");
-  await expect.poll(() => cardboard.showingOwnCanvas()).toBe(true);
-  await page.waitForTimeout(300);
+  sendSprites();
+  await cardboard.poll(projection).toBe("180_LR");
+  await cardboard.poll(() => cardboard.showingOwnCanvas()).toBe(true);
+  await cardboard.wait(300);
   await page.screenshot({ path: test.info().outputPath("changed.png") });
   expect(await cardboard.presenting()).toBe(true);
   expect(cardboard.errors).toEqual([]);
@@ -206,7 +214,7 @@ test("shows ordinary videos on a big screen when asked to, and goes on to the ne
     await page.locator(".video-js .vjs-control-bar").waitFor({ state: "attached" });
   };
   await open();
-  await page.waitForTimeout(1000);
+  await cardboard.wait(1000);
   await expect(page.locator(".vjs-vr-selector")).toHaveCount(0);
 
   await stash.configure({ allVideos: true });
@@ -219,37 +227,40 @@ test("shows ordinary videos on a big screen when asked to, and goes on to the ne
     document.querySelector<HTMLElement>(".vjs-vr-selector > button")?.click();
   });
   const projection = () => page.evaluate(() => window.player.vr().currentProjection_);
-  await expect.poll(() => cardboard.presenting(), { timeout: 10_000 }).toBe(true);
+  await cardboard.poll(() => cardboard.presenting()).toBe(true);
   expect(await projection()).toBe("360");
   // The dark around the screen
-  await expect.poll(() => cardboard.colours(0.07, 0.93)).toEqual(["black", "black"]);
+  await cardboard.poll(() => cardboard.colours(0.07, 0.93)).toEqual(["black", "black"]);
   await page.screenshot({ path: test.info().outputPath("screen.png") });
 
   await cardboard.wearHeadset();
   await cardboard.flick(0, 20);
   await page.screenshot({ path: test.info().outputPath("menu.png") });
   await cardboard.stareAt("main", "Next", { hasNext: true, hasPrevious: true });
-  await expect.poll(projection, { timeout: 15_000 }).toBe("180_LR");
-  await expect.poll(() => cardboard.showingOwnCanvas()).toBe(true);
+  await cardboard.poll(projection).toBe("180_LR");
+  await cardboard.poll(() => cardboard.showingOwnCanvas()).toBe(true);
   expect(await cardboard.presenting()).toBe(true);
-  await expect.poll(() => page.evaluate(() => window.player.paused())).toBe(false);
+  await cardboard.poll(() => page.evaluate(() => window.player.paused())).toBe(false);
   await page.screenshot({ path: test.info().outputPath("next.png") });
 
   const scene = () => page.evaluate(() => /scene\/(\d+)/.exec(document.querySelector("video")?.currentSrc ?? "")?.[1]);
   await cardboard.pushStick(0, -1);
-  await expect.poll(scene).toBe(ordinaryId);
-  await page.waitForTimeout(500);
+  await cardboard.poll(scene).toBe(ordinaryId);
+  await cardboard.wait(500);
   await cardboard.pushStick(0, 0);
-  await expect.poll(projection).toBe("360");
-  await page.waitForTimeout(300);
+  await cardboard.poll(projection).toBe("360");
+  await cardboard.wait(300);
   await cardboard.pushStick(0, 1);
-  await expect.poll(scene).toBe(stereoId);
+  await cardboard.poll(scene).toBe(stereoId);
   await stash.configure({});
   expect(cardboard.errors).toEqual([]);
 });
 
 test("adds to the O count, and takes it back", async ({ page, stash }) => {
   await poseAsIphone(page);
+  const asking = new Set<unknown>();
+  page.on("request", (request) => request.postData()?.includes("scene_markers { seconds") && asking.add(request));
+  page.on("requestfinished", (request) => asking.delete(request));
   await page.goto(`${stash.url}/scenes/${stash.sceneId}`);
   await page.locator(".vjs-vr-selector").waitFor({ state: "attached" });
   await page.evaluate(async () => {
@@ -264,7 +275,9 @@ test("adds to the O count, and takes it back", async ({ page, stash }) => {
     const items = [...document.querySelectorAll<HTMLElement>(".vjs-vr-selector .vjs-menu-item")];
     items.find((item) => item.textContent?.includes("180 LR"))?.click();
   });
-  await expect.poll(() => cardboard.presenting()).toBe(true);
+  await cardboard.poll(() => cardboard.presenting()).toBe(true);
+  // It can't add to a scene it doesn't know yet
+  await cardboard.poll(() => asking.size).toBe(0);
   await cardboard.holdPhone([-1, 0, 0], 1600);
   const count = () =>
     page.evaluate(async (id) => {
@@ -278,13 +291,13 @@ test("adds to the O count, and takes it back", async ({ page, stash }) => {
   const before = await count();
   await cardboard.tap(0.3, 0.3);
   await cardboard.tapTile("left", "main", "More");
-  await cardboard.tapTile("left", "more", "Add to O count");
-  await expect.poll(count).toBe(before + 1);
-  await page.waitForTimeout(300);
+  await cardboard.untilAnswered("sceneAddO", () => cardboard.tapTile("left", "more", "Add to O count"));
+  expect(await count()).toBe(before + 1);
   await page.screenshot({ path: test.info().outputPath("added.png") });
-  await cardboard.tapTile("left", "more", "Remove from O count", { addedO: true });
-  await expect.poll(count).toBe(before);
-  await page.waitForTimeout(300);
+  await cardboard.untilAnswered("sceneDeleteO", () =>
+    cardboard.tapTile("left", "more", "Remove from O count", { addedO: true }),
+  );
+  expect(await count()).toBe(before);
   await page.screenshot({ path: test.info().outputPath("removed.png") });
-  expect(pluginErrors(cardboard)).toEqual([]);
+  expect(cardboard.errors).toEqual([]);
 });

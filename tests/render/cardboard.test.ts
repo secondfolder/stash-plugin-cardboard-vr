@@ -12,10 +12,10 @@ test("shows colours as they are in the video, and in the menu", async ({ cardboa
   await cardboard.open();
   await cardboard.chooseAndEnter("180_LR");
   await cardboard.wearHeadset();
-  await expect.poll(() => cardboard.brightness(0.25, 0.3)).toBeCloseTo(64, -1);
+  await cardboard.poll(() => cardboard.brightness(0.25, 0.3)).toBeCloseTo(64, -1);
   await cardboard.tap(0.3, 0.3);
   // Between the words and the edge of the tile for pausing, which is nearly black
-  await expect.poll(() => cardboard.brightness(0.297, 0.445)).toBeLessThan(45);
+  await cardboard.poll(() => cardboard.brightness(0.297, 0.445)).toBeLessThan(45);
   expect(cardboard.errors).toEqual([]);
 });
 
@@ -51,7 +51,7 @@ test("keeps going when the video changes", async ({ cardboard }) => {
   const page = await cardboard.pageState();
   await cardboard.enter();
   await cardboard.setSource();
-  await expect.poll(() => cardboard.showingOwnCanvas()).toBe(true);
+  await cardboard.poll(() => cardboard.showingOwnCanvas()).toBe(true);
   await cardboard.expectBothEyes();
 
   await cardboard.pressBackArrow();
@@ -64,7 +64,7 @@ test("keeps going when another projection is chosen", async ({ cardboard }) => {
   await cardboard.open();
   await cardboard.chooseAndEnter("360");
   await cardboard.choose("180_LR");
-  await expect.poll(() => cardboard.showingOwnCanvas()).toBe(true);
+  await cardboard.poll(() => cardboard.showingOwnCanvas()).toBe(true);
   await cardboard.expectBothEyes();
   expect(cardboard.errors).toEqual([]);
 });
@@ -74,7 +74,7 @@ test("leaves Cardboard mode when the projection is turned off", async ({ cardboa
   const page = await cardboard.pageState();
   await cardboard.chooseAndEnter("180_LR");
   await cardboard.choose("NONE");
-  await expect.poll(() => cardboard.presenting()).toBe(false);
+  await cardboard.poll(() => cardboard.presenting()).toBe(false);
   expect(await cardboard.pageState()).toEqual(page);
 
   await cardboard.chooseAndEnter("180_LR");
@@ -87,7 +87,7 @@ test("leaves Cardboard mode when the player goes away, and works in the next one
   const page = await cardboard.pageState();
   await cardboard.chooseAndEnter("180_LR");
   await cardboard.page.evaluate(() => window.player.dispose());
-  await expect.poll(() => cardboard.presenting()).toBe(false);
+  await cardboard.poll(() => cardboard.presenting()).toBe(false);
   expect(await cardboard.pageState()).toEqual(page);
 
   await cardboard.addPlayer();
@@ -104,7 +104,7 @@ test("goes into Cardboard mode by itself only when a different kind of VR is cho
   await cardboard.pressBackArrow();
   await cardboard.setSource();
   await cardboard.choose("180_LR");
-  await cardboard.page.waitForTimeout(500);
+  await cardboard.wait(500);
   expect(await cardboard.presenting()).toBe(false);
   await cardboard.chooseAndEnter("360");
   expect(cardboard.errors).toEqual([]);
@@ -114,24 +114,26 @@ test("stays out of Cardboard mode when asked to", async ({ cardboard }) => {
   cardboard.settings = { stayOut: true };
   await cardboard.open();
   await cardboard.choose("180_LR");
-  await cardboard.page.waitForTimeout(500);
+  await cardboard.wait(500);
   expect(await cardboard.presenting()).toBe(false);
   expect(cardboard.errors).toEqual([]);
 });
 
 test("follows the head, and starts with the video straight ahead", async ({ cardboard }) => {
   await cardboard.open();
+  // Turned as soon as it can be, as it's only recentred for so long
+  const turned = cardboard.turnHead(120);
   await cardboard.chooseAndEnter("180_LR");
-  await cardboard.turnHead(120);
-  expect(await cardboard.cameraFacing()).toEqual({ left: 0, up: 0 });
+  await turned;
   // Once it's settled, and recentred for the last time
-  await cardboard.page.waitForTimeout(1400);
+  await cardboard.wait(1400);
+  expect(await cardboard.cameraFacing()).toEqual({ left: 0, up: 0 });
   await cardboard.turnHead(150, 20);
   expect(await cardboard.cameraFacing()).toEqual({ left: 30, up: 20 });
 
   await cardboard.setSource();
-  await expect.poll(() => cardboard.showingOwnCanvas()).toBe(true);
-  await expect.poll(() => cardboard.cameraFacing()).toEqual({ left: 30, up: 20 });
+  await cardboard.poll(() => cardboard.showingOwnCanvas()).toBe(true);
+  await cardboard.poll(() => cardboard.cameraFacing()).toEqual({ left: 30, up: 20 });
   expect(cardboard.errors).toEqual([]);
 });
 
@@ -139,16 +141,16 @@ test("drags a 180° video by its edge, and not a 360° one", async ({ cardboard 
   await cardboard.open();
   await cardboard.chooseAndEnter("180_LR");
   await cardboard.turnHead(0);
-  await cardboard.page.waitForTimeout(1400);
+  await cardboard.wait(1400);
   // Not by way of 90, which would look like having been dragged if the last turn hadn't been drawn yet
   for (let left = 0; left <= 120; left += 40) await cardboard.turnHead(left);
-  await expect.poll(async () => (await cardboard.cameraFacing()).left).toBe(90);
+  await cardboard.poll(async () => (await cardboard.cameraFacing()).left).toBe(90);
 
   await cardboard.choose("360");
-  await expect.poll(() => cardboard.showingOwnCanvas()).toBe(true);
-  await expect.poll(async () => (await cardboard.cameraFacing()).left).toBe(90);
+  await cardboard.poll(() => cardboard.showingOwnCanvas()).toBe(true);
+  await cardboard.poll(async () => (await cardboard.cameraFacing()).left).toBe(90);
   await cardboard.turnHead(160);
-  await expect.poll(async () => (await cardboard.cameraFacing()).left).toBe(130);
+  await cardboard.poll(async () => (await cardboard.cameraFacing()).left).toBe(130);
   expect(cardboard.errors).toEqual([]);
 });
 
@@ -188,7 +190,7 @@ test("uses the lens distance setting, and remembers a viewer chosen from the gea
   cardboard.settings = { lensDistance: 60 };
   await cardboard.pressBackArrow();
   await cardboard.enter();
-  await expect.poll(() => lenses(cardboard)).toMatchObject({ viewer: "CardboardVrCustom", apart: 0.06 });
+  await cardboard.poll(() => lenses(cardboard)).toMatchObject({ viewer: "CardboardVrCustom", apart: 0.06 });
   expect(cardboard.errors).toEqual([]);
 });
 
@@ -202,7 +204,6 @@ const UPRIGHT = { width: 393, height: 852 };
 const SIDEWAYS = { width: 852, height: 393 };
 
 test("turns the picture on an upright screen to suit how the phone's held", async ({ cardboard }, info) => {
-  test.slow();
   // Opened from the Home Screen, where the page starts below the status bar
   await cardboard.page.addInitScript(() => {
     Object.defineProperty(navigator, "standalone", { get: () => true });
@@ -298,7 +299,6 @@ test("stays as it was when the page turns upright from pointing straight up", as
 });
 
 test("shows an ordinary video on a big screen, chosen by staring at the menu", async ({ cardboard }, info) => {
-  test.slow();
   await cardboard.open();
   await cardboard.chooseAndEnter("180_LR");
   await cardboard.wearHeadset();
@@ -308,10 +308,10 @@ test("shows an ordinary video on a big screen, chosen by staring at the menu", a
   await cardboard.stareAt("more", "Video type");
   await cardboard.page.screenshot({ path: info.outputPath("kind.png") });
   await cardboard.stareAt("kind", "Big screen");
-  await expect.poll(() => cardboard.showingOwnCanvas()).toBe(true);
+  await cardboard.poll(() => cardboard.showingOwnCanvas()).toBe(true);
   await cardboard.moveHead({ to: [0, 0], ms: 300 });
   // Both halves of the video, in each eye
-  await expect.poll(() => cardboard.colours(0.2, 0.3, 0.7, 0.8)).toEqual(["red", "blue", "red", "blue"]);
+  await cardboard.poll(() => cardboard.colours(0.2, 0.3, 0.7, 0.8)).toEqual(["red", "blue", "red", "blue"]);
   await cardboard.page.screenshot({ path: info.outputPath("screen.png") });
 
   // Looking past its edge brings it along. This one's 70° wide, and its left half red
@@ -325,7 +325,7 @@ test("shows an ordinary video on a big screen, chosen by staring at the menu", a
 
   // It's only for VR. The page gets its ordinary video back
   await cardboard.pressBackArrow();
-  await expect.poll(() => cardboard.page.evaluate(() => window.player.vr().currentProjection_)).toBe("NONE");
+  await cardboard.poll(() => cardboard.page.evaluate(() => window.player.vr().currentProjection_)).toBe("NONE");
   expect(cardboard.errors).toEqual([]);
 });
 
@@ -394,6 +394,10 @@ test("closes the menu with its close button", async ({ cardboard }, info) => {
   expect(cardboard.errors).toEqual([]);
 });
 
+/** Whether it's going faster than it plays, by playing fast or by jumping along */
+const winding = (cardboard: CardboardPage) =>
+  cardboard.page.evaluate(() => window.player.playbackRate() > 1 || window.player.paused());
+
 test("rewinds and goes forward by looking to the side", async ({ cardboard }, info) => {
   cardboard.source = "ordinary.webm";
   await cardboard.open();
@@ -406,16 +410,17 @@ test("rewinds and goes forward by looking to the side", async ({ cardboard }, in
   await cardboard.keepStill(600);
   expect(await cardboard.page.evaluate(() => window.player.paused())).toBe(false);
   const started = await time();
-  await cardboard.moveHead({ to: [0, 0], ms: 400 }, { to: [-22, 0], ms: 300 }, { to: [-22, 0], ms: 2000 });
+  await cardboard.moveHead({ to: [0, 0], ms: 400 }, { to: [-22, 0], ms: 300 }, { to: [-22, 0], ms: 500 });
+  await cardboard.poll(() => winding(cardboard)).toBe(true);
+  await cardboard.poll(time).toBeGreaterThan(started + 4);
   // The view stays where it was
   expect((await cardboard.cameraFacing()).left).toBe(0);
   await cardboard.page.screenshot({ path: info.outputPath("wind.png") });
   // It goes on winding until the head's back in the middle
   await cardboard.moveHead({ to: [0, 0], ms: 300 });
   const furthest = await time();
-  expect(furthest - started).toBeGreaterThan(4);
-  await cardboard.moveHead({ to: [22, 0], ms: 300 }, { to: [22, 0], ms: 1200 });
-  expect(await time()).toBeLessThan(furthest - 2);
+  await cardboard.moveHead({ to: [22, 0], ms: 300 });
+  await cardboard.poll(time).toBeLessThan(furthest - 2);
   await cardboard.moveHead({ to: [0, 0], ms: 300 }, { to: [0, 0], ms: 500 });
   await cardboard.flick(0, 20);
   expect(await cardboard.page.evaluate(() => window.player.paused())).toBe(false);
@@ -437,7 +442,8 @@ test("keeps the view still while winding with the head tilted down", async ({ ca
   const time = () => cardboard.page.evaluate(() => window.player.currentTime());
   const started = await time();
   await cardboard.moveHead({ to: [-35, -25], ms: 500 }, { to: [-35, -25], ms: 1000 });
-  expect((await time()) - started).toBeGreaterThan(2.5);
+  await cardboard.poll(() => winding(cardboard)).toBe(true);
+  await cardboard.poll(time).toBeGreaterThan(started + 2.5);
   const after = await cardboard.cameraFacing();
   expect(Math.abs(after.left - before.left)).toBeLessThanOrEqual(1);
   expect(Math.abs(after.up - before.up)).toBeLessThanOrEqual(1);
@@ -450,12 +456,12 @@ test("rewinds and goes forward with a gamepad", async ({ cardboard }, info) => {
   await cardboard.chooseAndEnter("180_LR");
   const time = () => cardboard.page.evaluate(() => window.player.currentTime());
   await cardboard.pushStick(0.6, 0);
-  await expect.poll(time).toBeGreaterThan(10);
+  await cardboard.poll(time).toBeGreaterThan(10);
   await cardboard.page.screenshot({ path: info.outputPath("gamepad.png") });
   await cardboard.pushStick(-1, 0);
-  await expect.poll(time).toBeLessThan(2);
+  await cardboard.poll(time).toBeLessThan(2);
   await cardboard.pushStick(0.05, 0);
-  await expect.poll(() => cardboard.page.evaluate(() => window.player.paused())).toBe(false);
+  await cardboard.poll(() => cardboard.page.evaluate(() => window.player.paused())).toBe(false);
   expect(cardboard.errors).toEqual([]);
 });
 
@@ -467,10 +473,17 @@ test("jumps to a place on the timeline", async ({ cardboard }, info) => {
   await cardboard.flick(0, 20);
   await cardboard.stareAt("main", "Timeline", {}, 800);
   await cardboard.page.screenshot({ path: info.outputPath("aiming.png") });
+  // It plays on from there, for who knows how long before it's asked
+  const jumped = await cardboard.page.evaluateHandle(() => {
+    const to: number[] = [];
+    window.player.on("seeking", () => to.push(window.player.currentTime()));
+    return to;
+  });
   await cardboard.keepStill(900);
-  const time = await cardboard.page.evaluate(() => window.player.currentTime());
+  await cardboard.poll(() => jumped.evaluate((to) => to.length)).toBeGreaterThan(0);
+  const time = await jumped.evaluate((to) => to[0]);
   expect(time).toBeGreaterThan(19);
-  expect(time).toBeLessThan(24);
+  expect(time).toBeLessThan(22);
   // Only the timeline's left, and the ways out of it
   await cardboard.page.screenshot({ path: info.outputPath("timeline.png") });
   await cardboard.stareAt("timeline", "Back");
@@ -518,15 +531,14 @@ test("goes to the next and previous markers, and says what they are", async ({ c
   const time = () => cardboard.page.evaluate(() => window.player.currentTime());
   await cardboard.holdPhone([-1, 0, 0], 1600);
   const has = { hasMarkers: true, nextMarker: true, previousMarker: true };
-  await cardboard.tap(0.3, 0.3);
-  await cardboard.page.waitForTimeout(300);
+  await cardboard.untilAnswered("scene_markers", () => cardboard.tap(0.3, 0.3));
   await cardboard.page.screenshot({ path: info.outputPath("first.png") });
   // There isn't one yet, so it's greyed out
   await cardboard.tapTile("left", "main", "Previous marker", has);
   expect(await time()).toBe(600);
   await cardboard.tapTile("left", "main", "Next marker", has);
   expect(await time()).toBe(700);
-  await cardboard.page.waitForTimeout(200);
+  await cardboard.wait(200);
   await cardboard.page.screenshot({ path: info.outputPath("names.png") });
   await cardboard.tapTile("right", "main", "Next marker", has);
   expect(await time()).toBe(900);
@@ -625,7 +637,7 @@ for (const [way, size] of [
     await cardboard.tapTile("right", "main", "Pause");
     expect(await paused()).toBe(true);
     await cardboard.tapTile("right", "main", "Exit VR", { paused: true });
-    await expect.poll(() => cardboard.presenting()).toBe(false);
+    await cardboard.poll(() => cardboard.presenting()).toBe(false);
     expect(cardboard.errors).toEqual([]);
   });
 }
@@ -635,18 +647,18 @@ test("turns the menu and the timeline as the phone's spun", async ({ cardboard }
   const paused = () => cardboard.page.evaluate(() => window.player.paused());
   await cardboard.flick(0, 20);
   await cardboard.spinPhone(70);
-  await cardboard.page.waitForTimeout(900);
+  await cardboard.wait(900);
   await cardboard.page.screenshot({ path: info.outputPath("menu.png") });
   // It's where it would be if the phone hadn't been spun
   await cardboard.tapTile("left", "main", "Unmute");
   expect(await cardboard.page.evaluate(() => window.player.muted())).toBe(false);
   await cardboard.spinPhone(-40);
-  await cardboard.page.waitForTimeout(900);
+  await cardboard.wait(900);
   await cardboard.tapTile("right", "main", "Pause");
   expect(await paused()).toBe(true);
   await cardboard.tapTile("right", "main", "Timeline");
   expect(Math.abs((await time()) - 1800)).toBeLessThan(40);
-  await cardboard.page.waitForTimeout(300);
+  await cardboard.wait(300);
   await cardboard.page.screenshot({ path: info.outputPath("timeline.png") });
   expect(cardboard.errors).toEqual([]);
 });

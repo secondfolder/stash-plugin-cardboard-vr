@@ -22,7 +22,7 @@ export type Stash = {
 type Gql = <T>(query: string, variables?: object) => Promise<T>;
 
 async function until<T>(what: string, check: () => Promise<T | undefined | false>): Promise<T> {
-  const giveUpAt = Date.now() + 90_000;
+  const giveUpAt = Date.now() + 300_000;
   while (Date.now() < giveUpAt) {
     const result = await check().catch(() => undefined);
     if (result) return result;
@@ -113,7 +113,7 @@ export const test = base.extend<object, StashOptions & { stash: Stash }>({
         await rm(media, { recursive: true, force: true });
       }
     },
-    { scope: "worker", timeout: 240_000 },
+    { scope: "worker", timeout: 600_000 },
   ],
 });
 

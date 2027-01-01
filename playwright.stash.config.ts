@@ -7,8 +7,9 @@ export default defineConfig<object, StashOptions>({
   testDir: "./tests/stash",
   forbidOnly: !!process.env.CI,
   workers: 1,
-  timeout: 60_000,
-  expect: { timeout: 15_000 },
+  // Only for what never finishes. How long the tests take depends on how busy the computer is, which mustn't fail them
+  timeout: 300_000,
+  expect: { timeout: 60_000 },
   reporter: [["list"]],
   use: {
     browserName: "webkit",

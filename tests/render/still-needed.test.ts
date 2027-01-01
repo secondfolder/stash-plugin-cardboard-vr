@@ -10,7 +10,7 @@ test("without the plugin, drawing is broken only on newer versions of three.js",
     await cardboard.expectBothEyes();
     return;
   }
-  await expect.poll(() => cardboard.errors.join()).toContain("getInverse");
+  await cardboard.poll(() => cardboard.errors.join()).toContain("getInverse");
   expect(await cardboard.eyes()).not.toEqual({ left: "red", right: "blue" });
 });
 
@@ -22,7 +22,7 @@ test("without the plugin, colours are too pale only on newer versions of three.j
   await cardboard.open({ plugin: false });
   await cardboard.choose("180_LR");
   const expected = libraries.videoJsVr === "videojs-vr-1" ? 64 : 137;
-  await expect.poll(() => cardboard.brightness(0.25, 0.3)).toBeCloseTo(expected, -1);
+  await cardboard.poll(() => cardboard.brightness(0.25, 0.3)).toBeCloseTo(expected, -1);
 });
 
 test("without the plugin, the page can't scroll after leaving", async ({ cardboard, libraries }) => {
