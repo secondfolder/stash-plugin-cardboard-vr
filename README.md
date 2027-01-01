@@ -48,8 +48,6 @@ Or download the zip from the [latest release](https://github.com/secondfolder/st
 
 ![Going forward at 18 times the speed, with a timeline of how far through the video it is](docs/images/winding.webp)
 
-iPhones can't play backwards, and only so fast forwards, so it then jumps along instead.
-
 ### Ordinary videos
 
 They're shown on a big screen. Look past any of its edges to pull it along, and change its size under **More** in the menu.
