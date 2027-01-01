@@ -14,6 +14,16 @@ export function addGetInverse(vr: Vr): void {
 }
 
 /**
+ * Newer versions of three.js take pictures to be in linear light unless they're marked as sRGB, which videos and posters
+ * are, and then make everything sRGB as it's drawn. The VR library doesn't mark them, so they're made brighter a second
+ * time, and look pale. So have it draw colours as they are, as older versions do. Call before adding pictures of our own.
+ */
+export function keepColours({ renderer, videoTexture }: Vr): void {
+  if (renderer?.outputColorSpace === "srgb" && videoTexture?.colorSpace === "")
+    renderer.outputColorSpace = "srgb-linear";
+}
+
+/**
  * The VR library shows the poster until the video plays. If the poster loads after that, it stays over the video for good.
  * Call while the video's playing. Does nothing in versions without posters.
  */

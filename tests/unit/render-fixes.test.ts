@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { addGetInverse, guardVertexArray, showVideoNotPoster } from "../../src/render-fixes.ts";
+import { addGetInverse, guardVertexArray, keepColours, showVideoNotPoster } from "../../src/render-fixes.ts";
 import type { Display, Matrix4, Vr } from "../../src/vr-internals.ts";
 
 const vrWith = (matrix: object) => ({ camera: { matrixWorld: matrix } }) as unknown as Vr;
@@ -31,6 +31,22 @@ describe("addGetInverse", () => {
     Object.assign(Matrix.prototype, { getInverse });
     addGetInverse(vrWith(new Matrix()));
     expect((Matrix.prototype as { getInverse?: unknown }).getInverse).toBe(getInverse);
+  });
+});
+
+describe("keepColours", () => {
+  const after = (renderer: object, videoTexture: object) => {
+    keepColours({ renderer, videoTexture } as unknown as Vr);
+    return renderer;
+  };
+
+  it("stops colours that aren't marked from being changed", () => {
+    expect(after({ outputColorSpace: "srgb" }, { colorSpace: "" })).toEqual({ outputColorSpace: "srgb-linear" });
+  });
+
+  it("does nothing if the library marks them, or is too old to change them", () => {
+    expect(after({ outputColorSpace: "srgb" }, { colorSpace: "srgb" })).toEqual({ outputColorSpace: "srgb" });
+    expect(after({}, {})).toEqual({});
   });
 });
 

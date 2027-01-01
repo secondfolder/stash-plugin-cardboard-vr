@@ -13,6 +13,7 @@ Stash plays VR with [videojs-vr](https://github.com/blaineam/videojs-vr), which 
 - **Black screen.** The library calls `Matrix4.getInverse()`, which r183 doesn't have. The first frame throws and drawing stops.
 - **Blank right eye.** The display's lens correction (`submitFrame`) sets vertex attributes while three.js's vertex array object is bound, which corrupts the last thing three.js drew.
 - **A still picture over the video.** The library shows the poster until the video plays. If the poster loads later than that, nothing takes it away again.
+- **Pale colours.** r183 takes a picture to be in linear light unless it's marked as sRGB, and makes everything sRGB as it's drawn. The library doesn't mark the video or the poster, so they're made brighter twice. `keepColours` has the renderer draw colours as they are, and the menu's are then left unmarked too.
 
 `tests/render/still-needed.test.ts` fails if a library fixes these itself.
 

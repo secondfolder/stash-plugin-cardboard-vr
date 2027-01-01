@@ -436,6 +436,12 @@ export class CardboardPage {
     });
   }
 
+  /** How bright a grey is, so far across the screen and down it, from 0 to 255 */
+  async brightness(x: number, y: number): Promise<number> {
+    const { data, width, height } = PNG.sync.read(await this.page.screenshot());
+    return data[(Math.floor(height * y) * width + Math.floor(width * x)) * 4] ?? 0;
+  }
+
   /** The colours in the middle of the screen's left and right halves */
   async eyes(): Promise<{ left?: string; right?: string }> {
     const [left, right] = await this.colours(0.25, 0.75);

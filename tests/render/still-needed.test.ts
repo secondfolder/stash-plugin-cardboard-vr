@@ -14,6 +14,17 @@ test("without the plugin, drawing is broken only on newer versions of three.js",
   expect(await cardboard.eyes()).not.toEqual({ left: "red", right: "blue" });
 });
 
+test("without the plugin, colours are too pale only on newer versions of three.js", async ({
+  cardboard,
+  libraries,
+}) => {
+  cardboard.source = "grey.webm";
+  await cardboard.open({ plugin: false });
+  await cardboard.choose("180_LR");
+  const expected = libraries.videoJsVr === "videojs-vr-1" ? 64 : 137;
+  await expect.poll(() => cardboard.brightness(0.25, 0.3)).toBeCloseTo(expected, -1);
+});
+
 test("without the plugin, the page can't scroll after leaving", async ({ cardboard, libraries }) => {
   test.skip(libraries.videoJsVr === "videojs-vr-1", "Not needed: drawing works, so there's nothing to compare");
   await cardboard.open({ plugin: false });

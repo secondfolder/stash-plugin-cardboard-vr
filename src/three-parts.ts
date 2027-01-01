@@ -20,7 +20,7 @@ function classWith(thing: object, method: string): unknown {
 }
 
 /** Undefined if three.js has changed too much */
-export function findParts({ movieScreen: screen }: Vr): ThreeParts | undefined {
+export function findParts({ movieScreen: screen, videoTexture }: Vr): ThreeParts | undefined {
   if (!screen?.material?.isMeshBasicMaterial || !screen.material.map) return undefined;
   const MeshClass = screen.constructor;
   const Basic = screen.material.constructor as Constructor<Material, [object]>;
@@ -41,8 +41,8 @@ export function findParts({ movieScreen: screen }: Vr): ThreeParts | undefined {
       const map = new Picture(picture);
       map.generateMipmaps = false;
       map.minFilter = LINEAR;
-      // Newer versions would otherwise wash its colours out
-      if ("colorSpace" in map) map.colorSpace = "srgb";
+      // Its colours are to be treated as the video's are. See `keepColours`
+      if ("colorSpace" in map) map.colorSpace = videoTexture?.colorSpace;
       map.needsUpdate = true;
       const mesh = new MeshClass(geometry, new Basic({ map, transparent: true, depthTest: false, side: BOTH_SIDES }));
       mesh.frustumCulled = false;

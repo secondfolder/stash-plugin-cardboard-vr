@@ -36,7 +36,11 @@ export interface Vr {
   /** Made anew each time the VR player starts, and still set after it's been removed from the page */
   renderedCanvas?: HTMLCanvasElement;
   initialized_?: boolean;
-  videoTexture?: unknown;
+  videoTexture?: Texture;
+  renderer?: {
+    /** What colours are changed to as they're drawn. Newer versions only */
+    outputColorSpace?: string;
+  };
   /** The video's poster, which is shown instead of it until it plays. Newer versions only */
   posterTexture?: unknown;
   usingPoster?: boolean;

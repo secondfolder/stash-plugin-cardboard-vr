@@ -7,6 +7,18 @@ test("draws the left and right halves of the video, one to each eye", async ({ c
   expect(cardboard.errors).toEqual([]);
 });
 
+test("shows colours as they are in the video, and in the menu", async ({ cardboard }) => {
+  cardboard.source = "grey.webm";
+  await cardboard.open();
+  await cardboard.chooseAndEnter("180_LR");
+  await cardboard.wearHeadset();
+  await expect.poll(() => cardboard.brightness(0.25, 0.3)).toBeCloseTo(64, -1);
+  await cardboard.tap(0.3, 0.3);
+  // Between the words and the edge of the tile for pausing, which is nearly black
+  await expect.poll(() => cardboard.brightness(0.2805, 0.445)).toBeLessThan(45);
+  expect(cardboard.errors).toEqual([]);
+});
+
 test("goes back to how the page was, however Cardboard mode is left", async ({ cardboard }) => {
   cardboard.settings = { stayOut: true };
   await cardboard.open();

@@ -7,7 +7,7 @@ import { HeadTracker } from "./head-tracking.ts";
 import { askForMotion, motionMessage } from "./motion-permission.ts";
 import { coverScreen, fillWindowOnce, keepScreenOn, releaseWindow, showMessage, showOnlyVideo } from "./page-chrome.ts";
 import type { Quaternion } from "./quaternion.ts";
-import { addGetInverse, showVideoNotPoster } from "./render-fixes.ts";
+import { addGetInverse, keepColours, showVideoNotPoster } from "./render-fixes.ts";
 import { KIND_LABELS } from "./menu.ts";
 import { throughLens } from "./optics.ts";
 import { sceneOf } from "./scenes.ts";
@@ -328,6 +328,7 @@ export class PlayerSession {
   /** The VR player has started, or started again, with a new canvas */
   private started(): void {
     addGetInverse(this.vr);
+    keepColours(this.vr);
     const canvas = this.vr.renderedCanvas;
     if (canvas && !this.canvases.has(canvas)) {
       this.canvases.set(canvas, canvas.getAttribute("style"));
