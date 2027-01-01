@@ -250,3 +250,44 @@ test("shows ordinary videos on a big screen when asked to, and goes on to the ne
   await stash.configure({});
   expect(pluginErrors(cardboard)).toEqual([]);
 });
+
+test("adds to the O count, and takes it back", async ({ page, stash }) => {
+  await poseAsIphone(page);
+  await page.goto(`${stash.url}/scenes/${stash.sceneId}`);
+  await page.locator(".vjs-vr-selector").waitFor({ state: "attached" });
+  await page.evaluate(async () => {
+    const element = document.getElementById("VideoJsPlayer") as unknown as { player: Window["player"] };
+    window.player = element.player;
+    window.player.muted(true);
+    window.player.loop(true);
+    await window.player.play();
+  });
+  const cardboard = new CardboardPage(page, stash.url, { videoJs: "", videoJsVr: "" });
+  await page.evaluate(() => {
+    const items = [...document.querySelectorAll<HTMLElement>(".vjs-vr-selector .vjs-menu-item")];
+    items.find((item) => item.textContent?.includes("180 LR"))?.click();
+  });
+  await expect.poll(() => cardboard.presenting()).toBe(true);
+  await cardboard.holdPhone([-1, 0, 0], 1600);
+  const count = () =>
+    page.evaluate(async (id) => {
+      const response = await fetch("/graphql", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ query: `{ findScene(id: ${id}) { o_counter } }` }),
+      });
+      return (await response.json()).data.findScene.o_counter ?? 0;
+    }, stash.sceneId);
+  const before = await count();
+  await cardboard.tap(0.3, 0.3);
+  await cardboard.tapTile("left", "main", "More");
+  await cardboard.tapTile("left", "more", "Add to O count");
+  await expect.poll(count).toBe(before + 1);
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: test.info().outputPath("added.png") });
+  await cardboard.tapTile("left", "more", "Remove from O count", { addedO: true });
+  await expect.poll(count).toBe(before);
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: test.info().outputPath("removed.png") });
+  expect(pluginErrors(cardboard)).toEqual([]);
+});

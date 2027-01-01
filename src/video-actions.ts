@@ -1,3 +1,4 @@
+import { groupMarkers, type MarkerGroup, markerFrom } from "./markers.ts";
 import { loadScene, loadSprites, type SceneInfo, type SpriteSheet, sceneOf } from "./scenes.ts";
 import { graphql } from "./settings.ts";
 import type { Player } from "./vr-internals.ts";
@@ -11,6 +12,10 @@ export class VideoActions {
   private scene?: SceneInfo;
   private asked?: string;
   sprites?: SpriteSheet;
+  private markers: MarkerGroup[] = [];
+  /** Whether this has added to the scene's O count, so that it can be taken back */
+  addedO = false;
+  private changingO = false;
   private skipped = { minutes: 0, at: 0, direction: 1 };
 
   constructor(readonly player: Player) {}
@@ -23,11 +28,16 @@ export class VideoActions {
     this.asked = id;
     this.scene = undefined;
     this.sprites = undefined;
+    this.markers = [];
+    this.addedO = false;
     try {
       const scene = await loadScene(id);
+      if (this.asked !== id) return;
+      // Not after the sprites, which take longer
+      this.scene = scene;
+      this.markers = groupMarkers(scene?.scene_markers ?? []);
       const sprites = scene && (await loadSprites(scene));
       if (this.asked !== id) return;
-      this.scene = scene;
       this.sprites = sprites;
     } catch {
       this.asked = undefined;
@@ -44,7 +54,11 @@ export class VideoActions {
     return !!this.queue?.onPrevious;
   }
   get hasMarkers(): boolean {
-    return !!this.scene?.scene_markers.length;
+    return this.markers.length > 0;
+  }
+  /** @param direction 1 for the next one, -1 for the previous */
+  hasMarker(direction: 1 | -1): boolean {
+    return !!markerFrom(this.markers, this.player.currentTime(), direction);
   }
 
   next(): void {
@@ -77,23 +91,32 @@ export class VideoActions {
     return `${direction > 0 ? "+" : "−"}${minutes} min`;
   }
 
-  nextMarker(): string | undefined {
-    const now = this.player.currentTime();
-    const later = this.scene?.scene_markers.map(({ seconds }) => seconds).filter((seconds) => seconds > now + 1);
-    if (!later?.length) return "No more markers";
-    this.seek(Math.min(...later));
-    return undefined;
+  /** @returns What's there */
+  toMarker(direction: 1 | -1): string | undefined {
+    const marker = markerFrom(this.markers, this.player.currentTime(), direction);
+    if (!marker) return undefined;
+    this.seek(marker.seconds);
+    return marker.names.join(", ");
   }
 
-  async addO(): Promise<string> {
+  /** Adds to the O count, or takes back what this added. Without a time, Stash takes the latest away */
+  async toggleO(): Promise<string | undefined> {
     const { id } = this.scene ?? {};
     if (!id) return "Couldn't find the scene";
+    if (this.changingO) return undefined;
+    this.changingO = true;
+    const change = this.addedO ? "sceneDeleteO" : "sceneAddO";
     try {
-      const query = "mutation ($id: ID!) { sceneAddO(id: $id) { count } }";
-      const { sceneAddO } = await graphql<{ sceneAddO: { count: number } }>(query, { id });
-      return `O count: ${sceneAddO.count}`;
+      const result = await graphql<Record<string, { count: number }>>(
+        `mutation ($id: ID!) { ${change}(id: $id) { count } }`,
+        { id },
+      );
+      if (this.scene?.id === id) this.addedO = change === "sceneAddO";
+      return `O count: ${result[change]?.count}`;
     } catch {
-      return "Couldn't add to the O count";
+      return "Couldn't change the O count";
+    } finally {
+      this.changingO = false;
     }
   }
 }

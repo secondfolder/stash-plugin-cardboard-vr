@@ -78,6 +78,18 @@ export const ICONS = {
     fills: 0.75,
   },
 
+  // What's around the viewer: half a sphere, or a whole one, with a picture for each eye or without
+  half3d: ours(
+    "M1.500 17.500a10.500 10.500 0 0121 0M6.500 11.900H10l-2 2.300a1.700 1.700 0 11-1.800 2M13.500 11.900v5.600h1.500a2.800 2.800 0 000-5.600z",
+  ),
+  sphere3d: ours(
+    "M12 1.500a10.500 10.500 0 100 21 10.500 10.500 0 000-21zM6.500 9.200H10l-2 2.300a1.700 1.700 0 11-1.800 2M13.500 9.200v5.600h1.500a2.800 2.800 0 000-5.600z",
+  ),
+  sphere: ours(
+    "M12 1.500a10.500 10.500 0 100 21 10.500 10.500 0 000-21zM1.500 12h21M12 1.500c-6 6-6 15 0 21M12 1.500c6 6 6 15 0 21",
+  ),
+  before: ours("M15 5l-7 7 7 7"),
+  after: ours("M9 5l7 7-7 7"),
   timeline: ours("M2 12h20M10 7v10"),
   recentre: ours("M12 2v5M12 17v5M2 12h5M17 12h5M12 9a3 3 0 100 6 3 3 0 000-6z"),
   screen: ours("M2 5h20v12H2zM8 21h8"),

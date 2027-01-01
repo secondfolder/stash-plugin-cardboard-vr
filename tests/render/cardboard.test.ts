@@ -475,6 +475,58 @@ test("jumps to a place on the timeline", async ({ cardboard }, info) => {
   expect(cardboard.errors).toEqual([]);
 });
 
+test("goes to the next and previous markers, and says what they are", async ({ cardboard }, info) => {
+  await cardboard.open();
+  await cardboard.chooseAndEnter("180_LR");
+  const marker = (seconds: number, title: string, name = "Place") => ({ seconds, title, primary_tag: { name } });
+  await cardboard.page.route("**/graphql", (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          findScene: {
+            id: "1",
+            files: [],
+            paths: { sprite: null, vtt: null },
+            scene_markers: [marker(900, "", "Sunset"), marker(700, "Lake"), marker(701, "Boat"), marker(701, "Lake")],
+          },
+        },
+      },
+    }),
+  );
+  await cardboard.page.evaluate(() => {
+    const video = document.querySelector("video") as HTMLVideoElement;
+    Object.defineProperty(video, "currentSrc", { value: `${location.origin}/scene/1/stream` });
+    let time = 600;
+    Object.assign(window.player, {
+      duration: () => 3600,
+      currentTime: (to?: number) => {
+        time = to ?? time;
+        return time;
+      },
+    });
+  });
+  const time = () => cardboard.page.evaluate(() => window.player.currentTime());
+  await cardboard.holdPhone([-1, 0, 0], 1600);
+  const has = { hasMarkers: true, nextMarker: true, previousMarker: true };
+  await cardboard.tap(0.3, 0.3);
+  await cardboard.page.waitForTimeout(300);
+  await cardboard.page.screenshot({ path: info.outputPath("first.png") });
+  // There isn't one yet, so it's greyed out
+  await cardboard.tapTile("left", "main", "Previous marker", has);
+  expect(await time()).toBe(600);
+  await cardboard.tapTile("left", "main", "Next marker", has);
+  expect(await time()).toBe(700);
+  await cardboard.page.waitForTimeout(200);
+  await cardboard.page.screenshot({ path: info.outputPath("names.png") });
+  await cardboard.tapTile("right", "main", "Next marker", has);
+  expect(await time()).toBe(900);
+  await cardboard.tapTile("right", "main", "Next marker", has);
+  expect(await time()).toBe(900);
+  await cardboard.tapTile("left", "main", "Previous marker", has);
+  expect(await time()).toBe(700);
+  expect(cardboard.errors).toEqual([]);
+});
+
 for (const [way, size] of [
   ["sideways", SIDEWAYS],
   ["upright", UPRIGHT],

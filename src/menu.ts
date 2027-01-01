@@ -3,8 +3,9 @@ import type { Screening } from "./vr-kind.ts";
 
 /** What can be done from the menu */
 export type Action =
-  | { do: "pause" | "next" | "previous" | "recentre" | "exit" | "marker" | "o" | "mute" | "bigger" | "smaller" }
+  | { do: "pause" | "next" | "previous" | "recentre" | "exit" | "o" | "mute" | "bigger" | "smaller" }
   | { do: "open"; page: Page }
+  | { do: "marker"; direction: 1 | -1 }
   | { do: "wind" }
   | { do: "close" }
   | { do: "show"; as: Screening };
@@ -21,6 +22,8 @@ export type Tile = Box & {
   /** Whether to do it again for as long as it's looked at */
   repeats?: boolean;
   selected?: boolean;
+  /** Greyed out, as it can't be done just now */
+  disabled?: boolean;
   /** For getting out of the page, so it looks nothing like the others */
   leaves?: boolean;
 };
@@ -32,6 +35,11 @@ export type Status = {
   hasNext: boolean;
   hasPrevious: boolean;
   hasMarkers: boolean;
+  /** Whether there's one further on, and further back */
+  nextMarker: boolean;
+  previousMarker: boolean;
+  /** Whether the O count has been added to from here */
+  addedO: boolean;
   screening?: Screening;
 };
 
@@ -42,13 +50,21 @@ export const KIND_LABELS: Record<Screening, string> = {
   Screen: "Big screen",
 };
 
-export const WIDTH = 1024;
+const KIND_ICONS: Record<Screening, IconName> = {
+  "180 LR": "half3d",
+  "360 TB": "sphere3d",
+  "360 Mono": "sphere",
+  Screen: "screen",
+};
+
+export const WIDTH = 1280;
 export const HEIGHT = 768;
+/** How wide it looks */
+export const DEGREES_WIDE = 60;
 /** Above the tiles, for the back button. There's as much below them, for the close button */
 export const EDGE = 128;
 const GAP = 16;
-const COLUMNS = 4;
-const TILE_WIDTH = (WIDTH - GAP * (COLUMNS + 1)) / COLUMNS;
+const TILE_WIDTH = 236;
 const TILE_HEIGHT = 190;
 /** Between the rows, where nothing happens, so there's room for the time or a title. It's what's looked at as the menu opens */
 export const MIDDLE: Box = {
@@ -57,21 +73,22 @@ export const MIDDLE: Box = {
   width: WIDTH,
   height: HEIGHT - 2 * (EDGE + GAP + TILE_HEIGHT),
 };
-export const TIMELINE: Box = { x: 72, y: EDGE + 270, width: WIDTH - 144, height: 28 };
+export const TIMELINE: Box = { x: (WIDTH - 880) / 2, y: EDGE + 270, width: 880, height: 28 };
 /** The timeline is easier to look at than its line is high */
 const TIMELINE_REACH = 45;
 
 type Item = Omit<Tile, keyof Box> | undefined;
 
-/** Each row is centred, however many tiles it turns out to have */
+/** Each row is centred, however many tiles it turns out to have. They get narrower if they have to, to fit */
 function row(items: Item[], y: number): Tile[] {
   const shown = items.filter((item) => item !== undefined);
-  const left = (WIDTH - shown.length * (TILE_WIDTH + GAP) + GAP) / 2;
+  const width = Math.min(TILE_WIDTH, (WIDTH - GAP) / shown.length - GAP);
+  const left = (WIDTH - shown.length * (width + GAP) + GAP) / 2;
   return shown.map((item, i) => ({
     ...item,
-    x: left + i * (TILE_WIDTH + GAP),
+    x: left + i * (width + GAP),
     y,
-    width: TILE_WIDTH,
+    width,
     height: TILE_HEIGHT,
   }));
 }
@@ -103,14 +120,26 @@ export function tilesFor(page: Page, status: Status): Tile[] {
 function choicesFor(page: Page, status: Status): Tile[] {
   const { screening } = status;
   if (page === "main") {
+    const marker = (direction: 1 | -1, there: boolean): Item =>
+      status.hasMarkers
+        ? {
+            label: direction === 1 ? "Next marker" : "Previous marker",
+            icon: direction === 1 ? ["marker", "after"] : ["before", "marker"],
+            action: { do: "marker", direction },
+            repeats: true,
+            disabled: !there,
+          }
+        : undefined;
     return place(
       [
+        marker(-1, status.previousMarker),
         status.hasPrevious ? { label: "Previous", icon: "previous", action: { do: "previous" } } : undefined,
         { label: "Fast / rewind", icon: ["rewind", "forward"], action: { do: "wind" } },
         status.paused
           ? { label: "Play", icon: "play", action: { do: "pause" } }
           : { label: "Pause", icon: "pause", action: { do: "pause" } },
         status.hasNext ? { label: "Next", icon: "next", action: { do: "next" } } : undefined,
+        marker(1, status.nextMarker),
       ],
       [
         { label: "Exit VR", icon: "exit", action: { do: "exit" } },
@@ -132,17 +161,14 @@ function choicesFor(page: Page, status: Status): Tile[] {
       ],
       [
         { label: "Video type", icon: "kind", action: { do: "open", page: "kind" } },
-        { label: "Add to O count", icon: "o", action: { do: "o" } },
-        status.hasMarkers
-          ? { label: "Next marker", icon: "marker", action: { do: "marker" }, repeats: true }
-          : undefined,
+        { label: status.addedO ? "Remove from O count" : "Add to O count", icon: "o", action: { do: "o" } },
       ],
     );
   }
   if (page === "kind" || page === "unsure") {
     const show = (as: Screening): Item => ({
       label: KIND_LABELS[as],
-      icon: as === "Screen" ? "screen" : "kind",
+      icon: KIND_ICONS[as],
       action: { do: "show", as },
       selected: as === screening,
     });

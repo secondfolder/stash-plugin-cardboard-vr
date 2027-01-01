@@ -6,6 +6,7 @@ import type { Screening } from "./vr-kind.ts";
 const FONT = "-apple-system, sans-serif";
 const TILE = "rgb(28 34 40 / 92%)";
 const TILE_LOOKED_AT = "rgb(56 104 168 / 96%)";
+const DISABLED = "rgb(255 255 255 / 30%)";
 const SELECTED = "#6db3ff";
 const LEAVE = "rgb(240 243 246 / 96%)";
 const LEAVE_LOOKED_AT = "white";
@@ -142,14 +143,34 @@ function drawLeaving(context: CanvasRenderingContext2D, tile: Tile, lookedAt: bo
   if (lookedAt) drawProgress(context, tile, progress);
 }
 
-function drawTitle(context: CanvasRenderingContext2D, title: string): void {
-  context.font = `600 40px ${FONT}`;
-  const width = Math.min(WIDTH, context.measureText(title).width + 90);
-  context.fillStyle = TILE;
+/** Smaller if it has to be to fit, or on two lines if that would make it too small */
+function label(context: CanvasRenderingContext2D, tile: Tile, colour: string): void {
+  const room = tile.width - 20;
+  const [x, y] = [tile.x + tile.width / 2, tile.y + tile.height / 2 + (tile.icon ? 42 : -6)];
+  const fits = (words: string, size: number) => {
+    context.font = `600 ${size}px ${FONT}`;
+    return Math.min(1, room / context.measureText(words).width);
+  };
+  const scale = fits(tile.label, 34);
+  if (scale > 0.85) return text(context, tile.label, x, y, 34 * scale, colour);
+  const words = tile.label.split(" ");
+  const half = Math.ceil(words.length / 2);
+  const lines = [words.slice(0, half).join(" "), words.slice(half).join(" ")];
+  const size = 30 * Math.min(...lines.map((line) => fits(line, 30)));
+  lines.forEach((line, i) => text(context, line, x, y - 20 + i * 32, size, colour));
+}
+
+/** In the middle of the menu, for a title, the time or what's just been done */
+function drawMiddle(context: CanvasRenderingContext2D, words: string, size: number): void {
+  context.font = `600 ${size}px ${FONT}`;
+  const wide = context.measureText(words).width;
+  const scale = Math.min(1, (WIDTH - 100) / wide);
+  const box = { width: Math.max(380, wide * scale + 90), height: size * 1.7 };
   const y = MIDDLE.y + MIDDLE.height / 2;
-  roundedBox(context, { x: (WIDTH - width) / 2, y: y - 38, width, height: 76 }, 38);
+  context.fillStyle = TILE;
+  roundedBox(context, { x: (WIDTH - box.width) / 2, y: y - box.height / 2, ...box }, box.height / 2);
   context.fill();
-  text(context, title, WIDTH / 2, y, 40);
+  text(context, words, WIDTH / 2, y, size * scale);
 }
 
 export function drawMenu(
@@ -160,10 +181,12 @@ export function drawMenu(
   timeline: Timeline,
   /** How much of the time it takes to choose it has passed */
   progress: number,
+  /** What to say in place of the time */
+  said?: string,
 ): void {
   context.clearRect(0, 0, WIDTH, HEIGHT);
   const title = titleOf(page);
-  if (title) drawTitle(context, title);
+  if (title) drawMiddle(context, title, 40);
   for (const tile of tiles) {
     if (tile.leaves) {
       drawLeaving(context, tile, tile === lookedAt, progress);
@@ -178,19 +201,18 @@ export function drawMenu(
       context.stroke();
     }
     const [x, y] = [tile.x + tile.width / 2, tile.y + tile.height / 2];
-    if (typeof tile.icon === "string") icon(context, tile.icon, x, y - 32, 80);
-    else tile.icon?.forEach((name, i) => icon(context, name, x + (i ? 46 : -46), y - 32, 76));
-    text(context, tile.label, x, tile.icon ? y + 42 : y - 6, 34);
+    const colour = tile.disabled ? DISABLED : "white";
+    if (typeof tile.icon === "string") icon(context, tile.icon, x, y - 36, 80, colour);
+    else
+      tile.icon?.forEach((name, i) =>
+        icon(context, name, x + (i ? 1 : -1) * Math.min(46, tile.width / 5), y - 36, 76, colour),
+      );
+    label(context, tile, colour);
     if (tile === lookedAt) drawProgress(context, tile, progress);
   }
   if (page === "timeline") drawTimeline(context, timeline);
   else if (page !== "wind" && !title) {
-    const times = `${clock(timeline.time)} / ${clock(timeline.duration)}`;
-    const y = MIDDLE.y + MIDDLE.height / 2;
-    context.fillStyle = TILE;
-    roundedBox(context, { x: WIDTH / 2 - 190, y: y - 30, width: 380, height: 60 }, 30);
-    context.fill();
-    text(context, times, WIDTH / 2, y, 36);
+    drawMiddle(context, said ?? `${clock(timeline.time)} / ${clock(timeline.duration)}`, 36);
   }
 }
 

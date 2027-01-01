@@ -44,7 +44,8 @@ Or download the zip from the [latest release](https://github.com/secondfolder/st
 - **Fast / rewind**, in the menu, goes faster the further you look to the right, and backwards to the left. At its fastest, the whole video goes by in 10 seconds. A timeline shows how far through you are, and the view stays still meanwhile. Look ahead to play normally. Nod, tap the screen, or stare at Done below, when you've finished.
 - **Recentre**, under **More**, puts the video wherever you were facing when you opened the menu, so you can watch lying down.
 - **Video type**, also there, changes how the video is shown, if it was worked out wrong.
-- **More** also has the big screen's size, the O count and, if the scene has markers, the next one.
+- **Previous marker** and **Next marker** are there if the scene has markers. The marker's name shows in the middle of the menu once you're at it, or all the names if there are several together.
+- **More** also has the big screen's size, and the O count. Once you've added to the count, the same button takes it back.
 
 ![Going forward at 18 times the speed, with a timeline of how far through the video it is](docs/images/winding.webp)
 

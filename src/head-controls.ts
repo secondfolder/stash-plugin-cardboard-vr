@@ -5,6 +5,7 @@ import type { IconName } from "./icons.ts";
 import {
   type Action,
   clock,
+  DEGREES_WIDE,
   HEIGHT,
   type Page,
   Stare,
@@ -41,7 +42,10 @@ const LOOKED_AWAY_MS = 700;
 /** How far past the menu's edges counts as looking away, in its pixels. About 9° */
 const AWAY = 200;
 const NOTE_MS = 1000;
-const MENU_DEGREES = 50;
+/** What's chosen from the menu may take some reading, such as markers' names */
+const RESULT_MS = 3000;
+/** These say what's just been done in their middle, where the time is, as a note would be over their buttons */
+const SAYS_ITSELF: (Page | undefined)[] = ["main", "more"];
 const RESIZE_STEP = 1.1;
 /** Winding's Done button is this far down, and looking down at it plays normally */
 const DONE_BELOW = 24;
@@ -110,13 +114,15 @@ export class HeadControls {
     const parts = findParts(vr);
     if (!parts) return warnOnce("The VR library has changed, so there are no head controls.");
     this.panels = {
-      menu: new Panel(parts, vr, WIDTH, HEIGHT, MENU_DEGREES, 10),
+      menu: new Panel(parts, vr, WIDTH, HEIGHT, DEGREES_WIDE, 10),
       note: new Panel(parts, vr, NOTE.width, NOTE.height + NOTE.timeline, NOTE_DEGREES, 11),
       pointer: new Panel(parts, vr, POINTER_PX, POINTER_PX, 3.5, 12),
     };
     this.drawn = "";
     this.pointerStep = -1;
     this.noteDrawn = "";
+    // So that it's known by the time the menu's opened
+    void this.actions.prepare();
   }
 
   /** Whether the head is being used for this, so looking around shouldn't also drag the video */
@@ -191,8 +197,8 @@ export class HeadControls {
   }
 
   /** Shows it for a moment */
-  say(words: string, now: number, icon?: IconName, played?: number): void {
-    this.note = { words, icon, played, until: now + NOTE_MS };
+  say(words: string, now: number, icon?: IconName, played?: number, ms = NOTE_MS): void {
+    this.note = { words, icon, played, until: now + ms };
   }
 
   private showNote(camera: Quaternion, now: number): void {
@@ -200,8 +206,8 @@ export class HeadControls {
     if (!panel) return;
     if (this.note && now > this.note.until) this.note = undefined;
     const note: Note | undefined = this.note ?? (this.status ? { words: this.status } : undefined);
-    panel.visible = !!note;
-    if (!note) return;
+    panel.visible = !!note && !(this.note && SAYS_ITSELF.includes(this.page));
+    if (!note || !panel.visible) return;
     panel.place(camera, NOTE_BELOW);
     const drawing = `${note.icon} ${note.words} ${note.played}`;
     if (drawing === this.noteDrawn) return;
@@ -269,9 +275,14 @@ export class HeadControls {
       hasNext: this.actions.hasNext,
       hasPrevious: this.actions.hasPrevious,
       hasMarkers: this.actions.hasMarkers,
+      nextMarker: this.actions.hasMarker(1),
+      previousMarker: this.actions.hasMarker(-1),
+      addedO: this.actions.addedO,
       screening,
     });
-    const tile = at && tileAt(tiles, at.x, at.y);
+    const pointedAt = at && tileAt(tiles, at.x, at.y);
+    const tile = pointedAt?.disabled ? undefined : pointedAt;
+    const said = this.note && now <= this.note.until ? this.note.words : undefined;
     if (tapped) return this.choose(panels.menu.lookedAt(tapped), tiles, tile, camera);
     const part = at && page === "timeline" ? timelineAt(at.x, at.y) : undefined;
     const [time, duration] = [player.currentTime(), player.duration() || 0];
@@ -289,6 +300,7 @@ export class HeadControls {
       Math.floor(time),
       duration,
       !!this.actions.sprites,
+      said,
     ]);
     if (drawing !== this.drawn) {
       this.drawn = drawing;
@@ -300,6 +312,7 @@ export class HeadControls {
         tile,
         { time, duration, lookedAt: part, sprites, screening },
         progress,
+        said,
       );
       panels.menu.drawn();
     }
@@ -326,6 +339,7 @@ export class HeadControls {
     const part = at && this.page === "timeline" ? timelineAt(at.x, at.y) : undefined;
     const tile = (at && tileAt(tiles, at.x, at.y)) ?? lookedAt;
     if (part !== undefined) return this.actions.seek(part * (this.actions.player.duration() || 0));
+    if (tile?.disabled) return;
     if (tile) return this.act(tile.action, camera);
     if (!at || at.x < 0 || at.x > WIDTH || at.y < 0 || at.y > HEIGHT) this.close();
   }
@@ -351,7 +365,7 @@ export class HeadControls {
   private act(action: Action, camera: Quaternion): void {
     const { actions, showing } = this;
     const say = (words: string | undefined) => {
-      if (words) this.say(words, performance.now());
+      if (words) this.say(words, performance.now(), undefined, undefined, RESULT_MS);
     };
     switch (action.do) {
       case "open":
@@ -363,9 +377,9 @@ export class HeadControls {
       case "mute":
         return actions.toggleMuted();
       case "marker":
-        return say(actions.nextMarker());
+        return say(actions.toMarker(action.direction));
       case "o":
-        return void actions.addO().then(say);
+        return void actions.toggleO().then(say);
       case "bigger":
         return showing.resize(RESIZE_STEP);
       case "smaller":

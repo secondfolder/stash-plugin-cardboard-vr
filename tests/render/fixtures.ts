@@ -8,7 +8,7 @@ import {
   type TestFixture,
 } from "@playwright/test";
 import { PNG } from "pngjs";
-import { HEIGHT, type Page as MenuPage, type Status, tilesFor, WIDTH } from "../../src/menu.ts";
+import { DEGREES_WIDE, HEIGHT, type Page as MenuPage, type Status, tilesFor, WIDTH } from "../../src/menu.ts";
 import { serveRepo } from "./server.ts";
 
 /** The libraries each Stash version ships */
@@ -296,10 +296,20 @@ export class CardboardPage {
 
   /** How far right of the menu's middle a tile's own middle is, and how far above it, for each metre it's away */
   private placeOf(menu: MenuPage, label: string, status: Partial<Status>): [number, number] {
-    const all = { paused: false, muted: true, hasNext: false, hasPrevious: false, hasMarkers: false, ...status };
+    const all = {
+      paused: false,
+      muted: true,
+      hasNext: false,
+      hasPrevious: false,
+      hasMarkers: false,
+      nextMarker: false,
+      previousMarker: false,
+      addedO: false,
+      ...status,
+    };
     const tile = tilesFor(menu, all).find((tile) => tile.label === label);
     if (!tile) throw new Error(`The menu has no ${label}`);
-    const unit = Math.tan((25 * Math.PI) / 180) / (WIDTH / 2);
+    const unit = Math.tan(((DEGREES_WIDE / 2) * Math.PI) / 180) / (WIDTH / 2);
     return [(tile.x + tile.width / 2 - WIDTH / 2) * unit, (HEIGHT / 2 - tile.y - tile.height / 2) * unit];
   }
 

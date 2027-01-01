@@ -18,6 +18,9 @@ const STATUS: Status = {
   hasNext: true,
   hasPrevious: true,
   hasMarkers: true,
+  nextMarker: true,
+  previousMarker: true,
+  addedO: false,
   screening: "Screen",
 };
 
@@ -77,13 +80,31 @@ describe("the menu", () => {
       return tops.map((top) => tiles.filter(({ y }) => y === top).map(({ label }) => label));
     };
     expect(rows("main")).toEqual([
-      ["Previous", "Fast / rewind", "Pause", "Next"],
+      ["Previous marker", "Previous", "Fast / rewind", "Pause", "Next", "Next marker"],
       ["Exit VR", "Timeline", "Mute", "More"],
     ]);
-    expect(rows("more", { hasMarkers: false })).toEqual([
+    expect(rows("main", { hasMarkers: false })[0]).toEqual(["Previous", "Fast / rewind", "Pause", "Next"]);
+    expect(rows("more")).toEqual([
       ["Smaller", "Bigger", "Recentre"],
       ["Video type", "Add to O count"],
     ]);
+  });
+
+  it("greys out the way there's no marker", () => {
+    const disabled = (status: Partial<Status>) =>
+      tilesFor("main", { ...STATUS, ...status })
+        .filter((tile) => tile.disabled)
+        .map(({ label }) => label);
+    expect(disabled({})).toEqual([]);
+    expect(disabled({ nextMarker: false })).toEqual(["Next marker"]);
+    expect(disabled({ previousMarker: false })).toEqual(["Previous marker"]);
+  });
+
+  it("offers to take back what's been added to the O count", () => {
+    const labels = (addedO: boolean) => tilesFor("more", { ...STATUS, addedO }).map(({ label }) => label);
+    expect(labels(false)).toContain("Add to O count");
+    expect(labels(true)).toContain("Remove from O count");
+    expect(labels(true)).not.toContain("Add to O count");
   });
 
   it("finds the place on the timeline", () => {
