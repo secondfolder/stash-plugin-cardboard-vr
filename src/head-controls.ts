@@ -217,10 +217,10 @@ export class HeadControls {
     if (!parts) return warnOnce("The VR library has changed, so there are no head controls.");
     const menus = new Map<string, Panel>();
     const menuFor = (page: Page) => {
-      const { width, height, degrees } = sizeOf(page);
+      const { width, height, degrees, flat } = sizeOf(page);
       const size = `${width} ${height}`;
       const detail = isList(page) ? LIST_DETAIL : isKinds(page) ? WIDE_DETAIL : 1;
-      const menu = menus.get(size) ?? new Panel(parts, vr, width, height, degrees, 10, detail);
+      const menu = menus.get(size) ?? new Panel(parts, vr, width, height, degrees, 10, detail, flat);
       menus.set(size, menu);
       return menu;
     };

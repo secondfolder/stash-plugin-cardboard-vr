@@ -9,13 +9,13 @@ beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ scale: vi.fn() } as never);
 });
 
-function panel(): Panel {
+function panel(flat = false): Panel {
   const makeMesh = (positions: number[]) => {
     points = positions;
     const set = vi.fn();
     return { position: { set }, scale: { set }, quaternion: { set } };
   };
-  const hung = new Panel({ makeMesh } as unknown as ThreeParts, {} as Vr, 1000, 500, 80, 10);
+  const hung = new Panel({ makeMesh } as unknown as ThreeParts, {} as Vr, 1000, 500, 80, 10, 1, flat);
   hung.place([0, 0, 0, 1]);
   return hung;
 }
@@ -39,5 +39,24 @@ describe("a panel around the viewer", () => {
     expect(up?.x).toBeCloseTo(1000);
     expect(up?.y).toBeCloseTo(250 - Math.tan(10 * DEGREES) * (1000 / (80 * DEGREES)));
     expect(hung.lookedAt(aboutY(Math.PI))).toBeUndefined();
+  });
+});
+
+describe("a flat panel", () => {
+  it("is all in one plane, so what's straight on it looks straight", () => {
+    panel(true);
+    expect(points.filter((_, i) => i % 3 === 2)).toEqual([0, 0, 0, 0]);
+  });
+
+  it("knows where on it is being looked at", () => {
+    const hung = panel(true);
+    const reach = 1000 / (80 * DEGREES);
+    const aside = multiply(aboutY(-20 * DEGREES), aboutX(10 * DEGREES));
+    const at = hung.lookedAt(aside);
+    expect(at?.x).toBeCloseTo(500 + Math.tan(20 * DEGREES) * reach);
+    expect(at?.y).toBeCloseTo(250 - (Math.tan(10 * DEGREES) / Math.cos(20 * DEGREES)) * reach);
+    // What's level with each other on it is as far above its middle
+    expect(Math.tan((hung.aboveMiddle(aside) ?? 0) * DEGREES) * reach).toBeCloseTo(250 - (at?.y ?? 0));
+    expect(hung.distanceAt(aside)).toBeGreaterThan(hung.distanceAt([0, 0, 0, 1]));
   });
 });

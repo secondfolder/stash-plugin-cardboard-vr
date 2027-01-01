@@ -484,6 +484,7 @@ export class CardboardPage {
     // It curves around the viewer
     const unit = (page.degrees * Math.PI) / 180 / page.width;
     const angle = (x + width / 2 - page.width / 2) * unit;
+    if (page.flat) return [angle, (page.height / 2 - y - height / 2) * unit];
     return [Math.tan(angle), ((page.height / 2 - y - height / 2) * unit) / Math.cos(angle)];
   }
 

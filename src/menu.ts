@@ -301,11 +301,11 @@ const PREVIEW_NAME = 110;
 export const stareBoxOf = ({ preview, x, y, width, height }: Tile): Box =>
   preview ? { x, y: y + height - PREVIEW_NAME, width, height: PREVIEW_NAME } : { x, y, width, height };
 
-/** How big a page is, and how wide it looks. Previews need more room, and the head turned a little */
-export const sizeOf = (page: Page): { width: number; height: number; degrees: number } =>
+/** How big a page is, and how wide it looks if it curves around the viewer. Lists are flat, to keep their rows straight. Previews need more room, and the head turned a little */
+export const sizeOf = (page: Page): { width: number; height: number; degrees: number; flat?: boolean } =>
   isKinds(page)
     ? { width: 4 * (KINDS.width + GAP) + GAP, height: KINDS.height, degrees: 102 }
-    : { width: WIDTH, height: isList(page) ? LIST_HEIGHT : HEIGHT, degrees: DEGREES_WIDE };
+    : { width: WIDTH, height: isList(page) ? LIST_HEIGHT : HEIGHT, degrees: DEGREES_WIDE, flat: isList(page) };
 
 /** Whether it's for choosing the type of video */
 export const isKinds = (page: Page | undefined): boolean => page === "kind" || page === "unsure";

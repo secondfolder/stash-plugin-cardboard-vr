@@ -12,6 +12,8 @@ const DEGREES_PER_COLUMN = 4;
 /**
  * A picture that hangs in front of the video, the same for both eyes. It curves around the viewer, so that its sides are
  * as near as its middle. Otherwise they'd look squeezed, and eyes would have to adjust on the way there.
+ *
+ * Something tall is better flat, as what's straight across a curved one looks bent from above or below it.
  */
 export class Panel {
   readonly context: CanvasRenderingContext2D;
@@ -42,6 +44,7 @@ export class Panel {
   /**
    * @param degrees How wide it looks
    * @param detail How many pixels there really are for each one that's drawn on, across and down
+   * @param flat Its middle looks the same size as if it was curved, and its sides a little smaller
    */
   constructor(
     parts: ThreeParts,
@@ -51,6 +54,7 @@ export class Panel {
     degrees: number,
     order: number,
     detail = 1,
+    private readonly flat = false,
   ) {
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(width * detail);
@@ -60,12 +64,12 @@ export class Panel {
     context.scale(detail, detail);
     this.context = context;
     this.scale = (degrees * DEGREES * DISTANCE) / width;
-    const columns = Math.ceil(degrees / DEGREES_PER_COLUMN);
+    const columns = flat ? 1 : Math.ceil(degrees / DEGREES_PER_COLUMN);
     const top = (height / 2) * this.scale;
     const edges = Array.from({ length: columns + 1 }, (_, i) => i / columns);
     const points = edges.flatMap((across) => {
       const angle = (across - 0.5) * degrees * DEGREES;
-      const [x, z] = [DISTANCE * Math.sin(angle), DISTANCE * (1 - Math.cos(angle))];
+      const [x, z] = flat ? [DISTANCE * angle, 0] : [DISTANCE * Math.sin(angle), DISTANCE * (1 - Math.cos(angle))];
       return [x, top, z, x, -top, z];
     });
     const places = edges.flatMap((across) => [across, 1, across, 0]);
@@ -120,22 +124,27 @@ export class Panel {
 
   /** How far away it is where the camera's looking. Its top and bottom are further than its middle */
   distanceAt(camera: Quaternion): number {
-    const [x, , z] = forward(multiply(inverse(this.facing), camera));
-    return this.distance / Math.max(0.5, Math.hypot(x, z));
+    return this.distance / Math.max(0.5, this.towards(camera).ahead);
+  }
+
+  /** Which way the camera's looking, from facing its middle, and how much of that is straight at the panel */
+  private towards(camera: Quaternion): { x: number; y: number; z: number; ahead: number } {
+    const [x, y, z] = forward(multiply(inverse(this.facing), camera));
+    return { x, y, z, ahead: this.flat ? -z : Math.hypot(x, z) };
   }
 
   /** How many degrees above its middle the camera is looking. Undefined if it's looking away from it */
   aboveMiddle(camera: Quaternion): number | undefined {
-    const [x, y, z] = forward(multiply(inverse(this.facing), camera));
-    return z > 0 ? undefined : Math.atan2(y, Math.hypot(x, z)) / DEGREES;
+    const { y, z, ahead } = this.towards(camera);
+    return z > 0 ? undefined : Math.atan2(y, ahead) / DEGREES;
   }
 
   /** Where on it the camera is looking, which may be off its edges. Undefined if it's looking away from it */
   lookedAt(camera: Quaternion): { x: number; y: number } | undefined {
-    const [x, y, z] = forward(multiply(inverse(this.facing), camera));
-    const level = Math.hypot(x, z);
-    if (z > 0 || level < 0.2) return undefined;
+    const { x, y, z, ahead } = this.towards(camera);
+    if (z > 0 || ahead < 0.2) return undefined;
     const reach = DISTANCE / this.scale;
-    return { x: this.width / 2 + Math.atan2(x, -z) * reach, y: this.height / 2 - (y / level) * reach };
+    const across = this.flat ? x / ahead : Math.atan2(x, -z);
+    return { x: this.width / 2 + across * reach, y: this.height / 2 - (y / ahead) * reach };
   }
 }
