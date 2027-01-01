@@ -153,6 +153,42 @@ describe("flicks of the head", () => {
     }
   });
 
+  it("notices a flick straight after looking around, however uneven the frames are", () => {
+    // The same uneven frames every time
+    let seed = 1;
+    const random = () => {
+      seed = (seed * 48271) % 2147483647;
+      return seed / 2147483647;
+    };
+    const moves: [left: number, ms: number][] = [
+      [0, 500],
+      [40, 700],
+      [0, 900],
+      [0, 68],
+      [-25, 180],
+      [0, 180],
+      [0, 500],
+    ];
+    const leftAt = (at: number) => {
+      let [from, start] = [0, 0];
+      for (const [to, ms] of moves) {
+        if (at < start + ms) return from + (to - from) * eased((at - start) / ms);
+        [from, start] = [to, start + ms];
+      }
+      return from;
+    };
+    const length = moves.reduce((total, [, ms]) => total + ms, 0);
+    for (let i = 0; i < 2000; i++) {
+      const detector = new FlickDetector();
+      const flicks: Flick[] = [];
+      for (let at = 0; at < length; at += 1 + random() * 29) {
+        const found = detector.add(aboutY(leftAt(at) * DEGREES), at);
+        if (found) flicks.push(found.flick);
+      }
+      expect(flicks).toEqual(["right"]);
+    }
+  });
+
   it("ignores looking around, however far", () => {
     expect(
       flicksIn([still, { to: [50, 0], ms: 300 }, { to: [50, 0], ms: 900 }, { to: [0, 0], ms: 300 }, still]),

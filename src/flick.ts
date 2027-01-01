@@ -109,8 +109,8 @@ export class FlickDetector {
       }
     }
     this.attempts = unfinished;
-    // Starting again in the middle of a movement would mistake its way back for a flick
-    if (gaveUp && !unfinished.length) this.settle(at);
+    // Starting again in the middle of a movement would mistake its way back for a flick. Once it has slowed, it's over
+    if (gaveUp && !unfinished.length && !this.slowed) this.settle(at);
     return undefined;
   }
 
