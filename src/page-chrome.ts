@@ -64,6 +64,26 @@ export function releaseWindow(player: Player): void {
   document.body.classList.remove("vjs-full-window");
 }
 
+/** What came of asking for the screen to stay on, for trying it out */
+let screen = "not asked";
+export const aboutScreen = (): string => screen;
+
+/**
+ * Asks for the screen to stay on, and lets go again. iPhones only allow it from a tap, and after one they always do until
+ * the page is loaded again. So asking in time for a tap to count lets Cardboard mode have it later.
+ *
+ * @returns False if it takes a tap
+ */
+export async function mayKeepScreenOn(): Promise<boolean> {
+  const { wakeLock } = navigator as { wakeLock?: WakeLock };
+  try {
+    await (await wakeLock?.request("screen"))?.release();
+    return true;
+  } catch (error) {
+    return (error as Error).name !== "NotAllowedError";
+  }
+}
+
 /** How often to look whether the screen's still being kept on */
 const KEPT_ON_EVERY_MS = 5000;
 
@@ -77,6 +97,7 @@ const KEPT_ON_EVERY_MS = 5000;
 export function keepScreenOn(): () => void {
   // Not there before iOS 16.4, nor on pages without HTTPS
   const { wakeLock } = navigator as { wakeLock?: WakeLock };
+  screen = wakeLock ? "asking" : "can't be kept on";
   if (!wakeLock) return doNothing;
   let held: WakeLockSentinel | undefined;
   let asking = false;
@@ -88,8 +109,10 @@ export function keepScreenOn(): () => void {
       const lock = await wakeLock.request("screen");
       if (done) void lock.release();
       else held = lock;
-    } catch {
+      screen = "kept on";
+    } catch (error) {
       // Refused, such as in Low Power Mode. The screen then turns off as it usually would
+      screen = `not kept on: ${(error as Error).name}`;
     }
     asking = false;
   };

@@ -7,7 +7,15 @@ import { doNothing } from "./do-nothing.ts";
 import { HeadControls } from "./head-controls.ts";
 import { HeadTracker } from "./head-tracking.ts";
 import { askForMotion, motionMessage, NO_MOTION } from "./motion-permission.ts";
-import { coverScreen, fillWindowOnce, keepScreenOn, releaseWindow, showMessage, showOnlyVideo } from "./page-chrome.ts";
+import {
+  coverScreen,
+  fillWindowOnce,
+  keepScreenOn,
+  mayKeepScreenOn,
+  releaseWindow,
+  showMessage,
+  showOnlyVideo,
+} from "./page-chrome.ts";
 import { phone } from "./platform.ts";
 import type { Quaternion } from "./quaternion.ts";
 import { addGetInverse, keepColours, showVideoNotPoster } from "./render-fixes.ts";
@@ -208,13 +216,16 @@ export class PlayerSession {
     void stayAt(player, left.time, () => !this.disposed && this.scene() === left.scene);
     if (left.paused) player.pause();
     const access = left.as ? await askForMotion() : "granted";
-    this.untilTapped({ silenced, still: access === "refused" });
+    const sleeps = !!left.as && !(await mayKeepScreenOn());
+    this.untilTapped({ silenced, still: access === "refused", sleeps });
   }
 
   /** What the browser only allows from a tap, and the last page had */
-  private untilTapped({ silenced, still }: { silenced: boolean; still: boolean }): void {
-    if (this.disposed || !(silenced || still)) return;
-    const words = `Tap the screen for ${[still && "head tracking", silenced && "sound"].filter(Boolean).join(" and ")}`;
+  private untilTapped({ silenced, still, sleeps }: Record<"silenced" | "still" | "sleeps", boolean>): void {
+    if (this.disposed || !(silenced || still || sleeps)) return;
+    const gets = [still && "head tracking", silenced && "sound"].filter(Boolean).join(" and ");
+    // Keeping it on asks again by itself after a tap
+    const words = gets ? `Tap the screen for ${gets}` : "Tap the screen to keep it on";
     this.headControls.status = words;
     const tapped = () => {
       window.removeEventListener("touchend", tapped, { capture: true });
@@ -249,6 +260,7 @@ export class PlayerSession {
   /** Goes into Cardboard mode in one tap. Shows the video as its most likely kind, and then makes sure of it */
   private async enterFromButton(): Promise<void> {
     this.askForMotion();
+    void mayKeepScreenOn();
     const video = this.video();
     if (!video || this.entering) return;
     if (this.isOn() && this.chosenFor === sceneOf(video) && !this.guessed) return this.enter();

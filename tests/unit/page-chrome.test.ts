@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { coverScreen, fillWindowOnce, keepScreenOn, releaseWindow, withViewportCover } from "../../src/page-chrome.ts";
+import {
+  coverScreen,
+  fillWindowOnce,
+  keepScreenOn,
+  mayKeepScreenOn,
+  releaseWindow,
+  withViewportCover,
+} from "../../src/page-chrome.ts";
 import type { Player } from "../../src/vr-internals.ts";
 
 describe("withViewportCover", () => {
@@ -67,6 +74,25 @@ describe("filling the window", () => {
     document.documentElement.style.overflow = "hidden";
     releaseWindow(makePlayer().player);
     expect(document.documentElement.style.overflow).toBe("hidden");
+  });
+});
+
+describe("mayKeepScreenOn", () => {
+  const withRequest = (request: () => Promise<unknown>) =>
+    Object.defineProperty(navigator, "wakeLock", { value: { request }, configurable: true });
+
+  it("lets go again, and says if it takes a tap", async () => {
+    const release = vi.fn();
+    withRequest(async () => ({ release }));
+    expect(await mayKeepScreenOn()).toBe(true);
+    expect(release).toHaveBeenCalledOnce();
+    withRequest(() => Promise.reject(new DOMException("Permission was denied", "NotAllowedError")));
+    expect(await mayKeepScreenOn()).toBe(false);
+  });
+
+  it("doesn't ask for a tap that wouldn't help", async () => {
+    Object.defineProperty(navigator, "wakeLock", { value: undefined, configurable: true });
+    expect(await mayKeepScreenOn()).toBe(true);
   });
 });
 

@@ -30,6 +30,7 @@ import {
   timelineAt,
   WIDTH,
 } from "./menu.ts";
+import { aboutScreen } from "./page-chrome.ts";
 import { Panel } from "./panel.ts";
 import { angleBetween, DEGREES, multiply, type Quaternion } from "./quaternion.ts";
 import { Queue } from "./queue.ts";
@@ -527,8 +528,9 @@ export class HeadControls {
     const tile = pointedAt?.disabled ? undefined : pointedAt;
     const said = this.note && now <= this.note.until ? this.note.words : undefined;
     const fitted = fit && `Lenses ${fit.lensesMm} mm apart, picture ${fit.picturePercent}%`;
+    const screen = page === "more" && isTestBuild() ? `Screen ${aboutScreen()}` : undefined;
     const title = page === "browse" ? this.browseSays : isAside(page) ? undefined : this.actions.title;
-    const middle = said ?? fitted ?? title;
+    const middle = said ?? fitted ?? screen ?? title;
     if (tapped) return this.choose(panels.menu.lookedAt(tapped), tiles, tile, camera);
     const aim = at && hasTimeline(page) ? this.aimAt(at.x, at.y) : undefined;
     const part = aim?.part;
