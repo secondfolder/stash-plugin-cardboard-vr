@@ -841,10 +841,13 @@ test(
     await cardboard.wearHeadset();
     await cardboard.tap(0.3, 0.3);
     await cardboard.tapTile("left", "main", "More");
-    await cardboard.tapTile("left", "more", "Queue", { hasQueue: true });
+    // Its middle is where the menu's was, and not where this is
+    await cardboard.stareAt("more", "Queue", { hasQueue: true });
     await cardboard.page.screenshot({ path: info.outputPath("queue.png") });
+    await cardboard.moveHead({ to: [0, 17], ms: 400 }, { to: [0, 17], ms: 300 });
+    expect((await cardboard.cameraFacing()).up).toBe(17);
     // The middle stays still, to choose from
-    await cardboard.moveHead({ to: [0, -17], ms: 300 }, { to: [0, -17], ms: 300 });
+    await cardboard.moveHead({ to: [0, -17], ms: 600 }, { to: [0, -17], ms: 300 });
     expect((await cardboard.cameraFacing()).up).toBe(-17);
 
     await cardboard.moveHead({ to: [0, -38], ms: 600 }, { to: [0, -38], ms: 3000 });

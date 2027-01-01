@@ -184,8 +184,8 @@ export class HeadControls {
   /** How much less far up the view is than the head, for that. Also in degrees */
   private short = 0;
   private shortAt = 0;
-  /** Where the menu was before a list was put where the viewer was looking, to go back to */
-  private beforeList?: Quaternion;
+  /** Whether a list's just been opened, by looking at something too far from its middle to keep it still */
+  private arriving = false;
   /** Whether to ask for the video's type as soon as the menu can be opened */
   private unsure = false;
   private readonly gamepad: GamepadControls;
@@ -261,7 +261,6 @@ export class HeadControls {
     // What was skipped is part of it, rather than for after it's gone
     if (isAside(this.page)) this.note = undefined;
     this.page = undefined;
-    this.beforeList = undefined;
     if (!this.panels) return;
     this.panels.menu.visible = false;
     this.panels.pointer.visible = false;
@@ -441,6 +440,7 @@ export class HeadControls {
     // Whatever's now under the pointer wasn't what was chosen
     this.stareAfresh();
     this.drawn = "";
+    this.arriving = isList(page);
     if (!this.panels) return;
     const { menu: before } = this.panels;
     const menu = this.panels.menuFor(page);
@@ -451,20 +451,6 @@ export class HeadControls {
     }
     menu.visible = true;
     this.panels.pointer.visible = !isAside(page);
-  }
-
-  /** Lists go where the viewer's looking, or they'd start scrolling straight away */
-  private centre(page: Page, camera: Quaternion): void {
-    const { menu } = this.panels ?? {};
-    if (!menu) return;
-    if (isList(page)) {
-      this.beforeList ??= menu.placedFrom;
-      menu.place(camera);
-      this.spin = new Spin(this.head);
-    } else if (this.beforeList && page !== "filter") {
-      menu.place(this.beforeList);
-      this.beforeList = undefined;
-    }
   }
 
   /**
@@ -529,7 +515,10 @@ export class HeadControls {
     const elapsed = now - this.shortAt;
     this.shortAt = now;
     if (isList(this.page)) {
-      this.beyond = beyondBand(this.panels?.menu.aboveMiddle(toCamera(head)) ?? 0);
+      const beyond = beyondBand(this.panels?.menu.aboveMiddle(toCamera(head)) ?? 0);
+      // It doesn't start scrolling until its middle's been looked at
+      if (!beyond) this.arriving = false;
+      this.beyond = this.arriving ? 0 : beyond;
       this.short = this.beyond - viewBeyond(this.beyond);
     } else {
       this.beyond = 0;
@@ -750,8 +739,7 @@ export class HeadControls {
           this.scrollers.queue.start((current - 1) * QUEUE_PITCH);
         }
         if (action.page === "browse" && this.browse.open(performance.now())) this.scrollers.browse.start(0);
-        this.turnTo(action.page);
-        return this.centre(action.page, camera);
+        return this.turnTo(action.page);
       case "close":
         return this.close();
       case "pause":
