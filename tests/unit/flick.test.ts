@@ -86,6 +86,41 @@ describe("flicks of the head", () => {
     }
   });
 
+  it("tells where the head was before, even if it's given where the head was a while before a late frame", () => {
+    // Slow enough at 299 and 359 to look like the end of a movement
+    const moves: [number, number][][] = [
+      [
+        [134, 0],
+        [156, 0.8],
+        [174, 3],
+        [299, 5.5],
+        [343, 20],
+        [364, 17.2],
+        [461, 14.2],
+        [491, 0.5],
+      ],
+      [
+        [84, 0],
+        [107, 0.7],
+        [124, 2.9],
+        [145, 5.3],
+        [163, 8.8],
+        [359, 12],
+        [377, 20],
+        [443, 19.5],
+        [609, 11.1],
+        [730, 0],
+      ],
+    ];
+    for (const move of moves) {
+      const detector = new FlickDetector();
+      for (let at = -500; at < 80; at += 16) detector.add([0, 0, 0, 1], at);
+      const found = move.map(([at, up]) => detector.add(aboutX(up * DEGREES), at)).find((flick) => flick);
+      expect(found?.flick).toBe("nod");
+      expect(Math.abs(offsetFrom([0, 0, 0, 1], found?.from ?? aboutX(1)).up)).toBeLessThan(1);
+    }
+  });
+
   it("counts one that comes back too far once", () => {
     const tooFar = [{ to: [25, 0] as [number, number], ms: 200 }, { to: [-12, 0] as [number, number], ms: 220 }, still];
     expect(flicksIn([still, ...tooFar])).toEqual(["left"]);

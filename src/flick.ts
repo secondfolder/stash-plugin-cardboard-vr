@@ -32,6 +32,11 @@ const SPEED_MS = 45;
 const STARTED_MS = 200;
 /** A frame that took longer than this counts as this long there, as there's no telling what the head did meanwhile */
 const LONGEST_FRAME_MS = 50;
+/**
+ * A frame that's late can have been given where the head was well before it, so that a movement seems to slow down in the
+ * middle. So having moved by more than this, in degrees, it's only still once it's been slow for two frames running
+ */
+const SWAY = 1.5;
 
 type Sample = { head: Quaternion; at: number };
 
@@ -53,6 +58,7 @@ export class FlickDetector {
   /** When the head was last still. Frames can be far enough apart for a movement to be well under way once it's fast */
   private rest?: Sample;
   private movingMs = 0;
+  private wasSlow = false;
   private lastAt = 0;
   /** Oldest first. Turning round could be the middle of a flick or the start of another, so both are followed */
   private attempts: Attempt[] = [];
@@ -70,7 +76,11 @@ export class FlickDetector {
     const speed = angleBetween(before.head, head) / DEGREES / ((at - before.at) / 1000);
     this.movingMs += Math.min(LONGEST_FRAME_MS, at - this.lastAt);
     this.lastAt = at;
-    if (speed < STILL / 2) {
+    const stayed = !this.rest || angleBetween(this.rest.head, head) < SWAY * DEGREES;
+    const slow = speed < STILL / 2;
+    const resting = slow && (stayed || this.wasSlow);
+    this.wasSlow = slow;
+    if (resting) {
       this.rest = before;
       this.movingMs = 0;
     }
@@ -79,7 +89,7 @@ export class FlickDetector {
       if (speed < STILL && at > this.restUntil) this.settling = false;
       return undefined;
     }
-    if (speed < STILL / 2) this.slowed = true;
+    if (resting) this.slowed = true;
     if (speed >= NOD.fast && this.slowed) {
       this.slowed = false;
       const { head: start } = this.rest && this.movingMs <= STARTED_MS ? this.rest : before;
