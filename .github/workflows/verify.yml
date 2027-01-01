@@ -47,7 +47,8 @@ jobs:
     name: Drawing (${{ matrix.engine }})
     # A Mac, as the engine there is the closest to an iPhone's
     runs-on: macos-latest
-    timeout-minutes: 20
+    # Only for what never finishes, as some of these computers are much slower than others
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -77,7 +78,8 @@ jobs:
   stash:
     name: In Stash (${{ matrix.version }})
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Installing what the browsers need takes half a minute, or half an hour when Ubuntu's servers are slow
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
