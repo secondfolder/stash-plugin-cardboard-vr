@@ -26,7 +26,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "lts/*"
-          cache: yarn
+          # Getting that back takes longer than downloading what's needed
+          package-manager-cache: false
       - run: yarn install --frozen-lockfile
       - name: Check the new commits' messages
         if: github.event_name == 'push'
@@ -44,59 +45,83 @@ jobs:
           path: dist
 
   render:
-    name: Drawing (${{ matrix.engine }})
-    # A Mac, as the engine there is the closest to an iPhone's
-    runs-on: macos-latest
+    name: Drawing (${{ matrix.engine }}, ${{ matrix.versions }})
+    runs-on: ${{ matrix.os }}
     # Only for what never finishes, as some of these computers are much slower than others
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { engine: webkit, projects: "stash-*" }
-          - { engine: chromium, projects: "android-*" }
+          # A Mac's engine is the closest to an iPhone's. There's only one of these, as they're slow, and it can take many
+          # minutes to be given one. This version has the tests that are only run with one
+          - { engine: webkit, versions: v0.32.0, project: stash-v0.32.0, os: macos-latest }
+          - {
+              engine: webkit,
+              versions: v0.31.1,
+              project: stash-v0.31.1,
+              os: ubuntu-latest,
+              in: ./scripts/in-playwright-image.sh,
+            }
+          - {
+              engine: webkit,
+              versions: develop,
+              project: stash-develop,
+              os: ubuntu-latest,
+              in: ./scripts/in-playwright-image.sh,
+            }
+          - { engine: chromium, versions: all, project: "android-*", os: ubuntu-latest }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "lts/*"
-          cache: yarn
+          # Getting that back takes longer than downloading what's needed
+          package-manager-cache: false
       - run: yarn install --frozen-lockfile
-      # It sometimes hangs
-      - run: npx playwright install ${{ matrix.engine }} || npx playwright install ${{ matrix.engine }}
+      # It sometimes hangs. GitHub's computers already have whatever else Chrome needs, and Macs what WebKit does
+      - if: matrix.os == 'macos-latest' || matrix.engine == 'chromium'
+        run: npx playwright install ${{ matrix.engine }} || npx playwright install ${{ matrix.engine }}
         timeout-minutes: 5
-      - run: yarn test:render --project='${{ matrix.projects }}'
+      - run: ${{ matrix.in }} yarn test:render --project='${{ matrix.project }}'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: render-report-${{ matrix.engine }}
+          name: render-report-${{ matrix.engine }}-${{ matrix.versions }}
           path: |
             playwright-report
             test-results
           if-no-files-found: ignore
 
   stash:
-    name: In Stash (${{ matrix.version }})
+    name: In Stash (${{ matrix.version }}, ${{ matrix.engine }})
     runs-on: ubuntu-latest
-    # Installing what the browsers need takes half a minute, or half an hour when Ubuntu's servers are slow
-    timeout-minutes: 45
+    # Only for what never finishes
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         version: [v0.31.1, v0.32.0, develop]
+        engine: [webkit, chromium]
+        include:
+          - { engine: webkit, in: ./scripts/in-playwright-image.sh }
+          - { engine: chromium, prefix: android- }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "lts/*"
-          cache: yarn
+          # Getting that back takes longer than downloading what's needed
+          package-manager-cache: false
       - run: yarn install --frozen-lockfile
-      - run: npx playwright install --with-deps webkit chromium
-      - run: yarn test:stash --project=${{ matrix.version }} --project=android-${{ matrix.version }}
+      - if: matrix.engine == 'chromium'
+        run: npx playwright install chromium || npx playwright install chromium
+        timeout-minutes: 5
+      - run: ${{ matrix.in }} yarn test:stash --project=${{ matrix.prefix }}${{ matrix.version }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: stash-report-${{ matrix.version }}
+          name: stash-report-${{ matrix.version }}-${{ matrix.engine }}
           path: test-results
           if-no-files-found: ignore
 
@@ -116,7 +141,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "lts/*"
-          cache: yarn
+          # Getting that back takes longer than downloading what's needed
+          package-manager-cache: false
       - run: yarn install --frozen-lockfile
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
