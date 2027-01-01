@@ -299,6 +299,15 @@ test("shows an ordinary video on a big screen, chosen by staring at the menu", a
   await expect.poll(() => cardboard.colours(0.2, 0.3, 0.7, 0.8)).toEqual(["red", "blue", "red", "blue"]);
   await cardboard.page.screenshot({ path: info.outputPath("screen.png") });
 
+  // Looking past its edge brings it along. This one's 70° wide, and its left half red
+  await cardboard.moveHead({ to: [30, 0], ms: 1200 }, { to: [0, 0], ms: 1200 });
+  expect((await cardboard.cameraFacing()).left).toBe(0);
+  await cardboard.moveHead({ to: [70, 0], ms: 3000 }, { to: [70, 0], ms: 900 });
+  expect(Math.abs((await cardboard.cameraFacing()).left - 35)).toBeLessThanOrEqual(1);
+  await cardboard.page.screenshot({ path: info.outputPath("dragged.png") });
+  await cardboard.moveHead({ to: [35, 0], ms: 1500 });
+  expect(Math.abs((await cardboard.cameraFacing()).left)).toBeLessThanOrEqual(1);
+
   // It's only for VR. The page gets its ordinary video back
   await cardboard.pressBackArrow();
   await expect.poll(() => cardboard.page.evaluate(() => window.player.vr().currentProjection_)).toBe("NONE");
@@ -381,14 +390,15 @@ test("rewinds and goes forward by looking to the side", async ({ cardboard }, in
   // Looking at the button for it, off to the left, doesn't start it rewinding
   await cardboard.keepStill(600);
   expect(await cardboard.page.evaluate(() => window.player.paused())).toBe(false);
+  const started = await time();
   await cardboard.moveHead({ to: [0, 0], ms: 400 }, { to: [-22, 0], ms: 300 }, { to: [-22, 0], ms: 2000 });
   // The view stays where it was
   expect((await cardboard.cameraFacing()).left).toBe(0);
   await cardboard.page.screenshot({ path: info.outputPath("wind.png") });
   const furthest = await time();
-  expect(furthest).toBeGreaterThan(12);
+  expect(furthest - started).toBeGreaterThan(4);
   await cardboard.moveHead({ to: [0, 0], ms: 300 }, { to: [22, 0], ms: 300 }, { to: [22, 0], ms: 1200 });
-  expect(await time()).toBeLessThan(furthest - 5);
+  expect(await time()).toBeLessThan(furthest - 2);
   await cardboard.moveHead({ to: [0, 0], ms: 300 }, { to: [0, 0], ms: 500 });
   await cardboard.flick(0, 20);
   expect(await cardboard.page.evaluate(() => window.player.paused())).toBe(false);
@@ -407,8 +417,10 @@ test("keeps the view still while winding with the head tilted down", async ({ ca
   await cardboard.stareAt("main", "Fast / rewind", {}, 1300, -25);
   await cardboard.moveHead({ to: [0, -25], ms: 400 }, { to: [0, -25], ms: 500 });
   const before = await cardboard.cameraFacing();
-  await cardboard.moveHead({ to: [-35, -25], ms: 500 }, { to: [-35, -25], ms: 500 });
-  expect(await cardboard.page.evaluate(() => window.player.currentTime())).toBeGreaterThan(8);
+  const time = () => cardboard.page.evaluate(() => window.player.currentTime());
+  const started = await time();
+  await cardboard.moveHead({ to: [-35, -25], ms: 500 }, { to: [-35, -25], ms: 1000 });
+  expect((await time()) - started).toBeGreaterThan(2.5);
   const after = await cardboard.cameraFacing();
   expect(Math.abs(after.left - before.left)).toBeLessThanOrEqual(1);
   expect(Math.abs(after.up - before.up)).toBeLessThanOrEqual(1);

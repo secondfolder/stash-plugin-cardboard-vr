@@ -18,6 +18,12 @@ export function screenShape(aspect: number, size: number): { angle: number; half
   return { angle: (2 * halfHeight * aspect) / DISTANCE, halfHeight };
 }
 
+/** How far its edges are from its middle, in degrees, as the viewer sees it */
+export function screenEdges(aspect: number, size: number): { side: number; top: number } {
+  const { angle, halfHeight } = screenShape(aspect, size);
+  return { side: angle / 2 / DEGREES, top: Math.atan(halfHeight / DISTANCE) / DEGREES };
+}
+
 /**
  * Bends the sphere that the VR library shows 360° video on into a screen that curves around the viewer.
  *

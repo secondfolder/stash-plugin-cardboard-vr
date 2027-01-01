@@ -8,7 +8,7 @@ A plugin for [Stash](https://github.com/stashapp/stash) that makes its VR player
 - Ordinary videos can be shown on a big screen in front of you.
 - You can control the video with your head: flick to skip, or nod for a menu. Or use a gamepad.
 - It works with the phone's rotation locked.
-- On 180° video, looking past the edge pulls the video along. Use that to move it to wherever is comfortable.
+- On 180° video, looking past the edge pulls the video along. Use that to move it to wherever is comfortable. Looking past any edge of the big screen moves that too.
 - The lenses line up on newer iPhones, and you can set the distance between them.
 - Cardboard mode works on Stash v0.32.0, where the screen is otherwise black. It also keeps going when the video changes, and leaves the page as it was.
 - The screen stays on.
@@ -38,7 +38,7 @@ Or download the zip from the [latest release](https://github.com/secondfolder/st
 
 - **Flick your head left or right**, and straight back, to skip back or forward a minute.
 - **Flick it up or down**, and straight back, for the menu. Stare at something in it for a second to choose it. To close it, look away or stare at **Close menu**.
-- **Fast / rewind**, in the menu, goes faster the further you look to the right, and backwards to the left. The view stays still meanwhile. Look ahead to play normally. Nod, or stare at Done below, when you've finished.
+- **Fast / rewind**, in the menu, goes faster the further you look to the right, and backwards to the left. At its fastest, the whole video goes by in 10 seconds. The view stays still meanwhile. Look ahead to play normally. Nod, or stare at Done below, when you've finished.
 - **Recentre** puts the video wherever you were facing when you opened the menu, so you can watch lying down.
 - **Video type** changes how the video is shown, if it was worked out wrong.
 - **More** has the big screen's size, the next marker, the O count, mute and Exit VR.

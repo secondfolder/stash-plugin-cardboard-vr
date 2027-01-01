@@ -131,3 +131,86 @@ describe("dragging a 180° video by its edge", () => {
     expect(ratio).toBeLessThan(5.5);
   });
 });
+
+describe("dragging a big screen by its edges", () => {
+  const EDGES = { side: 35, top: 19 };
+
+  /** Goes through [left, up] places, taking so many ms for each, easing in and out. Returns where on the screen it looks */
+  function look(tracker: HeadTracker, path: { to: [number, number]; ms: number }[]) {
+    let [from, at, camera] = [[0, 0] as [number, number], 0, head(0)];
+    for (const { to, ms } of path) {
+      for (let i = 1; i <= ms / 16; i++) {
+        const part = (1 - Math.cos((Math.PI * i * 16) / ms)) / 2;
+        const now = head(from[0] + (to[0] - from[0]) * part, from[1] + (to[1] - from[1]) * part);
+        tracker.dragScreen(now, EDGES, (at += 16));
+        camera = tracker.camera(now);
+      }
+      from = to;
+    }
+    return facing(camera);
+  }
+
+  it.each<[string, [number, number], { left: number; up: number }]>([
+    ["left", [80, 0], { left: 35, up: 0 }],
+    ["right", [-80, 0], { left: -35, up: 0 }],
+    ["top", [0, 50], { left: 0, up: 19 }],
+    ["bottom", [0, -50], { left: 0, up: -19 }],
+    ["corner", [70, 45], { left: 35, up: 19 }],
+  ])("brings its %s edge along, and leaves it there", (_, to, edge) => {
+    const tracker = new HeadTracker();
+    const at = look(tracker, [
+      { to, ms: 4000 },
+      { to, ms: 600 },
+    ]);
+    expect(at.left).toBeCloseTo(edge.left, 0);
+    expect(at.up).toBeCloseTo(edge.up, 0);
+    const still = facing(tracker.camera(head(...to)));
+    for (let i = 0; i < 50; i++) tracker.dragScreen(head(...to), EDGES, 10_000 + i * 16);
+    expect(facing(tracker.camera(head(...to))).left).toBeCloseTo(still.left, 0);
+  });
+
+  it("stays put while looking around on it", () => {
+    const tracker = new HeadTracker();
+    look(tracker, [
+      { to: [30, 15], ms: 1500 },
+      { to: [-30, -15], ms: 2500 },
+      { to: [0, 0], ms: 1500 },
+    ]);
+    expect(angleBetween(tracker.camera(head(0)), head(0))).toBeCloseTo(0);
+  });
+
+  it("isn't moved by a flick or a nod, though they go past its edges", () => {
+    for (const to of [
+      [50, 0],
+      [-50, 0],
+      [0, 30],
+      [0, -30],
+    ] as [number, number][]) {
+      const tracker = new HeadTracker();
+      look(tracker, [
+        { to: [0, 0], ms: 300 },
+        { to, ms: 180 },
+        { to: [0, 0], ms: 180 },
+        { to: [0, 0], ms: 600 },
+      ]);
+      expect(angleBetween(tracker.camera(head(0)), head(0)) / DEGREES).toBeLessThan(0.1);
+    }
+  });
+
+  it.each([
+    ["turning quickly", 400],
+    ["the menu was open", 5000],
+  ])("catches up after %s, without jumping", (_, start) => {
+    const tracker = new HeadTracker();
+    look(tracker, start === 400 ? [{ to: [90, 0], ms: 400 }] : [{ to: [0, 0], ms: 400 }]);
+    let [last, biggest] = [facing(tracker.camera(head(90))).left, 0];
+    for (let at = start + 16; at < start + 2100; at += 16) {
+      tracker.dragScreen(head(90), EDGES, at);
+      const { left } = facing(tracker.camera(head(90)));
+      biggest = Math.max(biggest, Math.abs(left - last));
+      last = left;
+    }
+    expect(last).toBeCloseTo(35, 0);
+    expect(biggest).toBeLessThan(2);
+  });
+});

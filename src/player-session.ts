@@ -1,5 +1,5 @@
 import { isTagged } from "./all-videos.ts";
-import { BIGGEST_SIZE, makeBigScreen, SMALLEST_SIZE } from "./big-screen.ts";
+import { BIGGEST_SIZE, makeBigScreen, SMALLEST_SIZE, screenEdges } from "./big-screen.ts";
 import { KindDetector } from "./detect-kind.ts";
 import { hasMotion, readyDisplay } from "./display.ts";
 import { HeadControls } from "./head-controls.ts";
@@ -77,6 +77,7 @@ export class PlayerSession {
   private showing = false;
   /** Whether it's an ordinary video, on a big screen */
   private flat = false;
+  private edges = screenEdges(16 / 9, 1);
   private screenSize = Number(storage.get(SCREEN_SIZE_KEY)) || 1;
   /** What the viewer said each scene is, from the menu in Cardboard mode */
   private readonly picked = new Map<string, Screening>();
@@ -295,6 +296,7 @@ export class PlayerSession {
     if (!this.flat || !video) return;
     // Before it's loaded there's no telling. The VR player starts again once it has
     const shape = video.videoWidth / video.videoHeight || 16 / 9;
+    this.edges = screenEdges(shape, this.screenSize);
     if (!makeBigScreen(this.vr, shape, this.screenSize)) {
       warnOnce("The VR library has changed, so ordinary videos can't be shown on a big screen.");
     }
@@ -450,7 +452,9 @@ export class PlayerSession {
     if (!head) return undefined;
     if (!this.centred) this.recentre();
     const toCamera = (at: Quaternion) => this.tracker.camera(at);
-    const shown = this.headControls.frame(head, toCamera, performance.now(), settings().headControls);
+    const now = performance.now();
+    const shown = this.headControls.frame(head, toCamera, now, settings().headControls);
+    if (this.flat && !this.headControls.busy) this.tracker.dragScreen(shown, this.edges, now);
     const draggable = this.vr.currentProjection_?.startsWith("180") && !this.headControls.busy;
     const seen = draggable && this.display?.deviceInfo_?.getFieldOfViewLeftEye?.();
     return this.tracker.camera(shown, seen ? { up: seen.upDegrees, down: seen.downDegrees } : undefined);

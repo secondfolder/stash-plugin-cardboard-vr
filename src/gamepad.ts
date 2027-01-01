@@ -1,5 +1,5 @@
 import type { VideoActions } from "./video-actions.ts";
-import { speedForPush, Winder } from "./winder.ts";
+import { fastestFor, speedForPush, Winder } from "./winder.ts";
 
 /** Sticks don't come back to exactly the middle */
 const LOOSE = 0.2;
@@ -52,7 +52,8 @@ export class GamepadControls {
       this.starting();
       this.winder = new Winder(this.actions.player);
     }
-    const speed = Math.sign(x) * speedForPush(Math.min(1, (Math.abs(x) - LOOSE) / (1 - LOOSE)));
+    const part = Math.min(1, (Math.abs(x) - LOOSE) / (1 - LOOSE));
+    const speed = Math.sign(x) * speedForPush(part, fastestFor(this.actions.player.duration()));
     this.winder.wind(speed, now);
     this.winding(speed, this.winder.time, now);
   }

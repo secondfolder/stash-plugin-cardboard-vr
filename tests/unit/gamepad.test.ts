@@ -48,8 +48,8 @@ describe("a gamepad's right stick", () => {
     push(1, 0);
     push(-1, 0);
     expect(speeds[0]).toBeGreaterThan(2);
-    expect(speeds[0]).toBeLessThan(10);
-    expect(speeds.slice(1)).toEqual([32, -32]);
+    expect(speeds[0]).toBeLessThan(15);
+    expect(speeds.slice(1)).toEqual([60, -60]);
     push(0, 0);
     expect(state()).toEqual({ rate: 1, paused: false });
   });

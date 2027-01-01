@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { speedFor, type Windable, Winder } from "../../src/winder.ts";
+import { fastestFor, speedFor, type Windable, Winder } from "../../src/winder.ts";
 
 /** A player that can only play up to so fast */
 function makePlayer(fastest: number) {
@@ -24,12 +24,25 @@ function makePlayer(fastest: number) {
 
 describe("winding", () => {
   it("goes faster the further you look, and normally in the middle", () => {
-    expect(speedFor(0)).toBe(1);
-    expect(speedFor(-5)).toBe(1);
-    expect(speedFor(7)).toBeCloseTo(2);
-    expect(speedFor(35)).toBeCloseTo(32);
-    expect(speedFor(90)).toBeCloseTo(32);
-    expect(speedFor(-20)).toBeLessThan(speedFor(-10));
+    expect(speedFor(0, 32)).toBe(1);
+    expect(speedFor(-5, 32)).toBe(1);
+    expect(speedFor(7, 32)).toBeCloseTo(2);
+    expect(speedFor(35, 32)).toBeCloseTo(32);
+    expect(speedFor(90, 32)).toBeCloseTo(32);
+    expect(speedFor(-20, 32)).toBeLessThan(speedFor(-10, 32));
+  });
+
+  it("gets through the whole video in 10 seconds at its fastest, however long it is", () => {
+    expect(speedFor(35, fastestFor(3600))).toBeCloseTo(360);
+    expect(speedFor(-35, fastestFor(600))).toBeCloseTo(-60);
+    // Still faster than playing, for very short ones
+    expect(speedFor(35, fastestFor(5))).toBe(2);
+    expect([fastestFor(Number.NaN), fastestFor(0), fastestFor(Infinity)]).toEqual([32, 32, 32]);
+
+    const { player, windFor } = makePlayer(16);
+    const winder = new Winder(player);
+    windFor(winder, fastestFor(600), 5, 0);
+    expect(winder.time).toBeCloseTo(100 + 300, -1);
   });
 
   it("goes backwards, stops at the start, and then plays on as before", () => {

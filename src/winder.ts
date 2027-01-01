@@ -15,22 +15,33 @@ export interface Windable {
 const MIDDLE = 7;
 /** Looking this far gives the fastest */
 const FULL = 35;
-const FASTEST = 32;
+/** At the fastest, the whole video goes by in this long, in seconds, however long it is */
+const WHOLE_VIDEO_IN = 10;
+/** The slowest it winds, and so what very short videos are limited to */
+const SLOWEST = 2;
+/** For a video that hasn't said how long it is */
+const FASTEST_IF_UNKNOWN = 32;
+/** Browsers refuse to play any faster */
+const MOST_PLAYED = 16;
 /** The browser gets this long to show it can play at a speed, before jumping along instead */
 const TRIAL_MS = 1000;
 /** Jumps no closer together than this, so that there's time to see a picture */
 const JUMP_MS = 250;
 
+export function fastestFor(duration: number): number {
+  return duration > 0 && Number.isFinite(duration) ? Math.max(SLOWEST, duration / WHOLE_VIDEO_IN) : FASTEST_IF_UNKNOWN;
+}
+
 /** The speed for looking so many degrees to the right. Below 0 is backwards, and 1 is normal */
-export function speedFor(right: number): number {
+export function speedFor(right: number, fastest: number): number {
   const size = Math.min(FULL, Math.abs(right));
   if (size < MIDDLE) return 1;
-  const speed = speedForPush((size - MIDDLE) / (FULL - MIDDLE));
+  const speed = speedForPush((size - MIDDLE) / (FULL - MIDDLE), fastest);
   return right > 0 ? speed : -speed;
 }
 
 /** The speed for going so much of the way, from 0 to 1, to as fast as it gets */
-export const speedForPush = (part: number): number => 2 * (FASTEST / 2) ** part;
+export const speedForPush = (part: number, fastest: number): number => SLOWEST * (fastest / SLOWEST) ** part;
 
 /**
  * Plays forwards or backwards at any speed. iPhones can't play backwards, and only so fast forwards, so beyond that it
@@ -56,7 +67,7 @@ export class Winder {
   wind(speed: number, now: number): void {
     const elapsed = this.lastAt === undefined ? 0 : (now - this.lastAt) / 1000;
     this.lastAt = now;
-    if (speed > 0 && speed < this.tooFast) this.playAt(speed, now);
+    if (speed > 0 && speed < this.tooFast && speed <= MOST_PLAYED) this.playAt(speed, now);
     else this.jump(speed, elapsed, now);
   }
 

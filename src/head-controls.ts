@@ -10,7 +10,7 @@ import { findParts } from "./three-parts.ts";
 import type { VideoActions } from "./video-actions.ts";
 import { type Vr, warnOnce } from "./vr-internals.ts";
 import type { Screening } from "./vr-kind.ts";
-import { speedFor, Winder } from "./winder.ts";
+import { fastestFor, speedFor, Winder } from "./winder.ts";
 
 /** What it asks of whatever's showing the video */
 export interface Showing {
@@ -207,8 +207,9 @@ export class HeadControls {
 
   private wind(head: Quaternion, now: number): void {
     const { left, up } = turnFrom(this.openedFrom, head);
-    const wanted = up < LOOKING_DOWN ? 1 : speedFor(-left);
-    if (speedFor(-left) === 1) this.windReady = true;
+    const sideways = speedFor(-left, fastestFor(this.actions.player.duration()));
+    const wanted = up < LOOKING_DOWN ? 1 : sideways;
+    if (sideways === 1) this.windReady = true;
     const speed = this.windReady ? wanted : 1;
     if (!this.winder) return;
     this.winder.wind(speed, now);
