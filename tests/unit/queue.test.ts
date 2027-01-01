@@ -22,7 +22,8 @@ function list(
   document.getElementById("less")?.addEventListener("click", less);
   if (more) document.getElementById("more")?.addEventListener("click", more);
 }
-const numbers = (queue: Queue, now: number) => queue.shown(now).items.map(({ number }) => number);
+const numbers = (queue: Queue, from: number, to: number, now: number) =>
+  queue.between(from, to, now).map(({ number }) => number);
 
 afterEach(() => {
   document.body.innerHTML = "";
@@ -36,46 +37,31 @@ it("isn't there without others to go to", () => {
   expect(new Queue().exists(0)).toBe(true);
 });
 
-it("opens around the one that's playing, and goes through the rest", () => {
+it("knows where it is, and has those that are asked for", () => {
   list(1, 12, 6);
   const queue = new Queue();
-  queue.open(0);
-  expect(queue.shown(0)).toMatchObject({ earlier: true, later: true });
-  expect(queue.shown(0).items[2]).toEqual({
-    number: 6,
-    title: "Video 6",
-    picture: "/scene/6/screenshot",
-    current: true,
-  });
-  queue.turn(1);
-  expect(numbers(queue, 0)).toEqual([9, 10, 11, 12]);
-  expect(queue.shown(0).later).toBe(false);
-  queue.turn(-1);
-  queue.turn(-1);
-  expect(numbers(queue, 0)).toEqual([1, 2, 3, 4, 5]);
-  expect(queue.shown(0).earlier).toBe(false);
+  expect(queue.known(0)).toEqual({ first: 1, last: 12, current: 6 });
+  expect(queue.between(6, 6, 0)).toEqual([
+    { number: 6, title: "Video 6", picture: "/scene/6/screenshot", current: true },
+  ]);
+  expect(numbers(queue, 10, 20, 0)).toEqual([10, 11, 12]);
 });
 
-it("is full at the end of the queue", () => {
-  list(1, 12, 12);
-  const queue = new Queue();
-  queue.open(0);
-  expect(numbers(queue, 0)).toEqual([8, 9, 10, 11, 12]);
-});
-
-it("has Stash load the rest as it gets to them", () => {
-  const less = vi.fn(() => list(1, 80, 41));
+it("has Stash load the rest as it gets to them, and waits for that", () => {
+  const less = vi.fn();
   list(41, 40, 41, { less });
   const queue = new Queue();
-  queue.open(0);
+  expect(numbers(queue, 41, 43, 0)).toEqual([41, 42, 43]);
+  expect(less).not.toHaveBeenCalled();
+  for (const now of [0, 16, 32]) expect(numbers(queue, 39, 43, now)).toEqual([41, 42, 43]);
   expect(less).toHaveBeenCalledOnce();
-  expect(numbers(queue, 1000)).toEqual([39, 40, 41, 42, 43]);
+  list(1, 80, 41);
+  expect(numbers(queue, 39, 43, 1000)).toEqual([39, 40, 41, 42, 43]);
 
   const more = vi.fn();
   list(1, 40, 39, { more });
-  queue.open(2000);
+  queue.between(38, 44, 9000);
   expect(more).toHaveBeenCalledOnce();
-  expect(queue.shown(2000).later).toBe(true);
 });
 
 it("goes to one by way of Stash's own link", () => {
@@ -83,7 +69,7 @@ it("goes to one by way of Stash's own link", () => {
   const clicked = vi.fn((event: Event) => event.preventDefault());
   document.querySelectorAll("a")[2]?.addEventListener("click", clicked);
   const queue = new Queue();
-  queue.open(0);
+  queue.known(0);
   queue.play(3);
   expect(clicked).toHaveBeenCalledOnce();
 });

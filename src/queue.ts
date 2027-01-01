@@ -1,6 +1,3 @@
-import { doNothing } from "./do-nothing.ts";
-import { here } from "./scenes.ts";
-
 /** One of the videos in Stash's queue */
 export type Queued = {
   /** Its place in the whole queue, from 1 */
@@ -13,8 +10,8 @@ export type Queued = {
 
 /** Long enough not to be looking through the page for every frame */
 const READ_EVERY_MS = 250;
-/** How many are shown at once */
-export const SHOWN = 5;
+/** How long Stash gets to load more, before asking again */
+const LOAD_AGAIN_MS = 3000;
 
 /**
  * Stash's queue, as it lists it beside the video. That's there even when it can't be seen. It's the only place that has
@@ -23,9 +20,7 @@ export const SHOWN = 5;
 export class Queue {
   private items: (Queued & { link: HTMLElement })[] = [];
   private readAt = -Infinity;
-  /** The first of those that are shown */
-  private first = 1;
-  private readonly pictures = new Map<string, HTMLImageElement | undefined>();
+  private askedAt = -Infinity;
 
   private read(now: number): void {
     if (now - this.readAt < READ_EVERY_MS) return;
@@ -50,52 +45,27 @@ export class Queue {
     return this.items.length > 1;
   }
 
-  /** Starts with the current one in the middle */
-  open(now: number): void {
-    this.readAt = -Infinity;
+  /** The numbers of the first and last that Stash has loaded, and of the one that's playing */
+  known(now: number): { first: number; last: number; current: number } {
     this.read(now);
-    const current = this.items.find((item) => item.current)?.number ?? 1;
-    const last = this.items.at(-1)?.number ?? 1;
-    this.first = Math.max(
-      1,
-      Math.min(current - Math.floor(SHOWN / 2), this.moreOf("later") ? Infinity : last - SHOWN + 1),
-    );
-    this.loadRest();
+    const first = this.items[0]?.number ?? 1;
+    const current = this.items.find((item) => item.current)?.number ?? first;
+    return { first, last: this.items.at(-1)?.number ?? 0, current };
   }
 
-  /** Lets go of the pictures */
-  close(): void {
-    this.pictures.clear();
-  }
-
-  shown(now: number): { items: Queued[]; earlier: boolean; later: boolean } {
-    this.read(now);
-    const items = this.items
-      .filter(({ number }) => number >= this.first && number < this.first + SHOWN)
-      .map(({ link, ...item }) => item);
-    const last = this.items.at(-1)?.number ?? 0;
-    return { items, earlier: this.first > 1, later: last >= this.first + SHOWN || !!this.moreOf("later") };
-  }
-
-  /** @param direction 1 for later ones, -1 for earlier */
-  turn(direction: 1 | -1): void {
-    this.first = Math.max(1, this.first + direction * SHOWN);
-    this.loadRest();
+  /** Those from one number to another. If that's beyond what Stash has loaded, it's told to load more */
+  between(from: number, to: number, now: number): Queued[] {
+    const { first, last } = this.known(now);
+    const more = from < first ? this.moreOf("earlier") : to > last ? this.moreOf("later") : undefined;
+    if (more && now - this.askedAt > LOAD_AGAIN_MS) {
+      this.askedAt = now;
+      more.click();
+    }
+    return this.items.filter(({ number }) => number >= from && number <= to).map(({ link, ...item }) => item);
   }
 
   play(number: number): void {
     this.items.find((item) => item.number === number)?.link.click();
-  }
-
-  /** Undefined until it's loaded */
-  picture(address: string): HTMLImageElement | undefined {
-    if (!this.pictures.has(address)) {
-      this.pictures.set(address, undefined);
-      const image = new Image();
-      image.src = here(address).href;
-      image.decode().then(() => this.pictures.has(address) && this.pictures.set(address, image), doNothing);
-    }
-    return this.pictures.get(address);
   }
 
   /** Stash has a button at each end of the list for the rest, if it hasn't loaded them all */
@@ -103,10 +73,5 @@ export class Queue {
     const list = document.querySelector("#queue-content ol");
     const beside = end === "earlier" ? list?.previousElementSibling : list?.nextElementSibling;
     return beside?.querySelector("button") ?? undefined;
-  }
-
-  private loadRest(): void {
-    if (this.first < (this.items[0]?.number ?? 1)) this.moreOf("earlier")?.click();
-    if (this.first + SHOWN - 1 > (this.items.at(-1)?.number ?? 0)) this.moreOf("later")?.click();
   }
 }

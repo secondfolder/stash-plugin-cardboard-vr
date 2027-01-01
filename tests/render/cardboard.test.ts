@@ -1,3 +1,4 @@
+import { PNG } from "pngjs";
 import { type CardboardPage, expect, isAndroid, test } from "./fixtures.ts";
 
 test("draws the left and right halves of the video, one to each eye", async ({ cardboard }) => {
@@ -776,4 +777,104 @@ test.describe("on other devices", () => {
     expect(await cardboard.page.evaluate(() => "__cardboardVr" in window)).toBe(false);
     expect(cardboard.errors).toEqual([]);
   });
+});
+
+/** Stash's list of what's in the queue, whose links say which was clicked */
+async function addQueue({ page }: CardboardPage, count: number): Promise<void> {
+  await page.evaluate((count) => {
+    const list = document.createElement("div");
+    list.id = "queue-content";
+    list.style.display = "none";
+    const items = Array.from({ length: count }, (_, i) => {
+      const link = `<a href="#${i + 1}"><span class="queue-scene-title">Video ${i + 1}</span></a>`;
+      return `<li class="${i ? "" : "current"}">${link}</li>`;
+    });
+    list.innerHTML = `<ol start="1">${items.join("")}</ol>`;
+    document.body.append(list);
+  }, count);
+}
+
+test("scrolls the queue by looking at a button, and faster past it with the view stopped", async ({
+  cardboard,
+}, info) => {
+  await cardboard.open();
+  await addQueue(cardboard, 200);
+  await cardboard.chooseAndEnter("360");
+  await cardboard.wearHeadset();
+  await cardboard.tap(0.3, 0.3);
+  await cardboard.tapTile("left", "main", "More");
+  await cardboard.tapTile("left", "more", "Queue", { hasQueue: true });
+  const queue = { items: [], offset: 0, up: false, down: true };
+  // The list has hardly moved by the time it's been looked at for as long as other buttons take
+  await cardboard.stareAt("queue", "Down", { queue }, 800);
+  await cardboard.page.screenshot({ path: info.outputPath("scrolling.png") });
+
+  const onButton = (await cardboard.cameraFacing()).up;
+  await cardboard.moveHead({ to: [0, onButton - 20], ms: 600 }, { to: [0, onButton - 20], ms: 3000 });
+  const stopped = (await cardboard.cameraFacing()).up;
+  expect(stopped).toBeLessThan(onButton);
+  expect(stopped).toBeGreaterThan(onButton - 6);
+  await cardboard.page.screenshot({ path: info.outputPath("stopped.png") });
+
+  // Back up past the button, where the view goes with the head again. What's in the middle is now far down the list
+  await cardboard.moveHead({ to: [0, 0], ms: 700 }, { to: [0, 0], ms: 400 });
+  expect((await cardboard.cameraFacing()).up).toBe(0);
+  await cardboard.page.screenshot({ path: info.outputPath("after.png") });
+  await cardboard.keepStill(1000);
+  const chosen = Number(await cardboard.page.evaluate(() => location.hash.slice(1)));
+  expect(chosen).toBeGreaterThan(40);
+  expect(chosen).toBeLessThan(120);
+  expect(cardboard.errors).toEqual([]);
+});
+
+test("browses videos, and chooses one by staring at it for longer", async ({ cardboard }, info) => {
+  await cardboard.open();
+  const { page } = cardboard;
+  await page.route("**/graphql", (route) => {
+    const { query, variables } = route.request().postDataJSON();
+    if (query.includes("findTags")) {
+      return route.fulfill({ json: { data: { findTags: { tags: [{ id: "9", name: "VR" }] } } } });
+    }
+    if (!query.includes("findScenes(")) {
+      return route.fulfill({ json: { data: { configuration: { ui: { vrTag: "VR" }, plugins: {} } } } });
+    }
+    const first = (variables.filter.page - 1) * 40 + 1;
+    const scenes = Array.from({ length: 40 }, (_, i) => ({
+      id: `${first + i}`,
+      title: `Video ${first + i}${i % 3 ? "" : ", with a name that is too long to fit below its picture"}`,
+      files: [{ basename: "", duration: 60 * (first + i) }],
+      paths: { screenshot: `/covers/${first + i}` },
+      tags: [{ id: "9" }],
+    }));
+    return route.fulfill({ json: { data: { findScenes: { count: 1000, scenes } } } });
+  });
+  // The second has a picture for each eye, and the others are all one
+  await page.route("**/covers/*", (route) => {
+    const both = route.request().url().endsWith("/2");
+    const image = new PNG({ width: 600, height: both ? 300 : 338 });
+    for (let i = 0; i < image.width * image.height; i++) {
+      const [x, y] = [i % image.width, Math.floor(i / image.width)];
+      const part = both ? (x % 300) / 300 : x / 600;
+      // Nothing like its top in its bottom half, or it could be one that has an eye's picture in each of those
+      const shade = 255 * (y < image.height / 2 ? part : 1 - part);
+      image.data.set([shade, shade, both && x >= 300 ? 255 : 0, 255], i * 4);
+    }
+    return route.fulfill({ contentType: "image/png", body: PNG.sync.write(image) });
+  });
+  await cardboard.chooseAndEnter("360");
+  await cardboard.wearHeadset();
+  await cardboard.tap(0.3, 0.3);
+  await cardboard.tapTile("left", "main", "More");
+  await cardboard.untilAnswered("findScenes(", () => cardboard.tapTile("left", "more", "Browse"));
+  await cardboard.wait(1000);
+  await page.screenshot({ path: info.outputPath("browse.png") });
+
+  const items = [1, 2, 3, 4].map((id) => ({ id: `${id}`, title: `Video ${id}`, vr: true }));
+  const browse = { items, from: 0, offset: 0, up: false, down: true };
+  await cardboard.stareAt("browse", "Video 2", { browse }, 1400);
+  expect(new URL(page.url()).pathname).toBe("/");
+  await page.screenshot({ path: info.outputPath("staring.png") });
+  await cardboard.keepStill(1000);
+  expect(new URL(page.url()).pathname).toBe("/scenes/2");
+  expect(cardboard.errors).toEqual([]);
 });

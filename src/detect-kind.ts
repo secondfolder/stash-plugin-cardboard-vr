@@ -13,7 +13,7 @@ const SPRITES_MS = 15_000;
 
 const wait = (ms: number) => new Promise<undefined>((resolve) => setTimeout(resolve, ms));
 
-function readPicture(source: CanvasImageSource, width: number, height: number): Picture {
+export function readPicture(source: CanvasImageSource, width: number, height: number): Picture {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;

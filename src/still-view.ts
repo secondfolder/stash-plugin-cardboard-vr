@@ -30,11 +30,22 @@ export class StillView {
   private still = 0;
   private lastAt = 0;
   private held = false;
+  /** Whether looking up and down doesn't count either */
+  private whole = false;
 
   /** @param ahead Where the head was facing when the view was straight ahead */
   hold(ahead: Quaternion): void {
     this.ahead = ahead;
     this.held = true;
+    this.whole = false;
+  }
+
+  /** Stops the view where it is, whichever way the head goes. That's at once, as it's where the head is already */
+  lock(head: Quaternion): void {
+    this.ahead = head;
+    this.held = true;
+    this.whole = true;
+    this.still = 1;
   }
 
   /** The view goes back to following the head */
@@ -60,7 +71,8 @@ export class StillView {
     this.lastAt = now;
     if (!this.ahead) return head;
     this.still = Math.max(0, Math.min(1, this.still + (this.held ? elapsed : -elapsed)));
-    const ahead = multiply(this.ahead, aboutX(turnFrom(this.ahead, head).up * DEGREES));
+    const up = this.whole ? 0 : turnFrom(this.ahead, head).up;
+    const ahead = multiply(this.ahead, aboutX(up * DEGREES));
     if (!this.held && this.still === 0) this.ahead = undefined;
     return toward(head, ahead, this.still * this.still * (3 - 2 * this.still));
   }

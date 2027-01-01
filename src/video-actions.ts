@@ -48,6 +48,10 @@ export class VideoActions {
   private get queue() {
     return this.player.usingPlugin?.("skipButtons") ? this.player.skipButtons?.() : undefined;
   }
+  /** The scene that's playing, if it's one of Stash's */
+  get sceneId(): string | undefined {
+    return this.asked;
+  }
   get hasNext(): boolean {
     return !!this.queue?.onNext;
   }

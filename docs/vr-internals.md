@@ -77,6 +77,7 @@ No real Android phone has been tried. This is from reading the libraries, and fr
 - Stash has its own play, pause and seek buttons for touchscreens (`.vjs-big-button-group`), which show whenever the video is paused.
 - On an upright phone the player's bar is too narrow for a long video, and the VR buttons are what falls off.
 - The queue is only in Stash's own React state, and in its list beside the video (`#queue-content`), which is in the page even when its tab isn't open. `Queue` reads that list, and clicks its links, so that the queue carries on from there.
+- Going to a video that Stash has no link to on the page is done by changing the address and sending `popstate`, which Stash's router takes as the viewer going back or forward. Loading the page would leave Cardboard mode. The `qs` parameters are the queue.
 - Stash's bottom bar and the player's controls are above the picture in Cardboard mode.
 
 ## Upright pages

@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_WANTED } from "../../src/browse.ts";
 import {
+  CARD_PITCH,
   clock,
   HEIGHT,
+  LIST,
   type Page,
+  QUEUE_PITCH,
   Stare,
   type Status,
   TIMELINE,
@@ -25,16 +29,31 @@ const STATUS: Status = {
   hasQueue: true,
   queue: {
     items: [3, 4, 5, 6, 7].map((number) => ({ number, title: `Video ${number}`, current: number === 5 })),
-    earlier: true,
-    later: false,
+    offset: 2 * QUEUE_PITCH + 30,
+    up: true,
+    down: false,
   },
+  browse: {
+    items: [3, 4, 5].map((id) => ({ id: `${id}`, title: `Video ${id}`, seconds: 65, vr: true })),
+    from: 2,
+    offset: CARD_PITCH + 40,
+    up: true,
+    down: true,
+    current: "4",
+  },
+  wanted: { ...DEFAULT_WANTED, sort: "title", reversed: true },
 };
 
 describe("the menu", () => {
-  it.each<Page>(["main", "more", "display", "queue", "kind", "timeline", "wind", "kept"])(
+  it.each<Page>(["main", "more", "display", "queue", "browse", "filter", "kind", "timeline", "wind", "kept"])(
     "keeps the tiles of %s apart, and in view",
     (page) => {
-      const tiles = tilesFor(page, STATUS);
+      // Only what can be seen of them
+      const tiles = tilesFor(page, STATUS).map(({ within, ...tile }) => {
+        if (!within) return tile;
+        const y = Math.max(tile.y, within.y);
+        return { ...tile, y, height: Math.min(tile.y + tile.height, within.y + within.height) - y };
+      });
       for (const a of tiles) {
         expect(a.x >= 0 && a.y >= 0 && a.x + a.width <= WIDTH && a.y + a.height <= HEIGHT).toBe(true);
         const over = tiles.filter(
@@ -47,7 +66,7 @@ describe("the menu", () => {
 
   it("centres every row, whatever's left out of it", () => {
     const without = { hasNext: false, hasMarkers: false, screening: "180 LR" } as const;
-    for (const page of ["main", "more", "display", "kind", "unsure"] as const) {
+    for (const page of ["main", "more", "display", "kind", "unsure", "filter"] as const) {
       for (const status of [STATUS, { ...STATUS, ...without }]) {
         const all = tilesFor(page, status);
         for (const top of new Set(all.map(({ y }) => y))) {
@@ -95,11 +114,20 @@ describe("the menu", () => {
     ]);
     expect(rows("main", { hasMarkers: false })[0]).toEqual(["Previous", "Pause", "Next"]);
     expect(rows("more")).toEqual([
-      ["Smaller screen", "Bigger screen", "Display settings"],
+      ["Browse", "Smaller screen", "Bigger screen", "Display settings"],
       ["Queue", "Video type", "Add to O count"],
     ]);
     expect(rows("more", { hasQueue: false })[1]).toEqual(["Video type", "Add to O count"]);
-    expect(rows("queue")[0]).toEqual(["Earlier", "3. Video 3", "Later"]);
+    expect(rows("queue").map(([label]) => label)).toEqual([
+      ...[3, 4, 5, 6, 7].map((n) => `${n}. Video ${n}`),
+      ...["Up", "Down"],
+    ]);
+    expect(rows("browse")).toEqual([["Video 3", "Video 4"], ["Video 5"], ["Up"], ["Down"], ["Filter & sort"]]);
+    expect(rows("filter")).toEqual([
+      ["VR videos", "Non-VR videos", "All videos"],
+      ["Newest", "Random", "Highest rated", "Most played", "Z to A"],
+      ["Unwatched", "Favourite performers"],
+    ]);
   });
 
   it("stops the lenses and the picture from going too far, and can only go back to normal from somewhere else", () => {
@@ -113,10 +141,32 @@ describe("the menu", () => {
   });
 
   it("only has ways through the queue if it's longer than what's shown", () => {
-    const queue = { ...(STATUS.queue ?? { items: [] }), earlier: false, later: false };
+    const queue = { items: [], offset: 0, ...STATUS.queue, up: false, down: false };
     const tiles = tilesFor("queue", { ...STATUS, queue }).filter(({ leaves }) => !leaves);
     expect(tiles).toHaveLength(5);
     expect(tiles.filter(({ selected }) => selected).map(({ label }) => label)).toEqual(["5. Video 5"]);
+  });
+
+  it("only has what can be seen of a list to choose", () => {
+    const tiles = tilesFor("queue", STATUS);
+    expect(tileAt(tiles, WIDTH / 2, LIST.y + 10)?.label).toBe("3. Video 3");
+    // Most of this one's been scrolled out of the top
+    expect(tileAt(tiles, WIDTH / 2, LIST.y - 5)).toBeUndefined();
+    expect(tileAt(tiles, WIDTH / 2, LIST.y - 30)?.label).toBe("Up");
+  });
+
+  it("says which of the videos is playing, and can't choose what's yet to load", () => {
+    const browse = { ...STATUS.browse, items: [STATUS.browse?.items[1], undefined], from: 3 } as Status["browse"];
+    const [playing, loading] = tilesFor("browse", { ...STATUS, browse });
+    expect(playing).toMatchObject({ selected: true, corner: "1:05", disabled: false });
+    expect(loading?.disabled).toBe(true);
+  });
+
+  it("can't filter by what's VR without a tag for it", () => {
+    const tiles = tilesFor("filter", { ...STATUS, hasVrTag: false });
+    const labels = (found: typeof tiles) => found.map(({ label }) => label);
+    expect(labels(tiles.filter((tile) => tile.disabled))).toEqual(["VR videos", "Non-VR videos"]);
+    expect(labels(tiles.filter((tile) => tile.selected))).toEqual(["All videos", "Z to A"]);
   });
 
   it("greys out the way there's no marker", () => {

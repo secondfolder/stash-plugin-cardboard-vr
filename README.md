@@ -47,6 +47,8 @@ Or download the zip from the [latest release](https://github.com/secondfolder/st
 - **The timeline**, along the bottom of the menu, goes to wherever on it you stare at or tap. The rest of the menu then gets out of the way, so you can see the video while you look for the right place. **Back** brings it back. The scene's markers are marked on it in yellow, and looking at one shows its name.
 - **Previous marker** and **Next marker** are there if the scene has markers. The marker's name shows in the middle of the menu once you're at it, or all the names if there are several together.
 - **Queue**, under **More**, lists the videos in Stash's queue, to go straight to one of them.
+- **Browse**, under **More**, has all of Stash's videos to choose from, with **Filter & sort** to narrow them down. It starts with the newest VR videos, going by the VR tag in Stash's settings. The others around the one you choose become the queue.
+- To scroll through a list, look at the arrow above or below it. To go faster, keep moving your head past the arrow: the view stops, and the further you go the faster it scrolls.
 - **More** also has the big screen's size, and the O count. Once you've added to the count, the same button takes it back.
 
 ![Going forward at 18 times the speed, with a timeline of how far through the video it is](docs/images/winding.webp)

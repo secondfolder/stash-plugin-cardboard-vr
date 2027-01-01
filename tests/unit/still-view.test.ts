@@ -64,3 +64,21 @@ describe("keeping the view still", () => {
     expect(turnFrom(AHEAD, facing(30, -5)).up).toBeCloseTo(0);
   });
 });
+
+describe("stopping the view", () => {
+  it("stops at once, whichever way the head goes, and catches up with it smoothly", () => {
+    const view = new StillView();
+    run(view, facing(5, -18), 0, 100);
+    view.lock(facing(5, -18));
+    const stopped = [...run(view, facing(5, -19), 116, 50), ...run(view, facing(12, -40), 180, 500)];
+    for (const { left, up } of stopped) {
+      expect(left).toBeCloseTo(5);
+      expect(up).toBeCloseTo(-18);
+    }
+    view.release();
+    const after = run(view, facing(12, -17), 700, 500).map(({ left }) => left);
+    expect(after[0]).toBeLessThan(6);
+    expect(after.at(-1)).toBeCloseTo(12);
+    expect(view.active).toBe(false);
+  });
+});

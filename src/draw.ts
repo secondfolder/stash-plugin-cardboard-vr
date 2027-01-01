@@ -1,10 +1,13 @@
 import { type Icon, ICONS, type IconName } from "./icons.ts";
 import {
   type Box,
+  CARD_NAME,
   clock,
   HEIGHT,
   hasTimeline,
+  headingsOf,
   isAside,
+  LIST,
   MIDDLE,
   type Page,
   TIMELINE,
@@ -172,8 +175,9 @@ const BAR = { height: 14, margin: 22 };
 function drawProgress(context: CanvasRenderingContext2D, tile: Tile, progress: number): void {
   // Rows have their words where it would be
   const height = tile.row ? 8 : BAR.height;
-  const margin = tile.row ? 8 : tile.leaves ? 12 : BAR.margin;
-  const inset = tile.leaves ? 50 : margin;
+  const round = tile.leaves && tile.width === tile.height;
+  const margin = tile.row ? 8 : tile.card ? CARD_NAME + 10 : round ? 24 : tile.leaves ? 12 : BAR.margin;
+  const inset = tile.card ? 14 : tile.leaves ? 50 : margin;
   const start = tile.row ? 155 : inset;
   const width = tile.width - start - inset;
   const bar = { x: tile.x + start, y: tile.y + tile.height - margin - height / 2, width, height };
@@ -192,6 +196,13 @@ function drawLeaving(context: CanvasRenderingContext2D, tile: Tile, lookedAt: bo
   roundedBox(context, tile, tile.height / 2);
   context.fill();
   const y = tile.y + tile.height / 2 - (lookedAt ? 8 : 0);
+  if (tile.width === tile.height) {
+    const x = tile.x + tile.width / 2;
+    if (typeof tile.icon === "string") icon(context, tile.icon, x, y - 20, 56, DARK);
+    text(context, tile.label, x, y + 30, 32, DARK);
+    if (lookedAt) drawProgress(context, tile, progress);
+    return;
+  }
   if (typeof tile.icon === "string") icon(context, tile.icon, tile.x + 78, y, 56, DARK);
   text(context, tile.label, tile.x + tile.width / 2 + 28, y, 40, DARK);
   if (lookedAt) drawProgress(context, tile, progress);
@@ -225,21 +236,68 @@ function inTwoLines(context: CanvasRenderingContext2D, words: string, room: numb
   return first ? [first.trimEnd(), shorten(context, parts.join(""), room)] : [shorten(context, words, room)];
 }
 
-/** One of a list: a small picture, with its name beside that */
-function drawRow(context: CanvasRenderingContext2D, tile: Tile, picture: HTMLImageElement | undefined): void {
-  const inset = 7;
-  const box = { x: tile.x + inset, y: tile.y + inset, width: 128, height: tile.height - 2 * inset };
+/** Fills the box with the middle of it */
+function drawCover(
+  context: CanvasRenderingContext2D,
+  box: Box,
+  radius: number,
+  picture: HTMLCanvasElement | undefined,
+): void {
   context.save();
-  roundedBox(context, box, 14);
+  roundedBox(context, box, radius);
   context.clip();
   context.fillStyle = PREVIEW;
   context.fillRect(box.x, box.y, box.width, box.height);
   if (picture) {
-    const scale = Math.max(box.width / picture.naturalWidth, box.height / picture.naturalHeight);
-    const [width, height] = [picture.naturalWidth * scale, picture.naturalHeight * scale];
+    const scale = Math.max(box.width / picture.width, box.height / picture.height);
+    const [width, height] = [picture.width * scale, picture.height * scale];
     context.drawImage(picture, box.x + (box.width - width) / 2, box.y + (box.height - height) / 2, width, height);
   }
   context.restore();
+}
+
+/** One of many: a big picture, with how long it is in the corner, and its name below */
+function drawCard(context: CanvasRenderingContext2D, tile: Tile, picture: HTMLCanvasElement | undefined): void {
+  const inset = 6;
+  const box = {
+    x: tile.x + inset,
+    y: tile.y + inset,
+    width: tile.width - 2 * inset,
+    height: tile.height - CARD_NAME - inset,
+  };
+  drawCover(context, box, 18, picture);
+  if (tile.corner) {
+    context.font = `600 26px ${FONT}`;
+    const width = context.measureText(tile.corner).width + 24;
+    const corner = { x: box.x + box.width - width - 10, y: box.y + 10, width, height: 38 };
+    context.fillStyle = "rgb(12 16 20 / 75%)";
+    roundedBox(context, corner, 12);
+    context.fill();
+    text(context, tile.corner, corner.x + width / 2, corner.y + 20, 26);
+  }
+  context.font = `600 28px ${FONT}`;
+  const name = shorten(context, tile.label, tile.width - 30);
+  text(context, name, tile.x + tile.width / 2, tile.y + tile.height - CARD_NAME / 2 + 1, 28);
+}
+
+/** How far through a list it is, beside it */
+function drawScrolled(context: CanvasRenderingContext2D, { from, shown }: Scrolled): void {
+  const bar = { x: LIST.x + LIST.width + 5, width: 6 };
+  context.fillStyle = "rgb(255 255 255 / 20%)";
+  roundedBox(context, { ...bar, y: LIST.y, height: LIST.height }, 3);
+  context.fill();
+  const height = Math.max(40, LIST.height * shown);
+  const part = shown < 1 ? from / (1 - shown) : 0;
+  context.fillStyle = "white";
+  roundedBox(context, { ...bar, y: LIST.y + (LIST.height - height) * part, height }, 3);
+  context.fill();
+}
+
+/** One of a list: a small picture, with its name beside that */
+function drawRow(context: CanvasRenderingContext2D, tile: Tile, picture: HTMLCanvasElement | undefined): void {
+  const inset = 7;
+  const box = { x: tile.x + inset, y: tile.y + inset, width: 128, height: tile.height - 2 * inset };
+  drawCover(context, box, 14, picture);
   const x = box.x + box.width + 20;
   context.font = `600 30px ${FONT}`;
   const lines = inTwoLines(context, tile.label, tile.x + tile.width - 20 - x);
@@ -279,6 +337,9 @@ function drawMiddle(
   text(context, shown, WIDTH / 2, y, size * scale);
 }
 
+/** How far down a list starts being seen, and how much of it is, both as parts of the whole list */
+export type Scrolled = { from: number; shown: number };
+
 export function drawMenu(
   context: CanvasRenderingContext2D,
   page: Page,
@@ -289,45 +350,77 @@ export function drawMenu(
   progress: number,
   /** What to say in the middle of it */
   middle?: string,
-  pictureAt?: (address: string) => HTMLImageElement | undefined,
+  coverOf?: (tile: Tile) => HTMLCanvasElement | undefined,
+  scrolled?: Scrolled,
 ): void {
   context.clearRect(0, 0, WIDTH, HEIGHT);
   const title = titleOf(page);
   if (title) drawMiddle(context, title, 40);
+  for (const { words, y } of headingsOf(page)) heading(context, words, y);
   for (const tile of tiles) {
-    if (tile.leaves) {
-      drawLeaving(context, tile, tile === lookedAt, progress);
-      continue;
+    context.save();
+    if (tile.within) {
+      const { x, y, width, height } = tile.within;
+      context.beginPath();
+      // With room for the line around a chosen one
+      context.rect(x - 3, y - 3, width + 6, height + 6);
+      context.clip();
     }
-    context.fillStyle = tile === lookedAt ? TILE_LOOKED_AT : TILE;
-    roundedBox(context, tile, 24);
-    context.fill();
-    if (tile.selected) {
-      context.strokeStyle = SELECTED;
-      context.lineWidth = 6;
-      context.stroke();
-    }
-    if (tile.row) {
-      drawRow(context, tile, tile.picture ? pictureAt?.(tile.picture) : undefined);
-      if (tile === lookedAt) drawProgress(context, tile, progress);
-      continue;
-    }
-    const [x, y] = [tile.x + tile.width / 2, tile.y + tile.height / 2];
-    const colour = tile.disabled ? DISABLED : "white";
+    drawTile(context, tile, tile === lookedAt, progress, coverOf);
+    context.restore();
+  }
+  if (scrolled) drawScrolled(context, scrolled);
+  if ((page === "main" || page === "more" || page === "display" || page === "browse") && middle) {
+    drawMiddle(context, middle, 36);
+  }
+  // Just above it, where what's looked at on it goes
+  if (isAside(page) && middle && timeline.lookedAt === undefined) drawMiddle(context, middle, 44, TIMELINE.y - 86);
+  if (hasTimeline(page)) drawTimeline(context, timeline);
+}
+
+/** Over the video, so it has something behind it */
+function heading(context: CanvasRenderingContext2D, words: string, y: number): void {
+  context.font = `600 28px ${FONT}`;
+  const width = context.measureText(words).width + 50;
+  context.fillStyle = TILE;
+  roundedBox(context, { x: (WIDTH - width) / 2, y: y - 19, width, height: 38 }, 19);
+  context.fill();
+  text(context, words, WIDTH / 2, y + 1, 28);
+}
+
+function drawTile(
+  context: CanvasRenderingContext2D,
+  tile: Tile,
+  lookedAt: boolean,
+  progress: number,
+  coverOf?: (tile: Tile) => HTMLCanvasElement | undefined,
+): void {
+  if (tile.leaves) return drawLeaving(context, tile, lookedAt, progress);
+  context.fillStyle = lookedAt ? TILE_LOOKED_AT : TILE;
+  roundedBox(context, tile, 24);
+  context.fill();
+  if (tile.selected) {
+    context.strokeStyle = SELECTED;
+    context.lineWidth = 6;
+    context.stroke();
+  }
+  const [x, y] = [tile.x + tile.width / 2, tile.y + tile.height / 2];
+  const colour = tile.disabled ? DISABLED : "white";
+  if (tile.row || tile.card) {
+    (tile.row ? drawRow : drawCard)(context, tile, coverOf?.(tile));
+  } else if (tile.action.do === "scroll") {
+    if (typeof tile.icon === "string") icon(context, tile.icon, x, y, 64, colour);
+    return;
+  } else {
     if (typeof tile.icon === "string") icon(context, tile.icon, x, y - 36, 80, colour);
     else
       tile.icon?.forEach((name, i) => {
         icon(context, name, x + (i ? 1 : -1) * Math.min(46, tile.width / 5), y - 36, 76, colour);
       });
     label(context, tile, colour);
-    if (tile === lookedAt) drawProgress(context, tile, progress);
   }
-  if ((page === "main" || page === "more" || page === "display") && middle) {
-    drawMiddle(context, middle, 36);
-  }
-  // Just above it, where what's looked at on it goes
-  if (isAside(page) && middle && timeline.lookedAt === undefined) drawMiddle(context, middle, 44, TIMELINE.y - 86);
-  if (hasTimeline(page)) drawTimeline(context, timeline);
+  // There's no bar on a card until it's been looked at for a while, as there's a picture to look at first
+  if (lookedAt && (progress || !tile.card)) drawProgress(context, tile, progress);
 }
 
 /** What shows where the viewer's looking, filling up as they stare */

@@ -289,11 +289,46 @@ test("goes to another video in the queue", async ({ page, stash }) => {
   const items = titles.map((title, i) => ({ number: i + 1, title, current: false }));
   await cardboard.wait(1000);
   await page.screenshot({ path: test.info().outputPath("queue.png") });
-  await cardboard.tapTile("right", "queue", `3. ${titles[2]}`, { queue: { items, earlier: false, later: false } });
+  await cardboard.tapTile("right", "queue", `3. ${titles[2]}`, { queue: { items, offset: 0, up: false, down: false } });
   await cardboard.poll(() => sceneIn(page)).toBe(ids[2]);
   await cardboard.poll(() => cardboard.showingOwnCanvas()).toBe(true);
   await cardboard.poll(() => page.evaluate(() => window.player.paused())).toBe(false);
   expect(await cardboard.presenting()).toBe(true);
+  await stash.configure({});
+  expect(cardboard.errors).toEqual([]);
+});
+
+test("goes to a video found by browsing, with the rest as the queue", async ({ page, stash }) => {
+  await stash.configure({ allVideos: true });
+  await poseAsPhone(page);
+  const cardboard = new CardboardPage(page, stash.url, { videoJs: "", videoJsVr: "" });
+  await page.goto(`${stash.url}/scenes/${stash.ordinaryId}`);
+  await findPlayer(page);
+  await tapVrButton(page);
+  await cardboard.poll(() => cardboard.presenting()).toBe(true);
+  await cardboard.wearHeadset();
+  await cardboard.tap(0.3, 0.3);
+  await cardboard.tapTile("left", "main", "More");
+  // Only those with the VR tag, to start with
+  await cardboard.untilAnswered("findScenes(", () =>
+    cardboard.tapTile("left", "more", "Browse", { screening: "Screen" }),
+  );
+  await cardboard.tapTile("left", "browse", "Filter & sort");
+  await cardboard.wait(300);
+  await page.screenshot({ path: test.info().outputPath("filter.png") });
+  await cardboard.untilAnswered("findScenes(", () => cardboard.tapTile("left", "filter", "A to Z"));
+  await cardboard.tapTile("left", "filter", "Back");
+  const items = ["pattern.webm", "stereo.webm"].map((title) => ({ id: "", title, vr: true }));
+  await cardboard.wait(1000);
+  await page.screenshot({ path: test.info().outputPath("browse.png") });
+  const browse = { items, from: 0, offset: 0, up: false, down: false };
+  await cardboard.tapTile("right", "browse", "stereo.webm", { browse });
+  await cardboard.poll(() => sceneIn(page)).toBe(stash.stereoId);
+  await cardboard.poll(() => cardboard.showingOwnCanvas()).toBe(true);
+  await cardboard.poll(() => page.evaluate(() => window.player.paused())).toBe(false);
+  await cardboard.poll(() => page.evaluate(() => window.player.vr().currentProjection_)).toBe("180_LR");
+  expect(await cardboard.presenting()).toBe(true);
+  await expect(page.locator(".queue-scene-title")).toHaveText(["pattern.webm", "stereo.webm"]);
   await stash.configure({});
   expect(cardboard.errors).toEqual([]);
 });
