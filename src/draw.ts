@@ -1,4 +1,4 @@
-import { ICONS, type IconName } from "./icons.ts";
+import { type Icon, ICONS, type IconName } from "./icons.ts";
 import { type Box, clock, EDGE, HEIGHT, MIDDLE, type Page, TIMELINE, type Tile, titleOf, WIDTH } from "./menu.ts";
 import type { SpriteSheet } from "./scenes.ts";
 import type { Screening } from "./vr-kind.ts";
@@ -44,19 +44,20 @@ function icon(
   size: number,
   colour = "white",
 ): void {
-  const shape: string = ICONS[name];
+  const { path, width, height, fills, lines }: Icon = ICONS[name];
+  const scale = (size * fills) / height;
   context.save();
-  context.translate(x - size / 2, y - size / 2);
-  context.scale(size / 24, size / 24);
-  if (shape.startsWith("~")) {
+  context.translate(x - (width * scale) / 2, y - (size * fills) / 2);
+  context.scale(scale, scale);
+  if (lines) {
     context.strokeStyle = colour;
     context.lineWidth = 2;
     context.lineCap = "round";
     context.lineJoin = "round";
-    context.stroke(new Path2D(shape.slice(1)));
+    context.stroke(new Path2D(path));
   } else {
     context.fillStyle = colour;
-    context.fill(new Path2D(shape));
+    context.fill(new Path2D(path));
   }
   context.restore();
 }
