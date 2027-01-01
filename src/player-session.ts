@@ -381,8 +381,7 @@ export class PlayerSession {
     if (this.state === "idle") return;
     this.state = "idle";
     for (const undo of this.undo.splice(0)) undo();
-    this.headControls.close();
-    this.headControls.status = undefined;
+    this.headControls.stop();
     this.keepCanvasStyle();
     // An ordinary video goes back to being one, once everything else that's leaving is done
     if (this.flat) setTimeout(() => this.turnOffScreen());

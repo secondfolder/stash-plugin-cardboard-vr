@@ -229,6 +229,16 @@ test("shows ordinary videos on a big screen when asked to, and goes on to the ne
   expect(await cardboard.presenting()).toBe(true);
   await expect.poll(() => page.evaluate(() => window.player.paused())).toBe(false);
   await page.screenshot({ path: test.info().outputPath("next.png") });
+
+  const scene = () => page.evaluate(() => /scene\/(\d+)/.exec(document.querySelector("video")?.currentSrc ?? "")?.[1]);
+  await cardboard.pushStick(0, -1);
+  await expect.poll(scene).toBe(ordinaryId);
+  await page.waitForTimeout(500);
+  await cardboard.pushStick(0, 0);
+  await expect.poll(projection).toBe("360");
+  await page.waitForTimeout(300);
+  await cardboard.pushStick(0, 1);
+  await expect.poll(scene).toBe(stereoId);
   await stash.configure({});
   expect(cardboard.errors).toEqual([]);
 });

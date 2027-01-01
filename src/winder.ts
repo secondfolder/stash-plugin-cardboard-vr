@@ -25,9 +25,12 @@ const JUMP_MS = 250;
 export function speedFor(right: number): number {
   const size = Math.min(FULL, Math.abs(right));
   if (size < MIDDLE) return 1;
-  const speed = 2 * (FASTEST / 2) ** ((size - MIDDLE) / (FULL - MIDDLE));
+  const speed = speedForPush((size - MIDDLE) / (FULL - MIDDLE));
   return right > 0 ? speed : -speed;
 }
+
+/** The speed for going so much of the way, from 0 to 1, to as fast as it gets */
+export const speedForPush = (part: number): number => 2 * (FASTEST / 2) ** part;
 
 /**
  * Plays forwards or backwards at any speed. iPhones can't play backwards, and only so fast forwards, so beyond that it

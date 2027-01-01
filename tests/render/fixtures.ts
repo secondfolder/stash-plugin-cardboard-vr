@@ -234,6 +234,17 @@ export class CardboardPage {
     await this.moveHead({ to: [0, 0], ms: 400 }, { to, ms: 500 }, { to, ms });
   }
 
+  /** Pushes a gamepad's right stick, from -1 to 1, right and down. There's a gamepad from then on */
+  async pushStick(x: number, y: number): Promise<void> {
+    await this.page.evaluate(
+      (axes) => {
+        const pad = { connected: true, mapping: "standard", axes, buttons: [] };
+        Object.defineProperty(navigator, "getGamepads", { value: () => [null, pad], configurable: true });
+      },
+      [0, 0, x, y],
+    );
+  }
+
   /** Goes on looking at the same place */
   async keepStill(ms: number): Promise<void> {
     await this.moveHead({ to: this.head, ms });

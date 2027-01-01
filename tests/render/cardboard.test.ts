@@ -309,6 +309,21 @@ test("rewinds and goes forward by looking to the side", async ({ cardboard }, in
   expect(cardboard.errors).toEqual([]);
 });
 
+test("rewinds and goes forward with a gamepad", async ({ cardboard }, info) => {
+  cardboard.source = "ordinary.webm";
+  await cardboard.open();
+  await cardboard.chooseAndEnter("180_LR");
+  const time = () => cardboard.page.evaluate(() => window.player.currentTime());
+  await cardboard.pushStick(0.6, 0);
+  await expect.poll(time).toBeGreaterThan(10);
+  await cardboard.page.screenshot({ path: info.outputPath("gamepad.png") });
+  await cardboard.pushStick(-1, 0);
+  await expect.poll(time).toBeLessThan(2);
+  await cardboard.pushStick(0.05, 0);
+  await expect.poll(() => cardboard.page.evaluate(() => window.player.paused())).toBe(false);
+  expect(cardboard.errors).toEqual([]);
+});
+
 test("jumps to a place on the timeline", async ({ cardboard }, info) => {
   cardboard.source = "ordinary.webm";
   await cardboard.open();

@@ -1,5 +1,6 @@
 import { drawMenu, drawNote, drawPointer } from "./draw.ts";
 import { FlickDetector } from "./flick.ts";
+import { GamepadControls } from "./gamepad.ts";
 import type { IconName } from "./icons.ts";
 import { type Action, clock, HEIGHT, type Page, Stare, tileAt, tilesFor, timelineAt, WIDTH } from "./menu.ts";
 import { Panel } from "./panel.ts";
@@ -66,6 +67,7 @@ export class HeadControls {
   status?: string;
   /** Whether to ask for the video's type as soon as the menu can be opened */
   private unsure = false;
+  private readonly gamepad: GamepadControls;
   /** What's drawn, to draw only what's changed */
   private drawn = "";
   private pointerStep = -1;
@@ -73,7 +75,15 @@ export class HeadControls {
   constructor(
     private readonly actions: VideoActions,
     private readonly showing: Showing,
-  ) {}
+  ) {
+    this.gamepad = new GamepadControls(
+      actions,
+      // Only one of them can be winding
+      () => this.page === "wind" && this.close(),
+      (speed, time, now) => this.saySpeed(speed, time, now),
+      (words, now) => this.say(words, now),
+    );
+  }
 
   /** The VR player has started, with a new scene for it all to be put in */
   attach(vr: Vr): void {
@@ -130,13 +140,25 @@ export class HeadControls {
     }
     if (this.page === "wind") this.wind(head, now);
     if (this.page) this.look(camera, now);
+    this.gamepad.frame(now);
     this.showNote(camera, now);
     return seen;
   }
 
   /** Call instead for every frame in which there's no telling where the head is */
   frameWithoutHead(camera: Quaternion, now: number): void {
-    if (this.panels) this.showNote(camera, now);
+    if (!this.panels) return;
+    this.gamepad.frame(now);
+    this.showNote(camera, now);
+  }
+
+  /** Cardboard mode is over */
+  stop(): void {
+    this.close();
+    this.gamepad.stop();
+    this.status = undefined;
+    this.note = undefined;
+    this.unsure = false;
   }
 
   /** Has the viewer choose the video's type */
@@ -190,12 +212,12 @@ export class HeadControls {
     const speed = this.windReady ? wanted : 1;
     if (!this.winder) return;
     this.winder.wind(speed, now);
-    this.saySpeed(speed, this.winder.time, now, "Look left or right");
+    this.saySpeed(speed, this.winder.time, now);
   }
 
-  private saySpeed(speed: number, time: number, now: number, atNormal: string): void {
+  private saySpeed(speed: number, time: number, now: number): void {
     const times = `${clock(time)} / ${clock(this.actions.player.duration())}`;
-    if (speed === 1) this.say(`${atNormal}   ${times}`, now);
+    if (speed === 1) this.say(`Look left or right   ${times}`, now);
     else this.say(`${Math.round(Math.abs(speed))}×   ${times}`, now, speed > 0 ? "forward" : "rewind");
   }
 
