@@ -1,5 +1,6 @@
 import { Browse } from "./browse.ts";
 import { Covers } from "./covers.ts";
+import { Dimmer } from "./dimmer.ts";
 import { drawMenu, drawNote, drawPointer, NOTE, type Note } from "./draw.ts";
 import { FlickDetector } from "./flick.ts";
 import { GamepadControls } from "./gamepad.ts";
@@ -75,6 +76,8 @@ const NOTE_MS = 1000;
 const RESULT_MS = 3000;
 /** These say what's just been done in their middle, where the title is, as a note would be over their buttons */
 const SAYS_ITSELF: (Page | undefined)[] = ["main", "more", "display", "skipped", "kept"];
+/** The rest are for changing what the video looks like or where it's up to, so that has to be seen */
+const DIMMED: (Page | undefined)[] = ["main", "more", "queue", "browse", "filter"];
 /** The timeline goes away by itself this long after skipping, unless it's looked at */
 const SKIPPED_MS = 3000;
 /** How much further down the timeline is then than in the menu, to be out of the way of the video */
@@ -99,7 +102,7 @@ const PLAYED_STEPS = 400;
 /** A place on the timeline, from 0 to 1, and the marker that's there */
 type Aim = { part: number; marker?: MarkerGroup };
 
-type Panels = { menu: Panel; pointer: Panel; note: Panel };
+type Panels = { menu: Panel; pointer: Panel; note: Panel; dimmer: Dimmer };
 
 /** Controls the video by moving the head: flicks to skip, and a menu worked by staring */
 export class HeadControls {
@@ -169,6 +172,7 @@ export class HeadControls {
       menu: new Panel(parts, vr, WIDTH, HEIGHT, DEGREES_WIDE, 10),
       note: new Panel(parts, vr, NOTE.width, NOTE.height + NOTE.timeline, NOTE_DEGREES, 11),
       pointer: new Panel(parts, vr, POINTER_PX, POINTER_PX, 3.5, 12),
+      dimmer: new Dimmer(parts, vr, 9),
     };
     this.drawn = "";
     this.pointerStep = -1;
@@ -236,6 +240,7 @@ export class HeadControls {
     else if (this.page) this.look(camera, now, toCamera(head), tapped && multiply(camera, tapped));
     this.gamepad.frame(now);
     this.showNote(camera, now);
+    this.panels.dimmer.frame(DIMMED.includes(this.page), camera, now);
     return seen;
   }
 
@@ -247,6 +252,7 @@ export class HeadControls {
   /** Cardboard mode is over */
   stop(): void {
     this.close();
+    this.panels?.dimmer.stop();
     this.gamepad.stop();
     this.status = undefined;
     this.note = undefined;

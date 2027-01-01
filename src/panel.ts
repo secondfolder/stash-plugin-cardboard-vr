@@ -2,8 +2,11 @@ import { aboutX, aboutZ, DEGREES, forward, inverse, multiply, type Quaternion } 
 import type { ThreeParts } from "./three-parts.ts";
 import type { Mesh, Vr } from "./vr-internals.ts";
 
-/** In front of the video, and at a comfortable distance to look at, in metres */
-const DISTANCE = 3;
+/**
+ * In metres. 3D video often has things nearer than a room's walls, and a menu that's drawn over something it seems to be
+ * behind is hard to look at. Any nearer than this, and eyes have to cross too far
+ */
+const DISTANCE = 1.5;
 
 /** A flat picture that hangs in front of the video, the same for both eyes */
 export class Panel {
