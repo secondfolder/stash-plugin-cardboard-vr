@@ -821,7 +821,10 @@ test("scrolls the queue by looking at a button, and faster past it with the view
   expect((await cardboard.cameraFacing()).up).toBe(0);
   await cardboard.page.screenshot({ path: info.outputPath("after.png") });
   await cardboard.keepStill(1000);
-  const chosen = Number(await cardboard.page.evaluate(() => location.hash.slice(1)));
+  const numberChosen = () => cardboard.page.evaluate(() => Number(location.hash.slice(1)));
+  // It may have stopped with the gap between two of them in the middle
+  if (!(await numberChosen())) await cardboard.moveHead({ to: [0, 2], ms: 200 }, { to: [0, 2], ms: 1300 });
+  const chosen = await numberChosen();
   expect(chosen).toBeGreaterThan(40);
   expect(chosen).toBeLessThan(120);
   expect(cardboard.errors).toEqual([]);
