@@ -1,0 +1,116 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, readdirSync } from "node:fs";
+
+/**
+ * Runs the tests that what's been changed is likely to affect: every unit test, and those in browsers for the files that
+ * differ from `origin/develop`, committed or not. They're run with one Stash version's libraries, or with
+ * `--all-versions` every one's. CI runs them all
+ */
+
+const VERSION = "v0.32.0";
+
+/** The tests in browsers that each file in src matters most to. For one that isn't here, it's all of them */
+const TESTS_FOR: Record<string, string[]> = {
+  "all-videos.ts": ["stash/plugin", "stash/vr-page"],
+  "android.ts": ["render/modes", "stash/plugin"],
+  "browse.ts": ["render/lists", "stash/plugin"],
+  "covers.ts": ["render/lists"],
+  "depth.ts": ["render/menu"],
+  "detect-kind.ts": ["stash/plugin"],
+  "dimmer.ts": ["render/menu"],
+  "display.ts": ["render/head", "render/lenses", "render/modes", "stash/plugin"],
+  "draw.ts": ["render/lenses", "render/lists", "render/menu", "render/timeline"],
+  "find-scenes.ts": ["render/lists", "stash/plugin", "stash/vr-page"],
+  "flick.ts": ["render/menu", "render/timeline"],
+  "gamepad.ts": ["render/winding", "stash/plugin"],
+  "head-tracking.ts": ["render/head", "render/menu"],
+  "icons.ts": ["render/menu"],
+  "markers.ts": ["render/timeline"],
+  "menu-item.ts": ["stash/vr-page"],
+  "motion-permission.ts": ["render/modes", "stash/plugin"],
+  "optics.ts": ["render/lenses", "render/menu"],
+  "page-chrome.ts": ["render/modes", "stash/plugin"],
+  "panel.ts": ["render/lists", "render/menu", "render/timeline"],
+  "plugin-api.ts": ["stash/vr-page"],
+  "previews.ts": ["render/timeline"],
+  "quaternion.ts": ["render/head", "render/menu"],
+  "queue.ts": ["render/lists", "stash/plugin"],
+  "resume.ts": ["stash/plugin", "stash/vr-page"],
+  "scene-links.ts": ["stash/vr-page"],
+  "scenes.ts": ["render/timeline", "stash/plugin"],
+  "screen-taps.ts": ["render/menu"],
+  "scroller.ts": ["render/lists"],
+  "settings.ts": ["render/lenses", "render/modes", "stash/plugin"],
+  "shapes.ts": ["render/picture"],
+  "shuffle.ts": ["stash/vr-page"],
+  "spinner.ts": ["render/picture"],
+  "start-cover.ts": ["stash/vr-page"],
+  "still-view.ts": ["render/lists", "render/winding"],
+  "storage.ts": ["render/lenses", "render/picture"],
+  "styles.css": ["render/head", "render/modes", "stash/plugin", "stash/vr-page"],
+  "test-builds.ts": ["stash/plugin", "stash/vr-page"],
+  "turned-picture.ts": ["render/head", "stash/plugin"],
+  "video-actions.ts": ["render/menu", "render/timeline", "render/winding", "stash/plugin"],
+  "viewers.ts": ["render/lenses"],
+  "vr-button.ts": ["render/modes", "stash/plugin"],
+  "vr-kind.ts": ["render/modes", "render/picture", "stash/plugin"],
+  "vr-page.ts": ["stash/vr-page"],
+  "winder.ts": ["render/winding"],
+};
+
+const inBrowsers = ["render", "stash"].flatMap((kind) =>
+  readdirSync(`tests/${kind}`)
+    .filter((file) => file.endsWith(".test.ts"))
+    .map((file) => `${kind}/${file.replace(".test.ts", "")}`),
+);
+
+function testsFor(file: string): string[] {
+  const [, folder, name = ""] = /^(src|tests\/render|tests\/stash|public)\/(.*)$/.exec(file) ?? [];
+  if (!folder) return /^(package\.json|yarn\.lock|vite\.config\.ts|playwright.*)$/.test(file) ? inBrowsers : [];
+  if (folder === "public") return inBrowsers.filter((test) => test.startsWith("stash/"));
+  if (folder === "src") return TESTS_FOR[name] ?? inBrowsers;
+  const kind = folder.replace("tests/", "");
+  if (name.endsWith(".test.ts")) return [`${kind}/${name.replace(".test.ts", "")}`];
+  // The tests in Stash use the others' helpers too
+  return inBrowsers.filter((test) => kind === "render" || test.startsWith(kind));
+}
+
+const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8" }).split("\n").filter(Boolean);
+
+function run(command: string, ...args: string[]): void {
+  console.log(`\n$ ${[command, ...args].join(" ")}`);
+  const { status } = spawnSync(command, args, { stdio: "inherit" });
+  if (status !== 0) process.exit(status ?? 1);
+}
+
+const wrong = Object.entries(TESTS_FOR).filter(
+  ([file, tests]) => !existsSync(`src/${file}`) || tests.some((test) => !inBrowsers.includes(test)),
+);
+if (wrong.length) throw new Error(`Out of date in scripts/test-changed.ts: ${wrong.map(([file]) => file).join(", ")}`);
+
+const [base = "HEAD"] = git("merge-base", "HEAD", "origin/develop");
+const changed = [...git("diff", "--name-only", base), ...git("ls-files", "--others", "--exclude-standard")];
+const affected = new Set(changed.flatMap(testsFor));
+const wanted = inBrowsers.filter((test) => affected.has(test));
+console.log(wanted.length ? `In browsers: ${wanted.join(", ")}` : "Nothing that's changed needs testing in browsers");
+
+const allVersions = process.argv.includes("--all-versions");
+run("yarn", "-s", "vitest", "run", "--reporter=dot");
+if (wanted.length) run("yarn", "-s", "vite", "build", "--logLevel=warn");
+for (const [kind, project, config] of [
+  ["render", `*stash-${VERSION}`, "playwright.config.ts"],
+  ["stash", `*${VERSION}`, "playwright.stash.config.ts"],
+] as const) {
+  const files = wanted.filter((test) => test.startsWith(`${kind}/`)).map((test) => `tests/${test}.test.ts`);
+  if (!files.length) continue;
+  run(
+    "yarn",
+    "-s",
+    "playwright",
+    "test",
+    "--config",
+    config,
+    ...(allVersions ? [] : [`--project=${project}`]),
+    ...files,
+  );
+}

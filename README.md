@@ -126,11 +126,17 @@ Needs Node, Yarn and, for `yarn test:stash`, Docker. Run `npx playwright install
 | Command                                      | What it does                                                                                                                   |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `yarn dev`                                   | Builds the plugin into `dist/` whenever it changes. Link that folder into Stash's `plugins` folder to try it                   |
+| `yarn test:changed`                          | The tests for what's changed since `origin/develop`, committed or not, with one version's libraries                            |
+| `yarn test:quick`                            | Unit tests, and everything in `yarn test:render`, with one version's libraries                                                 |
 | `yarn test:unit`                             | Unit tests                                                                                                                     |
 | `yarn test:render`                           | Draws in the real VR libraries of each Stash version, in Safari's engine posing as an iPhone, and Chrome's as an Android phone |
 | `yarn test:stash`                            | The built plugin in a real Stash of each version                                                                               |
 | `yarn push:test`                             | Installs the build in the Stash at `STASH_TEST_URL` (set it in `.env`), which must be able to reach this computer              |
 | `yarn typecheck`, `yarn lint`, `yarn format` | Checks and formatting                                                                                                          |
+
+`yarn test:changed` is the one to run while working. It goes by the list in `scripts/test-changed.ts`. Add `--all-versions` to use every version's libraries. CI runs everything. To choose for yourself, name a file, a test or a browser, as in `yarn test:render timeline`, `yarn test:render -g "skips a minute"` or `yarn test:stash vr-page --project=v0.32.0`.
+
+In the tests the page's time isn't real, so they don't have to wait for it: see `tests/render/page-clock.ts`. Drawing takes the longest, and is only done when something looks at it. With `PICTURES=1` they also leave pictures to look at in `test-results`.
 
 After `yarn push:test`, phones with that Stash open reload by themselves and go on where they were. That only happens from one test build to another, and never for released versions.
 

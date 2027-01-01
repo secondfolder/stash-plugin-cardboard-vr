@@ -8,6 +8,8 @@
     "dev": "vite build --watch",
     "build": "vite build",
     "test": "yarn test:unit && yarn test:render",
+    "test:changed": "node scripts/test-changed.ts",
+    "test:quick": "yarn test:unit && yarn test:render --project='*stash-v0.32.0'",
     "test:unit": "vitest run",
     "test:render": "vite build && playwright test",
     "test:stash": "vite build && playwright test --config playwright.stash.config.ts",
