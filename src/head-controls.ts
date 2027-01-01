@@ -1,7 +1,6 @@
 import { Browse } from "./browse.ts";
 import { Covers } from "./covers.ts";
 import { type Looking, MenuDepth } from "./depth.ts";
-import { DepthTest } from "./depth-test.ts";
 import { Dimmer } from "./dimmer.ts";
 import { drawMenu, drawNote, drawPointer, NOTE, type Note } from "./draw.ts";
 import { FlickDetector } from "./flick.ts";
@@ -32,16 +31,13 @@ import {
   tilesFor,
   timelineAt,
 } from "./menu.ts";
-import { aboutScreen } from "./page-chrome.ts";
 import { Panel } from "./panel.ts";
 import { Previews } from "./previews.ts";
 import { aboutX, angleBetween, DEGREES, multiply, type Quaternion, rollBetween } from "./quaternion.ts";
 import { Queue } from "./queue.ts";
 import { beyondBand, type Range, Scroller, viewBeyond } from "./scroller.ts";
-import { Spin } from "./spin.ts";
 import { Spinner } from "./spinner.ts";
 import { StillView, turnFrom } from "./still-view.ts";
-import { isTestBuild } from "./test-builds.ts";
 import { findParts } from "./three-parts.ts";
 import type { VideoActions } from "./video-actions.ts";
 import { type Vr, warnOnce } from "./vr-internals.ts";
@@ -96,9 +92,6 @@ const LOOKING_FOR = 3;
 const FLICK_OVER_MS = 300;
 /** Looking down at the timeline and back up is much like a nod, and along it like a flick. So neither counts for so long */
 const GLANCED_MS = 700;
-/** Looking back from where that ends the depth test isn't a nod either */
-const TESTED_MS = 1500;
-const EXPLAINED_MS = 2500;
 const RESIZE_STEP = 1.1;
 /** Winding's Done button is this far down, and looking down at it plays normally */
 const DONE_BELOW = 23;
@@ -143,8 +136,6 @@ export class HeadControls {
   private page?: Page;
   /** Where the head was when the menu opened */
   private openedFrom: Quaternion = [0, 0, 0, 1];
-  /** How far the head's been tilted since then, which the menu turns with */
-  private spin = new Spin([0, 0, 0, 1]);
   private stare = new Stare<string>(STARE_MS);
   private timeStare = new Stare<number>(TIMELINE_STARE_MS, (a, b) => Math.abs(a - b) < TIMELINE_WANDER);
   private awaySince?: number;
@@ -164,11 +155,6 @@ export class HeadControls {
   private tapped?: Quaternion;
   private readonly view = new StillView();
   private readonly depth = new MenuDepth();
-  private depthTest?: DepthTest;
-  /** How far away the pointer was when it was put over something, for that */
-  private placedAway = 0;
-  private placedWhen = 0;
-  private testedAt = -Infinity;
   private note?: Note & { until: number };
   /** What the note shows, to draw only what's changed */
   private noteDrawn = "";
@@ -243,7 +229,7 @@ export class HeadControls {
   /** Whether the head is being used for this, so looking around shouldn't also drag the video */
   get busy(): boolean {
     if (this.page === "kept") return performance.now() - this.aimedAt < GLANCED_MS;
-    return this.page !== undefined || this.view.active || this.short !== 0 || this.depthTest !== undefined;
+    return this.page !== undefined || this.view.active || this.short !== 0;
   }
 
   /** The screen's been tapped. Opens the menu, or chooses what's there */
@@ -254,7 +240,6 @@ export class HeadControls {
   close(): void {
     this.winder?.stop();
     this.winder = undefined;
-    this.depthTest = undefined;
     this.view.release();
     this.covers.clear();
     this.previews.clear();
@@ -280,13 +265,9 @@ export class HeadControls {
     const isCovered = !!this.page && !isAside(this.page) && this.page !== "wind";
     this.panels.spinner.frame(this.actions.video, isCovered, camera, this.depth.now, now);
     const found = flicks ? this.flicks.add(head, now) : undefined;
-    if (this.depthTest) {
-      this.testDepth(this.depthTest, head, camera, now);
-      return seen;
-    }
     const watching = !this.page || isAside(this.page);
     const glanced = isAside(this.page) && now - this.aimedAt < GLANCED_MS;
-    if (glanced || now - this.testedAt < TESTED_MS) {
+    if (glanced) {
       // It wasn't meant as one
     } else if (found?.flick === "nod") {
       if (watching) this.open("main", found.from, toCamera(found.from));
@@ -364,7 +345,6 @@ export class HeadControls {
     this.skippedAt = now;
     this.skippedFrom = from;
     if (!isAside(this.page)) this.pointing = false;
-    this.spin = new Spin(from);
     this.panels?.menu.place(camera, -SKIPPED_ABOVE);
     if (!isAside(this.page)) this.turnTo("skipped");
   }
@@ -373,7 +353,6 @@ export class HeadControls {
     void this.actions.prepare();
     this.openedFrom = from;
     this.awaySince = undefined;
-    this.spin = new Spin(from);
     this.matchDepth(camera);
     this.panels?.menu.place(camera);
     this.turnTo(page);
@@ -398,35 +377,6 @@ export class HeadControls {
   private setDepth(): void {
     const { menu, pointer, note } = this.panels ?? {};
     for (const panel of [menu, pointer, note]) if (panel) panel.distance = this.depth.now;
-  }
-
-  /** With nothing showing but the pointer, and words about it */
-  private testDepth(test: DepthTest, head: Quaternion, camera: Quaternion, now: number): void {
-    const step = test.frame(head, now);
-    const about = () => this.depth.about("Cursor");
-    if (step.is === "done" || this.tapped) {
-      this.tapped = undefined;
-      this.testedAt = now;
-      this.close();
-      this.say(about(), now, undefined, undefined, RESULT_MS);
-    } else if (step.is === "aiming") {
-      this.followDepth(camera, now);
-      this.say("Look at something in the video and keep still", now);
-    } else if (step.is === "placed") {
-      this.view.lock(head);
-      this.matchDepth(camera);
-      this.placedAway = this.depth.distance;
-      this.placedWhen = now;
-    } else {
-      this.depth.moveTo(this.placedAway * step.times);
-      this.setDepth();
-      const explains = now - this.placedWhen < EXPLAINED_MS;
-      this.say(explains ? "Turn left or right to move the cursor, look up or down to finish" : about(), now);
-    }
-    if (this.depthTest) this.point(camera, step.is === "aiming" ? step.still : 0);
-    this.gamepad.frame(now);
-    this.showNote(camera, now);
-    this.panels?.dimmer.frame(false, camera, now);
   }
 
   /** Whatever's being looked at has to be looked away from before it can be chosen */
@@ -458,14 +408,11 @@ export class HeadControls {
    * them would look tilted from its sides, as a sign does
    */
   private tilt(camera: Quaternion): number {
-    if (this.levelWithRoom) return this.spin.since(this.head);
     const from = this.panels?.menu.placedFrom;
     this.tilted = (from && rollBetween(from, camera)) ?? this.tilted;
     return this.tilted;
   }
   private tilted = 0;
-  /** How it was before, for comparing them */
-  private levelWithRoom = false;
 
   private wind(head: Quaternion, now: number): void {
     const { left, up } = turnFrom(this.openedFrom, head);
@@ -556,8 +503,6 @@ export class HeadControls {
       hasVrTag: this.browse.hasVrTag,
       hasQueue: page === "more" && this.queue.exists(now),
       fit,
-      level: isTestBuild() ? (this.levelWithRoom ? "room" : "view") : undefined,
-      depth: page === "main" && isTestBuild() ? this.depth.about("Menu") : undefined,
       paused: player.paused(),
       muted: player.muted(),
       hasNext: this.actions.hasNext,
@@ -577,9 +522,8 @@ export class HeadControls {
     const tile = at && !isPassing && aimedAt && at.y >= stareBoxOf(aimedAt).y ? aimedAt : undefined;
     const said = this.note && now <= this.note.until ? this.note.words : undefined;
     const fitted = fit && `Lenses ${fit.lensesMm} mm apart, picture ${fit.picturePercent}%`;
-    const screen = page === "more" && isTestBuild() ? `Screen ${aboutScreen()}` : undefined;
     const title = page === "browse" ? this.browseSays : isAside(page) ? undefined : this.actions.title;
-    const middle = said ?? fitted ?? screen ?? title;
+    const middle = said ?? fitted ?? title;
     if (tapped) return this.choose(panels.menu.lookedAt(tapped), tiles, aimedAt, camera);
     const aim = at && hasTimeline(page) ? this.aimAt(at.x, at.y) : undefined;
     const part = aim?.part;
@@ -770,23 +714,6 @@ export class HeadControls {
       case "queued":
         this.close();
         return this.queue.play(action.number);
-      case "depth":
-        if (action.times === "match") {
-          this.depth.reset();
-          this.matchDepth(camera);
-        } else {
-          this.depth.move(action.times);
-          this.setDepth();
-        }
-        return;
-      case "level":
-        this.levelWithRoom = !this.levelWithRoom;
-        return;
-      case "compare":
-        this.close();
-        this.depthTest = new DepthTest(this.head, performance.now());
-        if (this.panels) this.panels.pointer.visible = true;
-        return this.setDepth();
       case "lenses":
         return showing.moveLenses(action.by);
       case "picture":

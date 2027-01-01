@@ -198,9 +198,8 @@ export const USUAL = 1.5;
 const IN_FRONT_OF_SCREEN = 3;
 /** Any nearer, and eyes have to cross too far */
 const CLOSEST = 0.15;
-/** Any further looks no different. By hand it can go on a bit, for trying it out */
+/** Any further looks no different */
 const FURTHEST = 4;
-const FURTHEST_BY_HAND = 8;
 /** How much nearer than what it's over, in degrees between the eyes' pictures */
 const IN_FRONT = 0.3;
 /** How often to look again, unless that's slow enough for frames to be missed: then it's no more than this much of the time */
@@ -224,14 +223,12 @@ export type Looking = {
 
 /** How far away the menu and the pointer should seem: just in front of what they're over, as that changes */
 export class MenuDepth {
-  private measured?: Measured;
   /** The last few measurements, in degrees. The middle one's used, so that an odd one doesn't matter */
   private recent: number[] = [];
   /** What's being matched, in degrees */
   private apart?: number;
-  private matched = USUAL;
-  /** How many times as far as that the viewer's moved it, which stays for the next time */
-  private moved = 1;
+  /** Where it should be */
+  private distance = USUAL;
   /** On its way to where it should be */
   private shown = USUAL;
   private lastAt = 0;
@@ -273,10 +270,9 @@ export class MenuDepth {
 
   /** The video's a different one */
   forget(): void {
-    this.measured = undefined;
     this.recent = [];
     this.apart = undefined;
-    this.matched = USUAL;
+    this.distance = USUAL;
     this.shown = this.distance;
   }
 
@@ -285,23 +281,22 @@ export class MenuDepth {
   }
 
   private look({ video, screening, camera }: Looking, now: number): number | undefined {
+    let measured: Measured | undefined;
     try {
-      this.measured = video ? this.measuring(video, screening, camera) : undefined;
+      measured = video ? this.measuring(video, screening, camera) : undefined;
     } catch {
-      this.measured = undefined;
+      // As if there was no telling
     }
-    this.nextAt = now + Math.max(LOOK_EVERY_MS, (this.measured?.ms ?? 0) / MOST_OF_TIME);
-    return this.measured?.apart;
+    this.nextAt = now + Math.max(LOOK_EVERY_MS, (measured?.ms ?? 0) / MOST_OF_TIME);
+    return measured?.apart;
   }
 
   private settleOn(apart: number | undefined, { screening, eyesApart }: Looking): void {
     this.apart = apart;
-    this.nearest = apart === undefined ? undefined : distanceFor(apart, eyesApart);
     const isScreen = !!screening && partsOf(screening).shape === "Screen";
-    if (apart === undefined) this.matched = isScreen ? IN_FRONT_OF_SCREEN : USUAL;
-    else this.matched = within(CLOSEST, distanceFor(apart + IN_FRONT, eyesApart), FURTHEST);
+    if (apart === undefined) this.distance = isScreen ? IN_FRONT_OF_SCREEN : USUAL;
+    else this.distance = within(CLOSEST, distanceFor(apart + IN_FRONT, eyesApart), FURTHEST);
   }
-  private nearest?: number;
 
   /** Evenly for the eyes, which turn about as much from 0.2 m to 0.25 m as from 0.5 m to 1 m */
   private glide(now: number): boolean {
@@ -314,40 +309,8 @@ export class MenuDepth {
     return true;
   }
 
-  /** Where it should be */
-  get distance(): number {
-    return within(CLOSEST, this.matched * this.moved, FURTHEST_BY_HAND);
-  }
-
   /** Where it is, which may be on its way there */
   get now(): number {
     return this.shown;
-  }
-
-  move(times: number): void {
-    this.moveTo(this.distance * times);
-  }
-
-  /** To so many metres away */
-  moveTo(distance: number): void {
-    this.moved = distance / this.matched;
-    this.moved = this.distance / this.matched;
-    this.shown = this.distance;
-  }
-
-  /** Back to what matches */
-  reset(): void {
-    this.moved = 1;
-  }
-
-  /** For trying it out */
-  about(what: "Menu" | "Cursor"): string {
-    const metres = (distance: number) => (distance > 20 ? "far off" : `${distance.toFixed(2)} m`);
-    const { measured, nearest: near } = this;
-    const video = near === undefined ? (measured ? "can't tell" : "not 3D") : metres(near);
-    const by = Math.round((this.moved - 1) * 100);
-    const moved = by ? ` (${by > 0 ? "+" : "−"}${Math.abs(by)}%)` : "";
-    const took = measured && what === "Menu" ? `, ${Math.round(measured.ms)} ms` : "";
-    return `${what} ${metres(this.distance)}${moved}, video ${video}${took}`;
   }
 }

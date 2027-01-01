@@ -105,12 +105,8 @@ describe("keeping the menu in front of what it's over", () => {
     expect(at.looks).toBeLessThanOrEqual(2);
   });
 
-  it("comes no nearer than 15 cm, by itself or by hand", () => {
+  it("comes no nearer than 15 cm", () => {
     const { depth } = watching(35);
     expect(depth.now).toBe(0.15);
-    depth.moveTo(0.05);
-    expect(depth.now).toBe(0.15);
-    depth.moveTo(0.3);
-    expect(depth.now).toBeCloseTo(0.3);
   });
 });

@@ -4,10 +4,6 @@ const LOOK_EVERY_MS = 4000;
 /** What `yarn push:test` calls its versions */
 const TEST_BUILD = /^0\.0\.0-dev\./;
 
-let testing = false;
-/** Whether this is one, once that's known */
-export const isTestBuild = (): boolean => testing;
-
 /** Stash has none for a moment while it's being replaced */
 async function installed(): Promise<string | undefined> {
   const { plugins } = await graphql<{ plugins: { id: string; version?: string }[] }>("{ plugins { id version } }");
@@ -22,7 +18,6 @@ export async function watchForNewBuild(found: () => void): Promise<void> {
   const look = () => installed().catch(() => undefined);
   const running = await look();
   if (!running || !TEST_BUILD.test(running)) return;
-  testing = true;
   const timer = setInterval(async () => {
     // Nor while something's being written in the page
     if (document.hidden || document.activeElement?.matches("input, textarea")) return;

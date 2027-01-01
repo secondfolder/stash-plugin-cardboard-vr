@@ -10,17 +10,11 @@ export type Action =
   | { do: "marker"; direction: 1 | -1 }
   /** By so many mm */
   | { do: "lenses"; by: number }
-  /** So many times as far away, or back to what matches the video */
-  | { do: "depth"; times: number | "match" }
-  /** How far away things in the video seem with the pointer */
-  | { do: "compare" }
   /** By so many percent, or back to what it was */
   | { do: "picture"; by: number | "normal" }
   | { do: "wind" }
   /** The one with this number */
   | { do: "queued"; number: number }
-  /** For as long as it's looked at, rather than after a while */
-  | { do: "level" }
   /** The video with this id */
   | { do: "watch"; id: string }
   /** What to browse */
@@ -94,10 +88,6 @@ export type Status = {
   screening?: Screening;
   /** How the picture's lined up with the lenses */
   fit?: Fit;
-  /** What the menus stay level with. Only for trying that out */
-  level?: "view" | "room";
-  /** How far away the menu is. Only for trying that out */
-  depth?: string;
   hasQueue?: boolean;
   /** What's on the queue's page */
   queue?: { items: Queued[]; offset: number };
@@ -335,22 +325,6 @@ function kindTiles(now: Screening): Tile[] {
   ];
 }
 
-/** Above the rest, for trying out how far away the menu should be */
-function depthTiles(words: string): Tile[] {
-  const box = { y: EDGE - 130, height: 110 };
-  const [side, middle] = [150, 470];
-  const left = (WIDTH - 3 * side - middle - 3 * GAP) / 2;
-  return [
-    { ...box, x: left, width: side, label: "Closer", action: { do: "depth", times: 1 / 1.1 }, repeats: true },
-    { ...box, x: left + side + GAP, width: middle, label: words, action: { do: "depth", times: "match" } },
-    {
-      ...{ ...box, x: left + side + middle + 2 * GAP, width: side },
-      ...{ label: "Further", action: { do: "depth", times: 1.1 }, repeats: true },
-    },
-    { ...box, x: left + 2 * side + middle + 3 * GAP, width: side, label: "Compare", action: { do: "compare" } },
-  ];
-}
-
 function choicesFor(page: Page, status: Status): Tile[] {
   const { screening } = status;
   if (page === "main") {
@@ -364,7 +338,7 @@ function choicesFor(page: Page, status: Status): Tile[] {
             disabled: !there,
           }
         : undefined;
-    const rows = place(
+    return place(
       [
         marker(-1, status.previousMarker),
         status.hasPrevious ? { label: "Previous", icon: "previous", action: { do: "previous" } } : undefined,
@@ -384,7 +358,6 @@ function choicesFor(page: Page, status: Status): Tile[] {
         { label: "More", icon: "more", action: { do: "open", page: "more" } },
       ],
     );
-    return status.depth === undefined ? rows : [...rows, ...depthTiles(status.depth)];
   }
   if (page === "more") {
     const flat = !!screening && partsOf(screening).shape === "Screen";
@@ -397,13 +370,6 @@ function choicesFor(page: Page, status: Status): Tile[] {
       ],
       [
         status.hasQueue ? { label: "Queue", icon: "list", action: { do: "open", page: "queue" } } : undefined,
-        status.level
-          ? {
-              label: status.level === "view" ? "Level with view" : "Level with room",
-              icon: "reset",
-              action: { do: "level" },
-            }
-          : undefined,
         { label: "Video type", icon: "kind", action: { do: "open", page: "kind" } },
         { label: status.addedO ? "Remove from O count" : "Add to O count", icon: "o", action: { do: "o" } },
       ],

@@ -1002,63 +1002,6 @@ test("puts the menu just in front of what it's over in a 3D video", async ({ car
   expect(cardboard.errors).toEqual([]);
 });
 
-test("has a control for the menu's distance in test builds", { tag: "@once" }, async ({ cardboard }, info) => {
-  const { page } = cardboard;
-  await cardboard.open({
-    version: "0.0.0-dev.1.a",
-  });
-  await cardboard.chooseAndEnter("360");
-  await cardboard.wearHeadset();
-  await cardboard.tap(0.3, 0.3);
-  expect(await menuDistance(page)).toBeCloseTo(1.5);
-  await cardboard.wait(400);
-  await page.screenshot({ path: info.outputPath("control.png") });
-  await cardboard.tapTile("left", "main", "Further", { depth: "" });
-  expect(await menuDistance(page)).toBeCloseTo(1.65);
-  await cardboard.tapTile("right", "main", "Closer", { depth: "" });
-  await cardboard.tapTile("right", "main", "Closer", { depth: "" });
-  expect(await menuDistance(page)).toBeCloseTo(1.5 / 1.1);
-  expect(cardboard.errors).toEqual([]);
-});
-
-test(
-  "compares how far away things in the video seem with the pointer, in test builds",
-  { tag: "@once" },
-  async ({ cardboard }, info) => {
-    const { page } = cardboard;
-    await cardboard.open({ version: "0.0.0-dev.1.a" });
-    await cardboard.chooseAndEnter("360");
-    await cardboard.wearHeadset();
-    await cardboard.tap(0.3, 0.3);
-    const panel = (order: number) =>
-      page.evaluate((wanted) => {
-        type Hung = { renderOrder: number; visible: boolean; position: { length(): number } };
-        const { scene } = window.player.vr() as unknown as { scene: { children: Hung[] } };
-        const found = scene.children.find(({ renderOrder }) => renderOrder === wanted);
-        return { visible: found?.visible, distance: found?.position.length() ?? 0 };
-      }, order);
-    await cardboard.tapTile("left", "main", "Compare", { depth: "" });
-    expect(await panel(10)).toMatchObject({ visible: false });
-    expect(await panel(12)).toMatchObject({ visible: true });
-    await cardboard.moveHead({ to: [20, 0], ms: 500 }, { to: [20, 0], ms: 2000 });
-    // Now the view's stopped, and turning moves the pointer
-    const before = await cardboard.coloursAt([0.1, 0.1], [0.4, 0.9]);
-    await cardboard.moveHead({ to: [10, 0], ms: 500 }, { to: [10, 0], ms: 2500 });
-    expect((await panel(12)).distance).toBeCloseTo(1.5 * 1.5, 1);
-    expect(await cardboard.coloursAt([0.1, 0.1], [0.4, 0.9])).toEqual(before);
-    await page.screenshot({ path: info.outputPath("further.png") });
-    await cardboard.moveHead({ to: [30, 0], ms: 500 }, { to: [30, 0], ms: 300 });
-    expect((await panel(12)).distance).toBeCloseTo(1, 1);
-    await cardboard.moveHead({ to: [30, 30], ms: 800 }, { to: [30, 0], ms: 600 }, { to: [30, 0], ms: 600 });
-    expect(await panel(10)).toMatchObject({ visible: false });
-    expect(await panel(12)).toMatchObject({ visible: false });
-    // The menu's then where the pointer was left
-    await cardboard.tap(0.3, 0.3);
-    expect((await panel(10)).distance).toBeCloseTo(1, 1);
-    expect(cardboard.errors).toEqual([]);
-  },
-);
-
 test("shows that the video's loading, if that takes a while", async ({ cardboard }, info) => {
   const { page } = cardboard;
   await cardboard.open();
@@ -1192,7 +1135,7 @@ test(
 
 test("draws the whole menu however close it is, and whichever way the head's turned", async ({ cardboard }, info) => {
   const { page } = cardboard;
-  await cardboard.open({ version: "0.0.0-dev.1.a" });
+  await cardboard.open();
   await cardboard.chooseAndEnter("360");
   await cardboard.wearHeadset();
   await cardboard.tap(0.3, 0.3);
@@ -1205,7 +1148,19 @@ test("draws the whole menu however close it is, and whichever way the head's tur
   };
   await cardboard.wait(400);
   const before = await white();
-  for (let i = 0; i < 13; i++) await cardboard.tapTile(i % 2 ? "left" : "right", "main", "Closer", { depth: "" });
+  // As it would be for something in a video that's a quarter as far away
+  await page.evaluate(() => {
+    type Vector = { set(x: number, y: number, z: number): void };
+    type Hung = { renderOrder: number; visible: boolean; position: Vector; scale: Vector };
+    const { scene } = window.player.vr() as unknown as { scene: { children: Hung[] } };
+    const menu = scene.children.find(({ renderOrder, visible }) => renderOrder === 10 && visible);
+    for (const vector of [menu?.position, menu?.scale]) {
+      if (!vector) throw new Error("There's no menu");
+      const set = vector.set.bind(vector);
+      vector.set = (x, y, z) => set(x / 4, y / 4, z / 4);
+    }
+  });
+  await cardboard.wait(100);
   expect(await menuDistance(page)).toBeLessThan(0.45);
   await cardboard.moveHead({ to: [15, 0], ms: 400 });
   await page.screenshot({ path: info.outputPath("close.png") });
