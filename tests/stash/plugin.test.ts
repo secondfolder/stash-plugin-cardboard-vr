@@ -134,10 +134,13 @@ test("one tap goes in, and asks for the kind of VR if there's no telling", async
   await cardboard.poll(() => page.getByText("Couldn't recognise the video type").isVisible()).toBe(true);
 
   await tapDetect(stash.sceneId);
-  await cardboard.poll(() => cardboard.presenting()).toBe(true);
+  // A phone's always moving. If the first the page hears of it is after it's done looking, it takes it that there's no
+  // motion, and there's no menu
+  await Promise.all([cardboard.turnHead(0), cardboard.poll(() => cardboard.presenting()).toBe(true)]);
   await cardboard.wearHeadset();
   await page.screenshot({ path: test.info().outputPath("identifying.png") });
   await cardboard.wait(6000);
+  await cardboard.poll(() => cardboard.menuIsShowing()).toBe(true);
   await page.screenshot({ path: test.info().outputPath("unsure.png") });
   await cardboard.stareAt("unsure", "360°");
   await cardboard.poll(projection).toBe("360");
