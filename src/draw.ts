@@ -7,8 +7,8 @@ const FONT = "-apple-system, sans-serif";
 const TILE = "rgb(28 34 40 / 92%)";
 const TILE_LOOKED_AT = "rgb(56 104 168 / 96%)";
 const SELECTED = "#6db3ff";
-const CLOSE = "rgb(240 243 246 / 96%)";
-const CLOSE_LOOKED_AT = "white";
+const LEAVE = "rgb(240 243 246 / 96%)";
+const LEAVE_LOOKED_AT = "white";
 const DARK = "#141a20";
 
 function roundedBox(context: CanvasRenderingContext2D, { x, y, width, height }: Box, radius: number): void {
@@ -84,23 +84,30 @@ function preview(context: CanvasRenderingContext2D, { sprites, screening }: Time
   context.restore();
 }
 
+/** How much has played, with a line across it at a place of its own. Both from 0 to 1 */
+function drawTimelineBar(context: CanvasRenderingContext2D, box: Box, played: number, marked: number): number {
+  const { x, y, width, height } = box;
+  context.fillStyle = "rgb(255 255 255 / 30%)";
+  roundedBox(context, box, height / 2);
+  context.fill();
+  context.fillStyle = SELECTED;
+  roundedBox(context, { x, y, width: Math.max(height, width * played), height }, height / 2);
+  context.fill();
+  const place = x + marked * width;
+  context.fillStyle = "white";
+  context.fillRect(place - 3, y - 12, 6, height + 24);
+  return place;
+}
+
 function drawTimeline(context: CanvasRenderingContext2D, timeline: Timeline): void {
   const { time, duration, lookedAt } = timeline;
   const { x, y, width, height } = TIMELINE;
   context.fillStyle = TILE;
   roundedBox(context, { x: x - 30, y: y - 30, width: width + 60, height: height + 60 }, 24);
   context.fill();
-  context.fillStyle = "rgb(255 255 255 / 30%)";
-  roundedBox(context, TIMELINE, height / 2);
-  context.fill();
   const played = duration ? Math.min(1, time / duration) : 0;
-  context.fillStyle = SELECTED;
-  roundedBox(context, { x, y, width: Math.max(height, width * played), height }, height / 2);
-  context.fill();
   const at = lookedAt === undefined ? time : lookedAt * duration;
-  const place = x + (duration ? at / duration : 0) * width;
-  context.fillStyle = "white";
-  context.fillRect(place - 3, y - 12, 6, height + 24);
+  const place = drawTimelineBar(context, TIMELINE, played, lookedAt ?? played);
   preview(context, timeline, at, Math.max(160, Math.min(WIDTH - 160, place)));
   text(context, `${clock(at)} / ${clock(duration)}`, Math.max(190, Math.min(WIDTH - 190, place)), EDGE + 212, 38);
 }
@@ -110,26 +117,26 @@ const BAR = { height: 14, margin: 22 };
 /** Along the bottom of a tile */
 function drawProgress(context: CanvasRenderingContext2D, tile: Tile, progress: number): void {
   const { height } = BAR;
-  const margin = tile.closes ? 12 : BAR.margin;
-  const inset = tile.closes ? 50 : margin;
+  const margin = tile.leaves ? 12 : BAR.margin;
+  const inset = tile.leaves ? 50 : margin;
   const width = tile.width - 2 * inset;
   const bar = { x: tile.x + inset, y: tile.y + tile.height - margin - height / 2, width, height };
-  context.fillStyle = tile.closes ? "rgb(20 26 32 / 20%)" : "rgb(255 255 255 / 30%)";
+  context.fillStyle = tile.leaves ? "rgb(20 26 32 / 20%)" : "rgb(255 255 255 / 30%)";
   roundedBox(context, bar, height / 2);
   context.fill();
   if (!progress) return;
-  context.fillStyle = tile.closes ? DARK : "white";
+  context.fillStyle = tile.leaves ? DARK : "white";
   roundedBox(context, { ...bar, width: Math.max(height, width * progress) }, height / 2);
   context.fill();
 }
 
 /** Light and rounded, where the rest are dark */
-function drawClose(context: CanvasRenderingContext2D, tile: Tile, lookedAt: boolean, progress: number): void {
-  context.fillStyle = lookedAt ? CLOSE_LOOKED_AT : CLOSE;
+function drawLeaving(context: CanvasRenderingContext2D, tile: Tile, lookedAt: boolean, progress: number): void {
+  context.fillStyle = lookedAt ? LEAVE_LOOKED_AT : LEAVE;
   roundedBox(context, tile, tile.height / 2);
   context.fill();
   const y = tile.y + tile.height / 2 - (lookedAt ? 8 : 0);
-  icon(context, "close", tile.x + 78, y, 56, DARK);
+  if (typeof tile.icon === "string") icon(context, tile.icon, tile.x + 78, y, 56, DARK);
   text(context, tile.label, tile.x + tile.width / 2 + 28, y, 40, DARK);
   if (lookedAt) drawProgress(context, tile, progress);
 }
@@ -138,9 +145,10 @@ function drawTitle(context: CanvasRenderingContext2D, title: string): void {
   context.font = `600 40px ${FONT}`;
   const width = Math.min(WIDTH, context.measureText(title).width + 90);
   context.fillStyle = TILE;
-  roundedBox(context, { x: (WIDTH - width) / 2, y: EDGE - 84, width, height: 76 }, 38);
+  const y = MIDDLE.y + MIDDLE.height / 2;
+  roundedBox(context, { x: (WIDTH - width) / 2, y: y - 38, width, height: 76 }, 38);
   context.fill();
-  text(context, title, WIDTH / 2, EDGE - 46, 40);
+  text(context, title, WIDTH / 2, y, 40);
 }
 
 export function drawMenu(
@@ -156,8 +164,8 @@ export function drawMenu(
   const title = titleOf(page);
   if (title) drawTitle(context, title);
   for (const tile of tiles) {
-    if (tile.closes) {
-      drawClose(context, tile, tile === lookedAt, progress);
+    if (tile.leaves) {
+      drawLeaving(context, tile, tile === lookedAt, progress);
       continue;
     }
     context.fillStyle = tile === lookedAt ? TILE_LOOKED_AT : TILE;
@@ -175,7 +183,7 @@ export function drawMenu(
     if (tile === lookedAt) drawProgress(context, tile, progress);
   }
   if (page === "timeline") drawTimeline(context, timeline);
-  else if (page !== "wind") {
+  else if (page !== "wind" && !title) {
     const times = `${clock(timeline.time)} / ${clock(timeline.duration)}`;
     const y = MIDDLE.y + MIDDLE.height / 2;
     context.fillStyle = TILE;
@@ -205,19 +213,29 @@ export function drawPointer(context: CanvasRenderingContext2D, size: number, pro
   }
 }
 
-export function drawNote(
-  context: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-  words: string,
-  picture?: IconName,
-): void {
-  context.clearRect(0, 0, width, height);
+export type Note = {
+  words: string;
+  icon?: IconName;
+  /** How far through the video it is, from 0 to 1, to show on a timeline below the words */
+  played?: number;
+};
+
+/** The words' part of the note, and how much there is below them for a timeline */
+export const NOTE = { width: 960, height: 88, timeline: 74 };
+
+export function drawNote(context: CanvasRenderingContext2D, { words, icon: picture, played }: Note): void {
+  const { width, height, timeline } = NOTE;
+  const middle = width / 2;
+  context.clearRect(0, 0, width, height + timeline);
   context.font = `600 48px ${FONT}`;
-  const across = Math.min(width, context.measureText(words).width + (picture ? 150 : 80));
+  const wordsWide = context.measureText(words).width;
+  const across = played === undefined ? Math.min(width, wordsWide + (picture ? 150 : 80)) : width;
   context.fillStyle = "rgb(0 0 0 / 70%)";
-  roundedBox(context, { x: (width - across) / 2, y: 0, width: across, height }, height / 2);
+  const down = played === undefined ? height : height + timeline;
+  roundedBox(context, { x: middle - across / 2, y: 0, width: across, height: down }, height / 2);
   context.fill();
-  if (picture) icon(context, picture, (width - across) / 2 + 65, height / 2, 52);
-  text(context, words, width / 2 + (picture ? 32 : 0), height / 2, 48);
+  if (picture) icon(context, picture, middle - wordsWide / 2 - 10, height / 2, 52);
+  text(context, words, middle + (picture ? 32 : 0), height / 2, 48);
+  if (played === undefined) return;
+  drawTimelineBar(context, { x: 50, y: height + 14, width: width - 100, height: 28 }, played, played);
 }

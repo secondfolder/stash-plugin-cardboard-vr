@@ -139,6 +139,10 @@ export interface Display {
   deviceInfo_?: {
     constructor: { Viewers?: Record<string, Viewer> };
     getFieldOfViewLeftEye?(): { upDegrees: number; downDegrees: number };
+    device?: { widthMeters: number; heightMeters: number; bevelMeters: number };
+    viewer?: Viewer;
+    /** What the lenses do, as how far out things look for how far out they are on the screen */
+    distortion?: { distort(radius: number): number };
   };
   /** What it knows about phones' screens. An online list may replace its own later on, which calculates again */
   dpdb_?: { calcDeviceParams_(): ScreenParams | null; recalculateDeviceParams_(): void };
@@ -160,6 +164,9 @@ export interface Viewer {
   label: string;
   /** In metres */
   interLensDistance: number;
+  /** From the lenses' middles down to the tray the phone sits on, and from the lenses to the screen */
+  baselineLensDistance: number;
+  screenLensDistance: number;
 }
 
 const warned = new Set<string>();

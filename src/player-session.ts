@@ -9,7 +9,9 @@ import { coverScreen, fillWindowOnce, keepScreenOn, releaseWindow, showMessage, 
 import type { Quaternion } from "./quaternion.ts";
 import { addGetInverse, showVideoNotPoster } from "./render-fixes.ts";
 import { KIND_LABELS } from "./menu.ts";
+import { throughLens } from "./optics.ts";
 import { sceneOf } from "./scenes.ts";
+import { ScreenTaps } from "./screen-taps.ts";
 import { loadSettings, settings } from "./settings.ts";
 import { storage } from "./storage.ts";
 import { TurnedPicture } from "./turned-picture.ts";
@@ -88,6 +90,12 @@ export class PlayerSession {
   private readonly turned = new TurnedPicture(
     () => this.recentreIn(SETTLE_AFTER_TURNING_MS),
     () => this.exit(),
+  );
+  private readonly taps = new ScreenTaps(
+    (canvas, x, y) => this.turned.inPicture(canvas, x, y),
+    ({ x, y, width, height }) =>
+      // Failing that, whatever's being looked at
+      this.headControls.tap(throughLens(this.display?.deviceInfo_, x / width, y / height) ?? [0, 0, 0, 1]),
   );
   private recentring?: ReturnType<typeof setTimeout>;
   private tracker = new HeadTracker();
@@ -386,7 +394,7 @@ export class PlayerSession {
     this.takeOverControls();
     this.setLenses();
     if (!this.undo.length) {
-      this.undo = [coverScreen(), keepScreenOn(), showOnlyVideo(), this.recentreAsItSettles()];
+      this.undo = [coverScreen(), keepScreenOn(), showOnlyVideo(), this.recentreAsItSettles(), this.taps.start()];
     }
   }
 

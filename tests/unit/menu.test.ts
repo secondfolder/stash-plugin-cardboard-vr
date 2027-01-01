@@ -61,11 +61,29 @@ describe("the menu", () => {
     expect(labels("main", { paused: true })).toContain("Play");
   });
 
-  it("can be closed from every page, and the type changed from the first", () => {
-    for (const page of ["main", "more", "kind", "timeline"] as const) {
-      expect(tilesFor(page, STATUS).filter(({ closes }) => closes)).toHaveLength(1);
-    }
-    expect(tilesFor("main", STATUS).map(({ label }) => label)).toContain("Video type");
+  it("can be closed from every page, and goes back from all but the first", () => {
+    const leaving = (page: Page) =>
+      tilesFor(page, STATUS)
+        .filter(({ leaves }) => leaves)
+        .map(({ label }) => label);
+    for (const page of ["main", "unsure"] as const) expect(leaving(page)).toEqual(["Close menu"]);
+    for (const page of ["more", "kind", "timeline"] as const) expect(leaving(page)).toEqual(["Back", "Close menu"]);
+  });
+
+  it("has everything in its place", () => {
+    const rows = (page: Page, status: Partial<Status> = {}) => {
+      const tiles = tilesFor(page, { ...STATUS, ...status }).filter(({ leaves }) => !leaves);
+      const tops = [...new Set(tiles.map(({ y }) => y))];
+      return tops.map((top) => tiles.filter(({ y }) => y === top).map(({ label }) => label));
+    };
+    expect(rows("main")).toEqual([
+      ["Previous", "Fast / rewind", "Pause", "Next"],
+      ["Exit VR", "Timeline", "Mute", "More"],
+    ]);
+    expect(rows("more", { hasMarkers: false })).toEqual([
+      ["Smaller", "Bigger", "Recentre"],
+      ["Video type", "Add to O count"],
+    ]);
   });
 
   it("finds the place on the timeline", () => {

@@ -66,6 +66,8 @@ Stash plays VR with [videojs-vr](https://github.com/blaineam/videojs-vr), which 
 - **The sensor goes by `window.orientation`**, so on an upright page it takes the phone to be upright too. The plugin adds the quarter turn that the display would have.
 - **Which way the phone's turned** comes from gravity, `accelerationIncludingGravity`, which on iPhones points towards the ground and not away from it as the standard says.
 - **The display's arrow and gear** go by where on the page a tap is, so taps are moved to where they'd be on a page that had turned. Its arrow can be under the status bar, and the plugin then adds its own.
+- **The VR library's controls cancel touches** on the picture, which stops the click that would follow, and clicks by a mouse pause the video. So `ScreenTaps` goes by the touches themselves, and makes the clicks that the display needs.
+- **What's been tapped** is worked out by undoing the lens correction (`throughLens`), as the picture on the screen is bent for the lenses.
 
 ## Ordinary videos, and what's drawn over the video
 

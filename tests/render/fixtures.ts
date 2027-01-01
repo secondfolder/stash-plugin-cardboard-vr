@@ -23,7 +23,8 @@ export interface TestPlayer {
       layer_: { source: HTMLCanvasElement } | null;
       poseSensor_: { getOrientation(): ArrayLike<number> };
       deviceInfo_: {
-        viewer: { id: string; interLensDistance: number };
+        viewer: { id: string; interLensDistance: number; baselineLensDistance: number; screenLensDistance: number };
+        distortion: { distortInverse(radius: number): number };
         device: { widthMeters: number; heightMeters: number; bevelMeters: number };
       };
       viewerSelector_: { show(root: Element): void; dialog: HTMLElement };
@@ -287,14 +288,60 @@ export class CardboardPage {
    * @param up Where the head was facing when the menu was opened, in degrees above straight ahead
    */
   async stareAt(menu: MenuPage, label: string, status: Partial<Status> = {}, ms = 1300, up = 0): Promise<void> {
+    const [x, y] = this.placeOf(menu, label, status);
+    const degrees = (angle: number) => (angle * 180) / Math.PI;
+    const to: [number, number] = [degrees(Math.atan(-x)), up + degrees(Math.atan(y / Math.hypot(x, 1)))];
+    await this.moveHead({ to: [0, up], ms: 400 }, { to, ms: 500 }, { to, ms });
+  }
+
+  /** How far right of the menu's middle a tile's own middle is, and how far above it, for each metre it's away */
+  private placeOf(menu: MenuPage, label: string, status: Partial<Status>): [number, number] {
     const all = { paused: false, muted: true, hasNext: false, hasPrevious: false, hasMarkers: false, ...status };
     const tile = tilesFor(menu, all).find((tile) => tile.label === label);
     if (!tile) throw new Error(`The menu has no ${label}`);
     const unit = Math.tan((25 * Math.PI) / 180) / (WIDTH / 2);
-    const [x, y] = [(tile.x + tile.width / 2 - WIDTH / 2) * unit, (HEIGHT / 2 - tile.y - tile.height / 2) * unit];
-    const degrees = (angle: number) => (angle * 180) / Math.PI;
-    const to: [number, number] = [degrees(Math.atan(-x)), up + degrees(Math.atan(y / Math.hypot(x, 1)))];
-    await this.moveHead({ to: [0, up], ms: 400 }, { to, ms: 500 }, { to, ms });
+    return [(tile.x + tile.width / 2 - WIDTH / 2) * unit, (HEIGHT / 2 - tile.y - tile.height / 2) * unit];
+  }
+
+  /** Taps one of the menu's tiles where an eye sees it, with the head facing the menu's middle */
+  async tapTile(eye: "left" | "right", menu: MenuPage, label: string, status: Partial<Status> = {}): Promise<void> {
+    const [right, up] = this.placeOf(menu, label, status);
+    const place = await this.page.evaluate(
+      ({ right, up, side }) => {
+        const { device, viewer, distortion } = window.player.vr().vrDisplay.deviceInfo_;
+        const seen = Math.hypot(right, up);
+        // In metres on the screen, from the middle of the eye's lens
+        const scale = (distortion.distortInverse(seen) / seen) * viewer.screenLensDistance;
+        const x = (device.widthMeters + side * viewer.interLensDistance) / 2 + right * scale;
+        const y = device.heightMeters - (viewer.baselineLensDistance - device.bevelMeters) - up * scale;
+        return [x / device.widthMeters, y / device.heightMeters] as const;
+      },
+      { right, up, side: eye === "left" ? -1 : 1 },
+    );
+    await this.tap(...place);
+  }
+
+  /** Taps the picture so far across it and down it, from 0 to 1, as a finger does */
+  async tap(x: number, y: number): Promise<void> {
+    await this.page.evaluate(
+      ({ x, y }) => {
+        const canvas = window.player.vr().renderedCanvas;
+        const { left, right, top, width, height } = canvas.getBoundingClientRect();
+        const upright = innerHeight > innerWidth;
+        const [clientX, clientY] = upright
+          ? [right - y * width, top + x * height]
+          : [left + x * width, top + y * height];
+        const touch = { identifier: 1, clientX, clientY };
+        for (const type of ["touchstart", "touchend"]) {
+          const event = new Event(type, { bubbles: true, cancelable: true });
+          const touches = type === "touchstart" ? [touch] : [];
+          canvas.dispatchEvent(Object.assign(event, { touches, targetTouches: touches, changedTouches: [touch] }));
+        }
+      },
+      { x, y },
+    );
+    // For it to be drawn
+    await this.page.waitForTimeout(100);
   }
 
   /** Pushes a gamepad's right stick, from -1 to 1, right and down. There's a gamepad from then on */

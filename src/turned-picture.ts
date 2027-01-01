@@ -1,4 +1,5 @@
 import { aboutZ, DEGREES, multiply, type Quaternion } from "./quaternion.ts";
+import type { InPicture } from "./screen-taps.ts";
 import { storage } from "./storage.ts";
 
 /** Which way a phone on its side is turned, as `window.orientation` has it: 90 with the home button's end to the right */
@@ -104,7 +105,6 @@ export class TurnedPicture {
     this.back = back;
     window.addEventListener("resize", this.layOut);
     window.addEventListener("devicemotion", this.moved);
-    window.addEventListener("click", this.clicked, { capture: true });
     this.layOut();
     // The inset only comes once the page has taken in that it's to reach the screen's edges
     this.again = setTimeout(this.layOut, 300);
@@ -114,7 +114,6 @@ export class TurnedPicture {
     clearTimeout(this.again);
     window.removeEventListener("resize", this.layOut);
     window.removeEventListener("devicemotion", this.moved);
-    window.removeEventListener("click", this.clicked, { capture: true });
     this.back?.remove();
     this.back = undefined;
     this.root.classList.remove("cardboard-vr-upright");
@@ -150,16 +149,11 @@ export class TurnedPicture {
     this.settled();
   };
 
-  /** The display goes by where on the page a tap is, as if the picture wasn't turned */
-  private readonly clicked = (event: MouseEvent): void => {
-    const canvas = event.target;
-    if (!(canvas instanceof HTMLCanvasElement) || !isUpright() || !event.isTrusted) return;
-    event.stopImmediatePropagation();
-    const box = canvas.getBoundingClientRect();
-    const [x, y] =
-      this.held.way === 90
-        ? [event.clientY - box.top, box.right - event.clientX]
-        : [box.bottom - event.clientY, event.clientX - box.left];
-    canvas.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX: x, clientY: y }));
-  };
+  /** Where in the picture somewhere on the page is */
+  inPicture(canvas: HTMLCanvasElement, clientX: number, clientY: number): InPicture {
+    const { left, right, top, bottom, width, height } = canvas.getBoundingClientRect();
+    if (!isUpright()) return { x: clientX - left, y: clientY - top, width, height };
+    const [x, y] = this.held.way === 90 ? [clientY - top, right - clientX] : [bottom - clientY, clientX - left];
+    return { x, y, width: height, height: width };
+  }
 }

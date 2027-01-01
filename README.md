@@ -6,7 +6,7 @@ A plugin for [Stash](https://github.com/stashapp/stash) that makes its VR player
 - Press and hold the VR button for Stash's usual menu, to choose the kind yourself or turn VR off.
 - The picture follows your head, including when you lean it.
 - Ordinary videos can be shown on a big screen in front of you.
-- You can control the video with your head: flick to skip, or nod for a menu. Or use a gamepad.
+- You can control the video with your head: flick to skip, or nod for a menu. Or tap the screen for the menu, or use a gamepad.
 - It works with the phone's rotation locked.
 - On 180° video, looking past the edge pulls the video along. Use that to move it to wherever is comfortable. Looking past any edge of the big screen moves that too.
 - The lenses line up on newer iPhones, and you can set the distance between them.
@@ -38,10 +38,11 @@ Or download the zip from the [latest release](https://github.com/secondfolder/st
 
 - **Flick your head left or right**, and straight back, to skip back or forward a minute.
 - **Flick it up or down**, and straight back, for the menu. Stare at something in it for a second to choose it. To close it, look away or stare at **Close menu**.
-- **Fast / rewind**, in the menu, goes faster the further you look to the right, and backwards to the left. At its fastest, the whole video goes by in 10 seconds. The view stays still meanwhile. Look ahead to play normally. Nod, or stare at Done below, when you've finished.
-- **Recentre** puts the video wherever you were facing when you opened the menu, so you can watch lying down.
-- **Video type** changes how the video is shown, if it was worked out wrong.
-- **More** has the big screen's size, the next marker, the O count, mute and Exit VR.
+- **Or tap the screen** for the menu, and tap what you want in it, in either eye's picture. A tap beside the menu chooses what you're looking at, for headsets with a button that touches the screen, or closes the menu if that's nothing.
+- **Fast / rewind**, in the menu, goes faster the further you look to the right, and backwards to the left. At its fastest, the whole video goes by in 10 seconds. A timeline shows how far through you are, and the view stays still meanwhile. Look ahead to play normally. Nod, tap the screen, or stare at Done below, when you've finished.
+- **Recentre**, under **More**, puts the video wherever you were facing when you opened the menu, so you can watch lying down.
+- **Video type**, also there, changes how the video is shown, if it was worked out wrong.
+- **More** also has the big screen's size, the O count and, if the scene has markers, the next one.
 
 iPhones can't play backwards, and only so fast forwards, so it then jumps along instead.
 
@@ -60,7 +61,7 @@ In Stash, under Settings > Plugins:
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | Distance between lenses (mm)             | Measure your headset from the middle of one lens to the middle of the other. 0 is a standard Cardboard (64 mm). Change it if you see double |
 | Show the VR button on all videos         | Not only on ones with the VR tag. Ordinary videos are shown on a big screen                                                                 |
-| Turn off head controls                   | Stops flicks and nods from doing anything                                                                                                   |
+| Turn off head controls                   | Stops flicks and nods. Tapping still opens the menu                                                                                             |
 | Don't enter Cardboard mode automatically | Choosing a kind of VR from the menu then only changes the video                                                                             |
 
 The gear in Cardboard mode chooses between the two standard Cardboard headsets and your own lens distance.

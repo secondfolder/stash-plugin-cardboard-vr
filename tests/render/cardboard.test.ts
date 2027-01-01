@@ -286,12 +286,14 @@ test("stays as it was when the page turns upright from pointing straight up", as
 });
 
 test("shows an ordinary video on a big screen, chosen by staring at the menu", async ({ cardboard }, info) => {
+  test.slow();
   await cardboard.open();
   await cardboard.chooseAndEnter("180_LR");
   await cardboard.wearHeadset();
   await cardboard.flick(0, 20);
   await cardboard.page.screenshot({ path: info.outputPath("menu.png") });
-  await cardboard.stareAt("main", "Video type");
+  await cardboard.stareAt("main", "More");
+  await cardboard.stareAt("more", "Video type");
   await cardboard.page.screenshot({ path: info.outputPath("kind.png") });
   await cardboard.stareAt("kind", "Big screen");
   await expect.poll(() => cardboard.showingOwnCanvas()).toBe(true);
@@ -388,7 +390,7 @@ test("rewinds and goes forward by looking to the side", async ({ cardboard }, in
   const time = () => cardboard.page.evaluate(() => window.player.currentTime());
   await cardboard.flick(0, 20);
   await cardboard.stareAt("main", "Fast / rewind");
-  // Looking at the button for it, off to the left, doesn't start it rewinding
+  // Looking on at the button for it, off to the left, doesn't start it rewinding
   await cardboard.keepStill(600);
   expect(await cardboard.page.evaluate(() => window.player.paused())).toBe(false);
   const started = await time();
@@ -404,7 +406,8 @@ test("rewinds and goes forward by looking to the side", async ({ cardboard }, in
   await cardboard.flick(0, 20);
   expect(await cardboard.page.evaluate(() => window.player.paused())).toBe(false);
   await cardboard.moveHead({ to: [20, 0], ms: 900 });
-  expect((await cardboard.cameraFacing()).left).toBe(20);
+  // The last of the movement may not have been drawn yet
+  await expect.poll(async () => (await cardboard.cameraFacing()).left).toBe(20);
   expect(cardboard.errors).toEqual([]);
 });
 
@@ -460,14 +463,49 @@ test("jumps to a place on the timeline", async ({ cardboard }, info) => {
   expect(cardboard.errors).toEqual([]);
 });
 
+for (const [way, size] of [
+  ["sideways", SIDEWAYS],
+  ["upright", UPRIGHT],
+] as const) {
+  test(`opens the menu with a tap, and chooses what's tapped, with the page ${way}`, async ({ cardboard }, info) => {
+    cardboard.source = "ordinary.webm";
+    await cardboard.page.setViewportSize(size);
+    await cardboard.open();
+    await cardboard.chooseAndEnter("180_LR");
+    await cardboard.holdPhone([-1, 0, 0], 1600);
+    const paused = () => cardboard.page.evaluate(() => window.player.paused());
+    await cardboard.tap(0.3, 0.3);
+    expect(await paused()).toBe(false);
+    await cardboard.page.screenshot({ path: info.outputPath("menu.png") });
+    await cardboard.tapTile("left", "main", "Pause");
+    expect(await paused()).toBe(true);
+    await cardboard.tapTile("right", "main", "Play", { paused: true });
+    expect(await paused()).toBe(false);
+
+    await cardboard.tapTile("right", "main", "More");
+    await cardboard.page.screenshot({ path: info.outputPath("more.png") });
+    await cardboard.tapTile("left", "more", "Back");
+    await cardboard.tapTile("left", "main", "Timeline");
+    await cardboard.page.screenshot({ path: info.outputPath("timeline.png") });
+    // Away from the menu closes it, so the next one opens it again
+    await cardboard.tap(0.02, 0.5);
+    await cardboard.tap(0.3, 0.3);
+    await cardboard.tapTile("right", "main", "Pause");
+    expect(await paused()).toBe(true);
+    await cardboard.tapTile("right", "main", "Exit VR", { paused: true });
+    await expect.poll(() => cardboard.presenting()).toBe(false);
+    expect(cardboard.errors).toEqual([]);
+  });
+}
+
 test("exits from the menu, and has no head controls when they're turned off", async ({ cardboard }, info) => {
   await cardboard.open();
   await cardboard.chooseAndEnter("180_LR");
   await cardboard.wearHeadset();
   await cardboard.flick(0, 20);
-  await cardboard.stareAt("main", "More");
-  await cardboard.page.screenshot({ path: info.outputPath("more.png") });
-  await cardboard.stareAt("more", "Exit VR");
+  await cardboard.stareAt("main", "Exit VR", {}, 300);
+  await cardboard.page.screenshot({ path: info.outputPath("exit.png") });
+  await cardboard.keepStill(900);
   expect(await cardboard.presenting()).toBe(false);
 
   cardboard.settings = { noHeadControls: true };

@@ -1,10 +1,21 @@
-import { drawMenu, drawNote, drawPointer } from "./draw.ts";
+import { drawMenu, drawNote, drawPointer, NOTE, type Note } from "./draw.ts";
 import { FlickDetector } from "./flick.ts";
 import { GamepadControls } from "./gamepad.ts";
 import type { IconName } from "./icons.ts";
-import { type Action, clock, HEIGHT, type Page, Stare, tileAt, tilesFor, timelineAt, WIDTH } from "./menu.ts";
+import {
+  type Action,
+  clock,
+  HEIGHT,
+  type Page,
+  Stare,
+  type Tile,
+  tileAt,
+  tilesFor,
+  timelineAt,
+  WIDTH,
+} from "./menu.ts";
 import { Panel } from "./panel.ts";
-import type { Quaternion } from "./quaternion.ts";
+import { multiply, type Quaternion } from "./quaternion.ts";
 import { StillView, turnFrom } from "./still-view.ts";
 import { findParts } from "./three-parts.ts";
 import type { VideoActions } from "./video-actions.ts";
@@ -35,15 +46,17 @@ const RESIZE_STEP = 1.1;
 /** Winding's Done button is this far down, and looking down at it plays normally */
 const DONE_BELOW = 24;
 const LOOKING_DOWN = -12;
+/** Winding starts once the head is within this much of straight ahead */
+const AHEAD = 4;
+/** The middle of a note, timeline and all, is this far below the middle of the view */
+const NOTE_BELOW = 13.5;
 /** Each one draws the whole menu again */
-/** Notes are this far below the middle of the view */
-const NOTE_BELOW = 12;
 const PROGRESS_STEPS = 24;
 const POINTER_PX = 96;
-const NOTE_PX = { width: 960, height: 88 };
 const NOTE_DEGREES = 39;
+/** The note's timeline is drawn again for each one */
+const PLAYED_STEPS = 400;
 
-type Note = { words: string; icon?: IconName };
 type Panels = { menu: Panel; pointer: Panel; note: Panel };
 
 /** Controls the video by moving the head: flicks to skip, and a menu worked by staring */
@@ -59,6 +72,10 @@ export class HeadControls {
   private winder?: Winder;
   /** Winding starts once the head is back to looking ahead, as the button for it is off to one side */
   private windReady = false;
+  /** Which side of ahead that was. Below 0 is right */
+  private windSide?: number;
+  /** Where the screen's been tapped, as a turn from where the camera faces. It's for the next frame */
+  private tapped?: Quaternion;
   private readonly view = new StillView();
   private note?: Note & { until: number };
   /** What the note shows, to draw only what's changed */
@@ -94,7 +111,7 @@ export class HeadControls {
     if (!parts) return warnOnce("The VR library has changed, so there are no head controls.");
     this.panels = {
       menu: new Panel(parts, vr, WIDTH, HEIGHT, MENU_DEGREES, 10),
-      note: new Panel(parts, vr, NOTE_PX.width, NOTE_PX.height, NOTE_DEGREES, 11),
+      note: new Panel(parts, vr, NOTE.width, NOTE.height + NOTE.timeline, NOTE_DEGREES, 11),
       pointer: new Panel(parts, vr, POINTER_PX, POINTER_PX, 3.5, 12),
     };
     this.drawn = "";
@@ -105,6 +122,11 @@ export class HeadControls {
   /** Whether the head is being used for this, so looking around shouldn't also drag the video */
   get busy(): boolean {
     return this.page !== undefined || this.view.active;
+  }
+
+  /** The screen's been tapped. Opens the menu, or chooses what's there */
+  tap(toward: Quaternion): void {
+    if (this.panels) this.tapped = toward;
   }
 
   close(): void {
@@ -138,18 +160,19 @@ export class HeadControls {
       this.unsure = false;
       if (this.page !== "kind") this.open("unsure", head, camera);
     }
+    const { tapped } = this;
+    this.tapped = undefined;
     if (this.page === "wind") this.wind(head, now);
-    if (this.page) this.look(camera, now);
+    if (tapped && !this.page) this.open("main", head, camera);
+    else if (this.page) this.look(camera, now, tapped && multiply(camera, tapped));
     this.gamepad.frame(now);
     this.showNote(camera, now);
     return seen;
   }
 
-  /** Call instead for every frame in which there's no telling where the head is */
+  /** Call instead for every frame in which there's no telling where the head is. The menu can still be tapped */
   frameWithoutHead(camera: Quaternion, now: number): void {
-    if (!this.panels) return;
-    this.gamepad.frame(now);
-    this.showNote(camera, now);
+    this.frame(camera, (at) => at, now, false);
   }
 
   /** Cardboard mode is over */
@@ -159,6 +182,7 @@ export class HeadControls {
     this.status = undefined;
     this.note = undefined;
     this.unsure = false;
+    this.tapped = undefined;
   }
 
   /** Has the viewer choose the video's type */
@@ -167,8 +191,8 @@ export class HeadControls {
   }
 
   /** Shows it for a moment */
-  say(words: string, now: number, icon?: IconName): void {
-    this.note = { words, icon, until: now + NOTE_MS };
+  say(words: string, now: number, icon?: IconName, played?: number): void {
+    this.note = { words, icon, played, until: now + NOTE_MS };
   }
 
   private showNote(camera: Quaternion, now: number): void {
@@ -179,10 +203,10 @@ export class HeadControls {
     panel.visible = !!note;
     if (!note) return;
     panel.place(camera, NOTE_BELOW);
-    const drawing = `${note.icon} ${note.words}`;
+    const drawing = `${note.icon} ${note.words} ${note.played}`;
     if (drawing === this.noteDrawn) return;
     this.noteDrawn = drawing;
-    drawNote(panel.context, panel.width, panel.height, note.words, note.icon);
+    drawNote(panel.context, note);
     panel.drawn();
   }
 
@@ -194,11 +218,16 @@ export class HeadControls {
     this.turnTo(page);
   }
 
+  /** Whatever's being looked at has to be looked away from before it can be chosen */
+  private stareAfresh(): void {
+    this.stare = new Stare(STARE_MS);
+    this.stare.hold();
+  }
+
   private turnTo(page: Page): void {
     this.page = page;
     // Whatever's now under the pointer wasn't what was chosen
-    this.stare = new Stare(STARE_MS);
-    this.stare.hold();
+    this.stareAfresh();
     this.drawn = "";
     if (!this.panels) return;
     this.panels.menu.visible = true;
@@ -209,7 +238,8 @@ export class HeadControls {
     const { left, up } = turnFrom(this.openedFrom, head);
     const sideways = speedFor(-left, fastestFor(this.actions.player.duration()));
     const wanted = up < LOOKING_DOWN ? 1 : sideways;
-    if (sideways === 1) this.windReady = true;
+    this.windSide ??= left;
+    if (Math.abs(left) < AHEAD || left * this.windSide < 0) this.windReady = true;
     const speed = this.windReady ? wanted : 1;
     if (!this.winder) return;
     this.winder.wind(speed, now);
@@ -217,18 +247,21 @@ export class HeadControls {
   }
 
   private saySpeed(speed: number, time: number, now: number): void {
-    const times = `${clock(time)} / ${clock(this.actions.player.duration())}`;
-    if (speed === 1) this.say(`Look left or right   ${times}`, now);
-    else this.say(`${Math.round(Math.abs(speed))}×   ${times}`, now, speed > 0 ? "forward" : "rewind");
+    const duration = this.actions.player.duration();
+    const times = `${clock(time)} / ${clock(duration)}`;
+    const played = duration > 0 ? Math.round(Math.min(1, time / duration) * PLAYED_STEPS) / PLAYED_STEPS : 0;
+    if (speed === 1) this.say(`Look left or right   ${times}`, now, undefined, played);
+    else this.say(`${Math.round(Math.abs(speed))}×   ${times}`, now, speed > 0 ? "forward" : "rewind", played);
   }
 
-  private look(camera: Quaternion, now: number): void {
+  /** @param tapped Which way the camera would face to look at what's been tapped */
+  private look(camera: Quaternion, now: number, tapped?: Quaternion): void {
     const { panels, page } = this;
     if (!panels || !page) return;
     const { player } = this.actions;
     const screening = this.showing.screening();
     const at = panels.menu.lookedAt(camera);
-    if (page !== "wind" && this.lookedAway(at, now)) return this.close();
+    if (!tapped && page !== "wind" && this.lookedAway(at, now)) return this.close();
 
     const tiles = tilesFor(page, {
       paused: player.paused(),
@@ -239,6 +272,7 @@ export class HeadControls {
       screening,
     });
     const tile = at && tileAt(tiles, at.x, at.y);
+    if (tapped) return this.choose(panels.menu.lookedAt(tapped), tiles, tile, camera);
     const part = at && page === "timeline" ? timelineAt(at.x, at.y) : undefined;
     const [time, duration] = [player.currentTime(), player.duration() || 0];
 
@@ -274,6 +308,26 @@ export class HeadControls {
     this.point(camera, onTime.progress);
     if (onTime.chosen && part !== undefined) this.actions.seek(part * duration);
     if (onTile.chosen && tile) this.act(tile.action, camera);
+  }
+
+  /**
+   * For a tap. Choosing what was tapped comes first, and then what's being looked at, as a headset's own button taps the
+   * screen in the same place each time. Tapping away from the menu closes it
+   */
+  private choose(
+    at: { x: number; y: number } | undefined,
+    tiles: Tile[],
+    lookedAt: Tile | undefined,
+    camera: Quaternion,
+  ): void {
+    // Like a nod. There's nothing else to choose
+    if (this.page === "wind") return this.close();
+    this.stareAfresh();
+    const part = at && this.page === "timeline" ? timelineAt(at.x, at.y) : undefined;
+    const tile = (at && tileAt(tiles, at.x, at.y)) ?? lookedAt;
+    if (part !== undefined) return this.actions.seek(part * (this.actions.player.duration() || 0));
+    if (tile) return this.act(tile.action, camera);
+    if (!at || at.x < 0 || at.x > WIDTH || at.y < 0 || at.y > HEIGHT) this.close();
   }
 
   private lookedAway(at: { x: number; y: number } | undefined, now: number): boolean {
@@ -334,6 +388,7 @@ export class HeadControls {
       case "wind":
         this.winder = new Winder(actions.player);
         this.windReady = false;
+        this.windSide = undefined;
         this.view.hold(this.openedFrom);
         this.panels?.menu.place(this.menuFacing(camera), DONE_BELOW);
         return this.turnTo("wind");
