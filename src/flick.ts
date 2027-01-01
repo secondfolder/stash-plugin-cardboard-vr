@@ -30,6 +30,8 @@ const REST_MS = 250;
 const SPEED_MS = 45;
 /** A movement started from where the head was last still, unless it had been moving slowly for longer than this */
 const STARTED_MS = 200;
+/** A frame that took longer than this counts as this long there, as there's no telling what the head did meanwhile */
+const LONGEST_FRAME_MS = 50;
 
 type Sample = { head: Quaternion; at: number };
 
@@ -50,6 +52,8 @@ export class FlickDetector {
   private recent: Sample[] = [];
   /** When the head was last still. Frames can be far enough apart for a movement to be well under way once it's fast */
   private rest?: Sample;
+  private movingMs = 0;
+  private lastAt = 0;
   /** Oldest first. Turning round could be the middle of a flick or the start of another, so both are followed */
   private attempts: Attempt[] = [];
   /** Whether it's slowed down since the last of them started */
@@ -64,7 +68,12 @@ export class FlickDetector {
     const before = this.recent[0];
     if (!before || at === before.at) return undefined;
     const speed = angleBetween(before.head, head) / DEGREES / ((at - before.at) / 1000);
-    if (speed < STILL / 2) this.rest = before;
+    this.movingMs += Math.min(LONGEST_FRAME_MS, at - this.lastAt);
+    this.lastAt = at;
+    if (speed < STILL / 2) {
+      this.rest = before;
+      this.movingMs = 0;
+    }
 
     if (this.settling) {
       if (speed < STILL && at > this.restUntil) this.settling = false;
@@ -73,7 +82,7 @@ export class FlickDetector {
     if (speed < STILL / 2) this.slowed = true;
     if (speed >= NOD.fast && this.slowed) {
       this.slowed = false;
-      const { head: start } = this.rest && before.at - this.rest.at <= STARTED_MS ? this.rest : before;
+      const { head: start } = this.rest && this.movingMs <= STARTED_MS ? this.rest : before;
       // Timed from when it got fast, or looking somewhere slowly would be given up on in time to miss a flick after it
       this.attempts.push({ from: { head: start, at: before.at }, furthest: { left: 0, up: 0, size: 0 }, fastest: 0 });
     }

@@ -72,6 +72,20 @@ describe("flicks of the head", () => {
     }
   });
 
+  it("tells where the head was before, even if a frame takes long just as it starts", () => {
+    const nod = (ms: number) => (ms < 0 || ms > 360 ? 0 : 20 * eased(ms / 180));
+    for (const stall of [150, 250, 450, 800]) {
+      for (let first = 20; first <= 120; first += 10) {
+        const detector = new FlickDetector();
+        let from: Quaternion | undefined;
+        for (let at = -500; at <= 0; at += 16) detector.add([0, 0, 0, 1], at + first - stall);
+        for (let at = first; at < 600; at += 16) from ??= detector.add(aboutX(nod(at) * DEGREES), at)?.from;
+        expect(from).toBeDefined();
+        expect(Math.abs(offsetFrom([0, 0, 0, 1], from ?? [0, 0, 0, 1]).up)).toBeLessThan(1);
+      }
+    }
+  });
+
   it("counts one that comes back too far once", () => {
     const tooFar = [{ to: [25, 0] as [number, number], ms: 200 }, { to: [-12, 0] as [number, number], ms: 220 }, still];
     expect(flicksIn([still, ...tooFar])).toEqual(["left"]);
