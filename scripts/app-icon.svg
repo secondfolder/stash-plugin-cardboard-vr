@@ -1,0 +1,23 @@
+<!--
+  The Home Screen icon: Stash's box, with a headset cut out of its side. `yarn make:icon` puts it in the app's files.
+  It goes right to the edges, as phones round the corners themselves, and keeps to the middle, as Android may make it round.
+  Everything's in the same perspective: the tape is as wide on the top as on the side, and the headset is flat on its side.
+  The headset is Font Awesome Free's vr-cardboard: https://fontawesome.com/license/free (CC BY 4.0), Fonticons, Inc.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <title>Cardboard VR</title>
+  <rect width="256" height="256" fill="#242424" />
+  <g fill="#a08069">
+    <!-- The top, on either side of the tape -->
+    <path d="M176.3 86.0 L204.1 78.1 L128.0 60.0 L100.1 66.6 Z" />
+    <path d="M128.0 99.7 L155.6 91.9 L79.3 71.6 L51.9 78.1 Z" />
+    <!-- The right side, with the end of the tape -->
+    <path d="M132.0 106.5 L159.5 98.4 L159.5 129.1 L180.3 122.2 L180.3 92.3 L208.0 84.1 L208.0 165.8 L132.0 196.4 Z" />
+    <path d="M124.0 106.5 L48.0 84.1 L48.0 165.8 L124.0 196.4 Z" />
+  </g>
+  <path
+    fill="#242424"
+    fill-rule="evenodd"
+    d="M109.1 118.3 L60.7 103.2 C57.6 102.2 55.1 105.3 55.1 110.1 L55.1 144.8 C55.1 149.6 57.6 154.4 60.7 155.6 L71.6 159.8 C73.8 160.6 75.9 159.5 76.9 156.9 L79.8 149.0 C80.7 146.9 82.3 145.9 84.2 146.6 C86.0 147.2 87.7 149.4 88.6 152.2 L91.7 162.4 C92.7 165.9 94.8 168.7 97.2 169.6 L109.1 174.1 C112.7 175.5 115.6 172.4 115.6 167.2 L115.6 129.7 C115.6 124.6 112.7 119.5 109.1 118.3 Z M63.6 128.2 C63.6 123.3 66.2 120.3 69.4 121.3 C72.6 122.4 75.2 127.3 75.2 132.2 C75.2 137.1 72.6 140.2 69.4 139.0 C66.2 137.9 63.6 133.0 63.6 128.2 Z M93.3 138.5 C93.3 133.4 96.1 130.3 99.6 131.4 C103.1 132.6 105.9 137.7 105.9 142.8 C105.9 147.9 103.1 151.0 99.6 149.8 C96.1 148.6 93.3 143.5 93.3 138.5 Z"
+  />
+</svg>

@@ -1,0 +1,282 @@
+import type { Page } from "@playwright/test";
+import { CardboardPage, isAndroid, poseAsPhone } from "../render/fixtures.ts";
+import { expect, findPlayer, hasPlayed, sceneIn, test } from "./fixtures.ts";
+
+test.use({ file: "vr-page" });
+
+const pathOf = (page: Page) => new URL(page.url()).pathname;
+const start = (page: Page) => page.getByRole("button", { name: "Tap to start" });
+/** For as long as a finger would be on it, and on its words, which is where it could be lost */
+const tapStart = (page: Page) => page.getByText("Tap to start").click({ delay: 200 });
+const cover = (page: Page) => page.locator(".cardboard-vr-start");
+const queue = (page: Page) => page.locator("#queue-content li");
+const mute = (page: Page) => page.evaluate(() => window.player.muted(true));
+
+test("plays the VR videos in a random order, all at its own address", async ({ page, stash }) => {
+  // There's nothing of this one to play
+  type Made = { sceneCreate: { id: string } };
+  const { findTags } = await stash.gql<{ findTags: { tags: { id: string }[] } }>("{ findTags { tags { id } } }");
+  const input = { title: "No video", tag_ids: findTags.tags.map(({ id }) => id) };
+  const create = "mutation ($input: SceneCreateInput!) { sceneCreate(input: $input) { id } }";
+  const { sceneCreate } = await stash.gql<Made>(create, { input });
+
+  await poseAsPhone(page);
+  const cardboard = new CardboardPage(page, stash.url, { videoJs: "", videoJsVr: "" });
+  await page.goto(`${stash.url}/vr`);
+  await expect(start(page)).toBeEnabled();
+  await page.screenshot({ path: test.info().outputPath("cover.png") });
+  await findPlayer(page);
+  await mute(page);
+  await expect(queue(page)).toHaveCount(2);
+  await expect(queue(page).first()).toHaveClass(/current/);
+  const first = await sceneIn(page);
+  expect([stash.sceneId, stash.stereoId]).toContain(first);
+
+  await tapStart(page);
+  await cardboard.poll(() => cardboard.presenting()).toBe(true);
+  await expect(cover(page)).toHaveCount(0);
+  // It goes on to the next when it ends
+  await cardboard.poll(() => sceneIn(page)).not.toBe(first);
+  await cardboard.poll(() => cardboard.showingOwnCanvas()).toBe(true);
+  await cardboard.poll(() => hasPlayed(page)).toBe(true);
+  expect(await cardboard.presenting()).toBe(true);
+  await expect(queue(page).last()).toHaveClass(/current/);
+  expect(pathOf(page)).toBe("/vr");
+  await stash.gql("mutation ($id: ID!) { sceneDestroy(input: { id: $id }) }", { id: sceneCreate.id });
+  expect(cardboard.errors).toEqual([]);
+});
+
+test("browsing from there stays there, in Cardboard mode", async ({ page, stash }) => {
+  await poseAsPhone(page);
+  const cardboard = new CardboardPage(page, stash.url, { videoJs: "", videoJsVr: "" });
+  await page.goto(`${stash.url}/vr`);
+  await expect(start(page)).toBeEnabled();
+  await findPlayer(page);
+  await page.evaluate(() => {
+    window.player.muted(true);
+    // Or the next one would start, and the menu would be another
+    window.player.loop(true);
+  });
+  await tapStart(page);
+  await cardboard.poll(() => cardboard.presenting()).toBe(true);
+  const other = (await sceneIn(page)) === stash.stereoId ? "pattern.webm" : "stereo.webm";
+  await cardboard.wearHeadset();
+  await cardboard.tap(0.3, 0.3);
+  await cardboard.tapTile("left", "main", "More", { hasNext: true });
+  await cardboard.untilAnswered("findScenes(", () => cardboard.tapTile("left", "more", "Browse", { hasQueue: true }));
+  await cardboard.tapTile("left", "browse", "Filter & sort");
+  await cardboard.wait(300);
+  await cardboard.untilAnswered("findScenes(", () => cardboard.tapTile("left", "filter", "A to Z"));
+  await cardboard.tapTile("left", "filter", "Back");
+  await cardboard.wait(1000);
+  const items = ["pattern.webm", "stereo.webm"].map((title) => ({ id: "", title, vr: true }));
+  await cardboard.tapTile("right", "browse", other, { browse: { items, from: 0, offset: 0 } });
+  await cardboard.poll(() => sceneIn(page)).toBe(other === "stereo.webm" ? stash.stereoId : stash.sceneId);
+  await cardboard.poll(() => cardboard.showingOwnCanvas()).toBe(true);
+  expect(await cardboard.presenting()).toBe(true);
+  await expect(page.locator(".queue-scene-title")).toHaveText(["pattern.webm", "stereo.webm"]);
+  expect(pathOf(page)).toBe("/vr");
+
+  await cardboard.pressBackArrow();
+  await cardboard.poll(() => cardboard.presenting()).toBe(false);
+  await expect(cover(page)).toHaveCount(0);
+  await expect(page.locator(".scene-header")).toBeVisible();
+  expect(cardboard.errors).toEqual([]);
+});
+
+test("it's in the menu, which shuffles again", async ({ page, stash }) => {
+  await poseAsPhone(page);
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.goto(`${stash.url}/stats`);
+  const item = page.locator(".cardboard-vr-link");
+  const choose = async () => {
+    await page.locator(".nav-menu-toggle").click();
+    await item.click();
+    await expect(item).toBeHidden();
+  };
+  await page.locator(".nav-menu-toggle").click();
+  await expect(item).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: test.info().outputPath("menu.png") });
+  await page.locator(".nav-menu-toggle").click();
+  await expect(item).toBeHidden();
+  await choose();
+  await expect(start(page)).toBeEnabled();
+  expect(pathOf(page)).toBe("/vr");
+  await page.screenshot({ path: test.info().outputPath("cover-upright.png") });
+  await page.getByRole("button", { name: "Show the page" }).click();
+  await expect(cover(page)).toHaveCount(0);
+  await choose();
+  await expect(start(page)).toBeEnabled();
+  await expect(queue(page)).toHaveCount(2);
+
+  // Going elsewhere takes the cover along with the page
+  await page.goBack();
+  await expect(cover(page)).toHaveCount(0);
+  expect(pathOf(page)).toBe("/stats");
+});
+
+test("is switched on in Stash's setting for the menu the first time, and can be switched off", async ({
+  page,
+  stash,
+}) => {
+  type Found = { configuration: { interface: { menuItems: string[]; language: string; soundOnPreview: boolean } } };
+  const inStash = async () =>
+    (await stash.gql<Found>("{ configuration { interface { menuItems language soundOnPreview } } }")).configuration
+      .interface;
+  const others = ["scenes", "tags"];
+  await stash.configure({ lensDistance: 60 });
+  await stash.gql("mutation ($input: ConfigInterfaceInput!) { configureInterface(input: $input) { menuItems } }", {
+    input: { menuItems: others, language: "en-GB", soundOnPreview: true },
+  });
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.goto(`${stash.url}/settings?tab=interface`);
+  const item = page.locator(".cardboard-vr-link");
+  await expect(item).toBeVisible();
+  await expect(item).toHaveText("VR");
+  expect(await inStash()).toEqual({ menuItems: [...others, "vr"], language: "en-GB", soundOnPreview: true });
+  const saved = async () =>
+    (await stash.gql<{ configuration: { plugins: object } }>("{ configuration { plugins } }")).configuration.plugins;
+  await expect.poll(saved).toMatchObject({ "cardboard-vr": { lensDistance: 60, addedToMenu: true } });
+
+  const choice = page.locator("#menu-items-vr");
+  await expect(page.locator(".setting", { has: choice })).toContainText("VR");
+  await expect(choice).toBeChecked();
+  await choice.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath("setting.png") });
+  // Changing another leaves it on
+  await page.locator("#menu-items-images").press("Space");
+  await expect.poll(async () => (await inStash()).menuItems.toSorted()).toEqual(["images", "scenes", "tags", "vr"]);
+  await expect(choice).toBeChecked();
+  await page.locator("#menu-items-images").press("Space");
+  await expect.poll(async () => (await inStash()).menuItems.toSorted()).toEqual(["scenes", "tags", "vr"]);
+  await choice.press("Space");
+  await expect(choice).not.toBeChecked();
+  await expect(item).toHaveCount(0);
+  await expect.poll(async () => (await inStash()).menuItems.toSorted()).toEqual(others);
+
+  // It isn't put back
+  await page.reload();
+  await expect(choice).not.toBeChecked();
+  await expect(page.locator(".top-nav .nav-menu-icon")).toHaveCount(2);
+  await expect(item).toHaveCount(0);
+  await stash.configure({});
+});
+
+test("says what's wrong if there's nothing to show", async ({ page, stash }) => {
+  await poseAsPhone(page);
+  let answer: object | undefined = { data: { configuration: { ui: {} } } };
+  await page.route("**/graphql", (route) => {
+    const query = route.request().postDataJSON()?.query;
+    if (!answer || query !== "{ configuration { ui } }") return route.fallback();
+    return route.fulfill({ json: answer });
+  });
+  await page.goto(`${stash.url}/vr`);
+  await expect(page.getByText("Stash doesn't know which of your videos are VR")).toBeVisible();
+  await expect(cover(page)).toHaveCount(0);
+
+  const { tagCreate } = await stash.gql<{ tagCreate: { id: string } }>(
+    'mutation { tagCreate(input: { name: "Empty" }) { id } }',
+  );
+  answer = { data: { configuration: { ui: { vrTag: "Empty" } } } };
+  await page.reload();
+  await expect(page.getByText('No videos have the tag "Empty" yet.')).toBeVisible();
+  await stash.gql("mutation ($id: ID!) { tagDestroy(input: { id: $id }) }", { id: tagCreate.id });
+
+  answer = { errors: [{ message: "Broken" }] };
+  await page.reload();
+  await expect(page.getByText("Couldn't get your videos.")).toBeVisible();
+  answer = undefined;
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(start(page)).toBeEnabled();
+});
+
+test("goes to Stash's own address for the video if its page can't be shown here", async ({ page, stash }) => {
+  await poseAsPhone(page);
+  for (const how of ["missing", "throws"]) {
+    await page.addInitScript((how) => {
+      let api: { loadableComponents: Record<string, unknown> };
+      Object.defineProperty(window, "PluginApi", {
+        configurable: true,
+        get: () => api,
+        set: (given) => {
+          api = given;
+          const broken = () => {
+            throw new Error("Changed");
+          };
+          api.loadableComponents.Scene = async () => (how === "missing" ? {} : { default: broken });
+        },
+      });
+    }, how);
+    await page.goto(`${stash.url}/vr`);
+    await expect.poll(() => pathOf(page)).toMatch(/^\/scenes\/\d+$/);
+    await expect(queue(page)).toHaveCount(2);
+    await expect(cover(page)).toHaveCount(0);
+  }
+});
+
+test("on a computer it says to open it on a phone", async ({ page, stash }) => {
+  // There, its user agent says it's a phone
+  if (isAndroid(page)) return;
+  await page.goto(`${stash.url}/vr`);
+  await expect(page.getByRole("heading", { name: "Open this on your phone" })).toBeVisible();
+  await expect(page.getByText(`${stash.url}/vr`, { exact: true })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("computer.png") });
+  await expect(cover(page)).toHaveCount(0);
+  await expect(page.locator(".video-js")).toHaveCount(0);
+  expect(pathOf(page)).toBe("/vr");
+});
+
+test("can be added to the Home Screen, to open there", async ({ page, stash }) => {
+  await poseAsPhone(page);
+  await page.goto(`${stash.url}/vr`);
+  await page.getByRole("link", { name: "Add to Home Screen" }).click();
+  await expect(page.getByRole("heading", { name: "Add to Home Screen" })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("install.png") });
+  // An iPhone only goes by what's there from the start
+  const html = await (await page.request.get(page.url())).text();
+  const at = new URL(/rel="manifest"[^>]* href="([^"]+)"/.exec(html)?.[1] ?? "", page.url());
+  const manifest = await (await page.request.get(at.href)).json();
+  expect(new URL(manifest.start_url, at).href).toBe(`${stash.url}/vr`);
+  expect(new URL(manifest.scope, at).href).toBe(`${stash.url}/`);
+  // They'd be refused without the login, which phones don't always give
+  const icons = [
+    ...manifest.icons.map(({ src }: { src: string }) => src),
+    /apple-touch-icon" href="([^"]+)"/.exec(html)?.[1],
+  ];
+  for (const icon of icons) expect(icon).toMatch(/^data:image\/png;base64,/);
+  await page.getByRole("link", { name: "Back to the videos" }).click();
+  await expect(start(page)).toBeEnabled();
+});
+
+test("goes on with the same video there after reloading for a new test build", async ({ page, stash }) => {
+  await poseAsPhone(page);
+  let version = "0.0.0-dev.1.a";
+  await page.route("**/graphql", (route) => {
+    if (route.request().postDataJSON()?.query !== "{ plugins { id version } }") return route.fallback();
+    return route.fulfill({ json: { data: { plugins: [{ id: "cardboard-vr", version }] } } });
+  });
+  const cardboard = new CardboardPage(page, stash.url, { videoJs: "", videoJsVr: "" });
+  await page.goto(`${stash.url}/vr`);
+  await expect(start(page)).toBeEnabled();
+  await findPlayer(page);
+  await page.evaluate(() => {
+    window.player.muted(true);
+    window.player.loop(true);
+  });
+  await tapStart(page);
+  await cardboard.poll(() => cardboard.presenting()).toBe(true);
+  await expect(queue(page)).toHaveCount(2);
+  const before = await page.locator(".queue-scene-title").allTextContents();
+  const scene = await sceneIn(page);
+
+  const reloaded = page.waitForEvent("load");
+  version = "0.0.0-dev.2.b";
+  await reloaded;
+  await findPlayer(page);
+  await page.evaluate(() => window.player.loop(true));
+  await cardboard.poll(() => cardboard.presenting()).toBe(true);
+  expect(await sceneIn(page)).toBe(scene);
+  await expect(page.locator(".queue-scene-title")).toHaveText(before);
+  await expect(cover(page)).toHaveCount(0);
+  expect(pathOf(page)).toBe("/vr");
+});

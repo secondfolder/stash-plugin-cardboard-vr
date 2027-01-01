@@ -872,7 +872,8 @@ test.describe("on other devices", () => {
 
   test("does nothing", async ({ cardboard }) => {
     await cardboard.open({ platform: "MacIntel" });
-    expect(await cardboard.page.evaluate(() => "__cardboardVr" in window)).toBe(false);
+    const forPhones = () => document.documentElement.classList.contains("cardboard-vr");
+    expect(await cardboard.page.evaluate(forPhones)).toBe(false);
     expect(cardboard.errors).toEqual([]);
   });
 });

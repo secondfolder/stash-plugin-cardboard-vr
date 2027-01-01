@@ -1,4 +1,5 @@
-import { graphql } from "./settings.ts";
+import { findScenes, findVrTag, type Order, randomly, tagged } from "./find-scenes.ts";
+import { goToScene } from "./scene-links.ts";
 import { storage } from "./storage.ts";
 import { warnOnce } from "./vr-internals.ts";
 
@@ -53,8 +54,6 @@ function saved(): Wanted {
     return DEFAULT_WANTED;
   }
 }
-
-const randomly = () => `random_${10_000_000 + Math.floor(Math.random() * 89_999_999)}`;
 
 /** Chooses from all of Stash's videos, which are loaded as they're got to */
 export class Browse {
@@ -125,7 +124,10 @@ export class Browse {
     this.loading = true;
     const { search } = this;
     try {
-      if (page === 0) await this.findVrTag();
+      if (page === 0) {
+        this.vrTag = (await findVrTag())?.id;
+        this.hasVrTag = this.vrTag !== undefined;
+      }
       if (this.search !== search) return;
       const { count, found } = await this.find(page);
       if (this.search !== search) return;
@@ -141,32 +143,18 @@ export class Browse {
     this.loading = false;
   }
 
-  /** The tag that Stash goes by for showing its VR button, from its settings */
-  private async findVrTag(): Promise<void> {
-    type Setting = { configuration: { ui?: { vrTag?: string } } };
-    const name = (await graphql<Setting>("{ configuration { ui } }")).configuration.ui?.vrTag;
-    type Tags = { findTags: { tags: { id: string; name: string }[] } };
-    const query = `query ($name: String!) {
-      findTags(tag_filter: { name: { value: $name, modifier: EQUALS } }) { tags { id name } }
-    }`;
-    const tags = name ? (await graphql<Tags>(query, { name })).findTags.tags : [];
-    this.vrTag = tags.find((tag) => tag.name === name)?.id;
-    this.hasVrTag = this.vrTag !== undefined;
-  }
-
   private async find(page: number): Promise<{ count: number; found: Found[] }> {
     const { show, sort, reversed, unwatched, favourites } = this.wanted;
     const { by, direction } = SORTS[sort];
     const other = direction === "ASC" ? "DESC" : "ASC";
-    const filter = {
+    const filter: Order = {
       page: page + 1,
       per_page: PAGE,
       sort: by === "random" ? this.order : by,
       direction: reversed ? other : direction,
     };
-    const tagged = { value: [this.vrTag], modifier: show === "vr" ? "INCLUDES" : "EXCLUDES", depth: 0 };
     const scenes = {
-      ...(show !== "all" && this.vrTag && { tags: tagged }),
+      ...(show !== "all" && this.vrTag && { tags: tagged(this.vrTag, show === "vr" ? "INCLUDES" : "EXCLUDES") }),
       ...(unwatched && { play_count: { value: 0, modifier: "EQUALS" } }),
       ...(favourites && { performer_favorite: true }),
     };
@@ -177,21 +165,16 @@ export class Browse {
       paths: { screenshot?: string };
       tags: { id: string }[];
     };
-    const query = `query ($filter: FindFilterType, $scenes: SceneFilterType) {
-      findScenes(filter: $filter, scene_filter: $scenes) {
-        count scenes { id title files { basename duration } paths { screenshot } tags { id } }
-      }
-    }`;
-    type Result = { findScenes: { count: number; scenes: Scene[] } };
-    const { findScenes } = await graphql<Result>(query, { filter, scenes });
-    const found = findScenes.scenes.map(({ id, title, files, paths, tags }) => ({
+    const fields = "id title files { basename duration } paths { screenshot } tags { id }";
+    const { count, scenes: all } = await findScenes<Scene>(fields, filter, scenes);
+    const found = all.map(({ id, title, files, paths, tags }) => ({
       id,
       title: title || files[0]?.basename || "Untitled",
       seconds: files[0]?.duration,
       picture: paths.screenshot,
       vr: tags.some((tag) => tag.id === this.vrTag),
     }));
-    return { count: findScenes.count, found };
+    return { count, found };
   }
 
   /** Goes to a video, with those around it as the queue */
@@ -201,15 +184,4 @@ export class Browse {
     const queue = all.slice(Math.max(0, place - QUEUED.before), place + QUEUED.after);
     goToScene(id, queue);
   }
-}
-
-/**
- * Has Stash go to a scene without loading the page again, which would leave Cardboard mode. Stash's router looks at the
- * address when it's told the viewer has gone back or forward.
- */
-function goToScene(id: string, queue: string[]): void {
-  const address = new URL(`scenes/${id}`, document.baseURI);
-  for (const one of queue) address.searchParams.append("qs", one);
-  history.pushState({ key: Math.random().toString(36).slice(2, 8) }, "", address);
-  window.dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
 }

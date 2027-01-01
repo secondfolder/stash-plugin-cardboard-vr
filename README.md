@@ -5,6 +5,7 @@ A plugin for [Stash](https://github.com/stashapp/stash) that makes its VR player
 ![On the phone, a lake at sunset once for each eye, and next to it the single picture that makes in the headset. In front of it is a menu, with Pause being chosen](docs/images/menu.webp)
 
 - Tap the player's VR button to go straight into Cardboard mode. It works out what kind of VR the video is by itself.
+- Or go to [a page of its own](#all-your-vr-videos-in-a-random-order) that plays all your VR videos in a random order. It can be added to the Home Screen as an app.
 - Press and hold the VR button for Stash's usual menu, to choose the kind yourself or turn VR off.
 - The picture follows your head, including when you lean it.
 - Non-VR videos can be shown on a big screen in front of you.
@@ -15,7 +16,7 @@ A plugin for [Stash](https://github.com/stashapp/stash) that makes its VR player
 - Cardboard mode works on Stash v0.32.0, where the screen is otherwise black. It also keeps going when the video changes, and leaves the page as it was.
 - The screen stays on.
 
-It works on iPhones. It should work on Android phones too, but hasn't been tried on a real one yet, so please [say how it goes](https://github.com/secondfolder/stash-plugin-cardboard-vr/issues). It does nothing on other devices, so it's safe to have on a Stash that's also used from a computer.
+It works on iPhones. It should work on Android phones too, but hasn't been tried on a real one yet, so please [say how it goes](https://github.com/secondfolder/stash-plugin-cardboard-vr/issues). On other devices it leaves Stash as it is, apart from **VR** in its menu, so it's safe to have on a Stash that's also used from a computer.
 
 ## Installing it
 
@@ -30,10 +31,25 @@ Or download the zip from the [latest release](https://github.com/secondfolder/st
 ## Using it
 
 - **Open Stash at an `https://` address.** Phones only share their motion with secure pages, so at `http://` the picture won't follow your head.
-- **Add Stash to your Home Screen** and open it from there. In the browser itself, its bars take up some of the picture.
+- **Add Stash to your Home Screen**, or [the page of VR videos](#all-your-vr-videos-in-a-random-order), and open it from there. In the browser itself, its bars take up some of the picture.
 - **Allow motion access** when asked. If you said no, close Stash completely and reopen it to be asked again.
 - **Lock the phone's rotation** if you look straight up a lot, as the page otherwise turns around then. Cardboard mode's picture goes sideways by itself, whichever way you turn the phone. The status bar then stays on, over one end of the picture.
 - After updating the plugin, close Stash completely and reopen it.
+
+### All your VR videos in a random order
+
+Choose **VR** in Stash's menu, or go to `/vr` in your Stash, such as `https://stash.example.com/vr`. Then tap the screen to start. It plays all the videos with the VR tag that's set in Stash's settings, one after another, in a new order each time you open it. Next, the queue and Browse all work as usual.
+
+To have it as an app of its own:
+
+1. Open `/vr` in Safari, or in Chrome on Android, rather than in Stash's own app.
+2. Press **Add to Home Screen** at the bottom, and follow what it says there. It has to be from that page: from any other, the iPhone adds Stash itself.
+
+It's a separate app from Stash's. You may have to log in again in it, and choose anything again that's remembered on the phone, such as the size of the picture.
+
+On a computer or a tablet, `/vr` only says to open it on a phone.
+
+To take **VR** out of the menu, switch it off in Stash's settings, under **Interface** and then **Menu items**.
 
 ### Controlling it with your head
 

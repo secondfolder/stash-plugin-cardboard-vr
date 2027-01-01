@@ -174,7 +174,7 @@ export class PlayerSession {
       queueMicrotask(() => this.dispose());
     });
 
-    new VrButton(player.el(), () => void this.enterFromButton());
+    new VrButton(player.el(), () => void this.enterFromTap());
 
     this.detect();
     void loadSettings();
@@ -273,8 +273,13 @@ export class PlayerSession {
     });
   }
 
+  /** Whether there's a video yet for a tap to start */
+  canStart(): boolean {
+    return !this.disposed && this.scene() !== undefined;
+  }
+
   /** Goes into Cardboard mode in one tap. Shows the video as its most likely kind, and then makes sure of it */
-  private async enterFromButton(): Promise<void> {
+  async enterFromTap(): Promise<void> {
     this.askForMotion();
     void mayKeepScreenOn();
     const video = this.video();

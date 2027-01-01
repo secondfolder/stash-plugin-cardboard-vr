@@ -51,11 +51,18 @@ export async function graphql<T>(query: string, variables: object = {}): Promise
   return data;
 }
 
-async function savedSettings(): Promise<Record<string, unknown> | undefined> {
+export async function savedSettings(): Promise<Record<string, unknown> | undefined> {
   // Only this plugin's, as others' can hold passwords
   const query = `{ configuration { plugins(include: ["${PLUGIN_ID}"]) } }`;
   type Saved = { configuration: { plugins: Record<string, Record<string, unknown>> } };
   return (await graphql<Saved>(query)).configuration.plugins[PLUGIN_ID];
+}
+
+export async function saveSettings(changed: Record<string, unknown>): Promise<void> {
+  // It replaces all of them
+  const input = { ...(await savedSettings()), ...changed };
+  const query = "mutation ($id: ID!, $input: Map!) { configurePlugin(plugin_id: $id, input: $input) }";
+  await graphql(query, { id: PLUGIN_ID, input });
 }
 
 /** Changes it at once, and in Stash's settings once it's stopped changing */
@@ -68,10 +75,7 @@ export function setLensDistance(mm: number): void {
 
 async function saveLensDistance(mm: number): Promise<void> {
   try {
-    // It replaces all of them
-    const input = { ...(await savedSettings()), lensDistance: mm };
-    const query = "mutation ($id: ID!, $input: Map!) { configurePlugin(plugin_id: $id, input: $input) }";
-    await graphql(query, { id: PLUGIN_ID, input });
+    await saveSettings({ lensDistance: mm });
     if (unsaved === mm) unsaved = undefined;
   } catch (error) {
     warnOnce(`Couldn't save the distance between lenses: ${error}`);

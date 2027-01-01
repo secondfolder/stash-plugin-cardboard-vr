@@ -3,13 +3,20 @@ import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import { test as base, expect } from "@playwright/test";
+import { test as base, expect, type Page } from "@playwright/test";
 
 const run = promisify(execFile);
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const VR_TAG = "VR";
 
-export type StashOptions = { image: string };
+export type StashOptions = {
+  image: string;
+  /**
+   * Different in each file of tests, which gets each its own browser and Stash. After about ten of these, WebKit stops
+   * opening pages at all, whatever they are
+   */
+  file: string;
+};
 export type Stash = {
   url: string;
   sceneId: string;
@@ -17,6 +24,7 @@ export type Stash = {
   ordinaryId: string;
   generateSprites(): Promise<void>;
   configure(settings: object): Promise<void>;
+  gql: Gql;
 };
 
 type Gql = <T>(query: string, variables?: object) => Promise<T>;
@@ -63,6 +71,7 @@ async function prepare(gql: Gql): Promise<{ sceneId: string; stereoId: string; o
 
 export const test = base.extend<object, StashOptions & { stash: Stash }>({
   image: ["", { option: true, scope: "worker" }],
+  file: ["", { option: true, scope: "worker" }],
   stash: [
     async ({ image }, use) => {
       const media = await mkdtemp(path.join(tmpdir(), "cardboard-vr-media-"));
@@ -107,7 +116,7 @@ export const test = base.extend<object, StashOptions & { stash: Stash }>({
             return (await fetch(new URL(new URL(findScene.paths.sprite).pathname, url))).ok;
           });
         };
-        await use({ url, ...ids, generateSprites, configure });
+        await use({ url, ...ids, generateSprites, configure, gql });
       } finally {
         await run("docker", ["stop", "--time", "2", container]);
         await rm(media, { recursive: true, force: true });
@@ -116,5 +125,23 @@ export const test = base.extend<object, StashOptions & { stash: Stash }>({
     { scope: "worker", timeout: 600_000 },
   ],
 });
+
+/** Whether it's playing, or has got to its end, as the videos are only seconds long and a busy computer can be slower */
+export const hasPlayed = (page: Page) => page.evaluate(() => !window.player.paused() || window.player.ended());
+
+/** Finds the player, once there is one */
+export async function findPlayer(page: Page): Promise<void> {
+  await page.locator(".vjs-vr-selector").waitFor({ state: "attached" });
+  await page.evaluate(() => {
+    window.player = (document.getElementById("VideoJsPlayer") as unknown as { player: Window["player"] }).player;
+  });
+}
+export const sceneIn = (page: Page) =>
+  page.evaluate(() => /scene\/(\d+)/.exec(document.querySelector("video")?.currentSrc ?? "")?.[1]);
+export const tapVrButton = (page: Page) =>
+  page.evaluate(() => {
+    window.player.muted(true);
+    document.querySelector<HTMLElement>(".vjs-vr-selector > button")?.click();
+  });
 
 export { expect };

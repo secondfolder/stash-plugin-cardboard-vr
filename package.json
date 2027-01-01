@@ -12,6 +12,7 @@
     "test:render": "vite build && playwright test",
     "test:stash": "vite build && playwright test --config playwright.stash.config.ts",
     "push:test": "vite build && node --env-file=.env scripts/push-test.ts",
+    "make:icon": "node scripts/make-icon.ts",
     "typecheck": "tsc --noEmit",
     "lint": "biome lint --error-on-warnings",
     "format": "biome format --write",

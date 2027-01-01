@@ -6,8 +6,10 @@ import { phone } from "./platform.ts";
 import { PlayerSession } from "./player-session.ts";
 import { forgetLibraryViewer } from "./viewers.ts";
 import { leaveToResume } from "./resume.ts";
+import { linkShownHere } from "./scene-links.ts";
 import { watchForNewBuild } from "./test-builds.ts";
 import { findVr, type Player, warnOnce } from "./vr-internals.ts";
+import { addVrPage } from "./vr-page.ts";
 
 /** Stash's VR menu, which is there once a player has been set up for VR */
 const VR_MENU = ".vjs-vr-selector";
@@ -42,11 +44,13 @@ function setUpIn(part: Element | Document): void {
 }
 
 function start(): void {
-  if (!phone) return;
   // Stash could run the script twice
   const page = window as { __cardboardVr?: boolean };
   if (page.__cardboardVr) return;
   page.__cardboardVr = true;
+
+  addVrPage(() => latest);
+  if (!phone) return;
 
   document.documentElement.classList.add("cardboard-vr", `cardboard-vr-${phone}`);
   addWindowOrientation();
@@ -61,7 +65,7 @@ function start(): void {
   setUpIn(document);
   void watchForNewBuild(() => {
     const resume = latest?.toResume();
-    if (resume) leaveToResume(resume);
+    if (resume) leaveToResume({ ...resume, link: linkShownHere() });
     location.reload();
   });
 }

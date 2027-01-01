@@ -7,6 +7,8 @@ ui:
     - cardboard-vr.js
   css:
     - cardboard-vr.css
+  assets:
+    /: assets
 settings:
   allVideos:
     displayName: Show the VR button on all videos

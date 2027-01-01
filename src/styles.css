@@ -131,3 +131,74 @@
   width: var(--cardboard-vr-length) !important;
   height: 100vw !important;
 }
+
+/* Over everything until it's tapped. See coverUntilTapped */
+.cardboard-vr-start {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483646;
+  display: flex;
+  flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: #10161a;
+  color: white;
+}
+
+.cardboard-vr-start button,
+.cardboard-vr-start a {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.cardboard-vr-start .cardboard-vr-start-button {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.1rem;
+}
+
+/* A tap is on the button, whatever's in it */
+.cardboard-vr-start-button > * {
+  pointer-events: none;
+}
+
+.cardboard-vr-start-button strong {
+  font-size: 2.2rem;
+}
+
+.cardboard-vr-start-button[aria-disabled="true"] span {
+  visibility: hidden;
+}
+
+.cardboard-vr-start-others {
+  display: flex;
+  justify-content: center;
+}
+
+.cardboard-vr-start-others > * {
+  padding: 1rem;
+  text-decoration: underline;
+}
+
+.cardboard-vr-problem {
+  max-width: 30rem;
+  margin: 4rem auto;
+  padding: 0 1rem;
+  font-size: 1.1rem;
+  text-align: center;
+}
+
+.cardboard-vr-problem h1 {
+  margin-bottom: 1rem;
+  font-size: 1.8rem;
+}
+
+.cardboard-vr-address {
+  font-weight: bold;
+  overflow-wrap: anywhere;
+}

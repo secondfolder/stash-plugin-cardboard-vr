@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { leaveToResume, stayAt, takeResume, tapMessage } from "../../src/resume.ts";
+import { leaveToResume, linkToResume, stayAt, takeResume, tapMessage } from "../../src/resume.ts";
 
 /** Plays on as time goes by */
 function playerAt(time: number) {
@@ -116,4 +116,13 @@ describe("saying what a tap is for", () => {
     expect(tapMessage(nothing)).toBeUndefined();
     expect(tapMessage({ ...nothing, sleeps: true })).toBe("Tap the screen to keep it on");
   });
+});
+
+it("says what our own page is to show, and leaves it for the player", () => {
+  expect(linkToResume()).toBeUndefined();
+  const resume = { scene: "1", time: 5, paused: false, muted: false, link: "/scenes/1?qfp=1" };
+  leaveToResume(resume);
+  expect(linkToResume()).toBe("/scenes/1?qfp=1");
+  expect(takeResume()).toEqual(resume);
+  expect(linkToResume()).toBeUndefined();
 });

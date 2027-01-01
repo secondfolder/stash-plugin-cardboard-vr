@@ -1,6 +1,5 @@
-import type { Page } from "@playwright/test";
 import { CardboardPage, poseAsPhone } from "../render/fixtures.ts";
-import { expect, test } from "./fixtures.ts";
+import { expect, findPlayer, hasPlayed, sceneIn, tapVrButton, test } from "./fixtures.ts";
 
 test("Stash loads the plugin, and Cardboard mode draws and leaves cleanly", async ({ page, stash }) => {
   await poseAsPhone(page);
@@ -262,24 +261,6 @@ test("shows ordinary videos on a big screen when asked to, and goes on to the ne
   expect(cardboard.errors).toEqual([]);
 });
 
-/** Whether it's playing, or has got to its end, as the videos are only seconds long and a busy computer can be slower */
-const hasPlayed = (page: Page) => page.evaluate(() => !window.player.paused() || window.player.ended());
-
-/** Finds the player, once there is one */
-async function findPlayer(page: Page): Promise<void> {
-  await page.locator(".vjs-vr-selector").waitFor({ state: "attached" });
-  await page.evaluate(() => {
-    window.player = (document.getElementById("VideoJsPlayer") as unknown as { player: Window["player"] }).player;
-  });
-}
-const sceneIn = (page: Page) =>
-  page.evaluate(() => /scene\/(\d+)/.exec(document.querySelector("video")?.currentSrc ?? "")?.[1]);
-const tapVrButton = (page: Page) =>
-  page.evaluate(() => {
-    window.player.muted(true);
-    document.querySelector<HTMLElement>(".vjs-vr-selector > button")?.click();
-  });
-
 test("goes to another video in the queue", async ({ page, stash }) => {
   await stash.configure({ allVideos: true });
   await poseAsPhone(page);
@@ -375,7 +356,7 @@ test("reloads for a new test build, and goes on where it was", async ({ page, st
 });
 
 test("saves the distance between lenses in Stash's settings, and leaves the others alone", async ({ page, stash }) => {
-  await stash.configure({ allVideos: true, lensDistance: 60 });
+  await stash.configure({ allVideos: true, lensDistance: 60, addedToMenu: true });
   await poseAsPhone(page);
   const cardboard = new CardboardPage(page, stash.url, { videoJs: "", videoJsVr: "" });
   await page.goto(`${stash.url}/scenes/${stash.stereoId}`);
@@ -405,7 +386,7 @@ test("saves the distance between lenses in Stash's settings, and leaves the othe
     const response = await fetch("/graphql", { method: "POST", headers, body: JSON.stringify({ query }) });
     return (await response.json()).data.configuration.plugins["cardboard-vr"];
   });
-  expect(saved).toEqual({ allVideos: true, lensDistance: 61 });
+  expect(saved).toEqual({ allVideos: true, lensDistance: 61, addedToMenu: true });
   await stash.configure({});
   expect(cardboard.errors).toEqual([]);
 });

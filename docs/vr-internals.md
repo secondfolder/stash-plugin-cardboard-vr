@@ -50,7 +50,7 @@ Stash plays VR with [videojs-vr](https://github.com/blaineam/videojs-vr), which 
 ## Going on after a reload
 
 - **Without a tap**, a page may only play video with no sound, and can't ask for motion access. `PlayerSession.resume` tries both, and says to tap the screen if either is refused. iPhones are thought to remember that motion was allowed until Stash is closed, but that hasn't been checked.
-- **Chrome on Android loads nothing of a video** until it's played, not even how long it is. So resuming can't wait for `loadedmetadata`.
+- **Chrome on Android loads nothing of a video** until it's played, not even how long it is. So resuming can't wait for `loadedmetadata`. The player can also be found before it has its video, so `loadstart` counts too.
 
 ## Lenses
 
@@ -80,6 +80,24 @@ No real Android phone has been tried. This is from reading the libraries, and fr
 - The queue is only in Stash's own React state, and in its list beside the video (`#queue-content`), which is in the page even when its tab isn't open. `Queue` reads that list, and clicks its links, so that the queue carries on from there.
 - Going to a video that Stash has no link to on the page is done by changing the address and sending `popstate`, which Stash's router takes as the viewer going back or forward. Loading the page would leave Cardboard mode. The `qs` parameters are the queue.
 - Stash's bottom bar and the player's controls are above the picture in Cardboard mode.
+
+## The page of VR videos
+
+`/vr` is a page of the plugin's own, in `src/vr-page.ts`. It shows Stash's whole scene page, from `PluginApi.loadableComponents.Scene()`, and not only the player. So the queue's there, along with everything that depends on it.
+
+- **Its address** can't start with `/plugin/`, though Stash's documentation suggests that. Stash's server keeps those for plugins' files, so opening or reloading the page would be a 404.
+- **The scene page goes by what it's given**: the `location`, `match` and `history` that a router would give it. It changes the scene by calling `history.replace` with a link, so the page catches those and gives it the new link. The address stays the same.
+- **If that stops working**, because there's no scene page to load or it throws, it goes to the same link at Stash's own address.
+- **Going to a scene by changing the address** would leave the page, and Cardboard mode with it. So `goToScene` has the page show it instead, if it's open.
+- **The queue is a filter**, and not a list of scenes, so Stash loads more of it as it's got to. The order is `random_` and a number, which gives the same order each time.
+- **It starts with a tap**, for motion access and sound, and only once there's a player for that tap to start. Stash takes the video out of the player for a moment as it sets it up, so a tap just then is kept until it's back.
+- **Its place in the menu** is one of Stash's own choices of menu items, saved with the rest as `vr` (`src/menu-item.ts`). Stash leaves out names it doesn't know, so it's harmless once the plugin's gone. The plugin switches it on once, and remembers that in its own settings as `addedToMenu`.
+- **Only phones get it.** Anything else has no Cardboard mode to start, so there the page is a note saying to open it on a phone.
+- **The cover's words are only changed when they're different.** WebKit drops a tap if the text under it is replaced before the finger lifts.
+- **The Home Screen.** iPhones open the manifest's `start_url` and not the page that was added. They take the manifest that the page had from the start: changing the link or replacing it afterwards makes no difference (iOS 27.3's simulator). Stash's pages all have Stash's. So there's a separate page to add it from, `public/assets/install.html`, which has the plugin's own.
+- **Manifests** have to be `.json`, as Stash serves `.webmanifest` as plain text.
+- **The app's icon** is written into that page and the manifest. As a file of its own it didn't show on the Home Screen of a Stash with a login. It's drawn in `scripts/app-icon.svg`, and `yarn make:icon` puts it in them.
+- **The app has its own login**, and asks for motion access itself, whatever Safari's been given.
 
 ## Upright pages
 

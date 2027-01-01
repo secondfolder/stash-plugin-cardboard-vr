@@ -9,6 +9,8 @@ export type Resume = {
   muted: boolean;
   /** Set if it was in Cardboard mode */
   as?: Screening;
+  /** The link to it, if that was in our own page and so isn't the page's address */
+  link?: string;
 };
 
 /** What to tell the viewer that a tap would get them, out of what the browser only allows from one */
@@ -31,15 +33,27 @@ export function leaveToResume(resume: Resume): void {
   }
 }
 
-export function takeResume(): Resume | undefined {
+function left(): Resume | undefined {
   try {
     const { at, ...resume } = JSON.parse(sessionStorage.getItem(KEY) ?? "{}");
-    sessionStorage.removeItem(KEY);
     return Date.now() - at < WITHIN_MS ? resume : undefined;
   } catch {
     return undefined;
   }
 }
+
+export function takeResume(): Resume | undefined {
+  const resume = left();
+  try {
+    sessionStorage.removeItem(KEY);
+  } catch {
+    // Then there was nothing there
+  }
+  return resume;
+}
+
+/** What our own page is to show for the player to go on with. Leaves it for the player to take */
+export const linkToResume = (): string | undefined => left()?.link;
 
 /** Any further from where it should be, in seconds, and it isn't there */
 const NEAR_S = 5;
