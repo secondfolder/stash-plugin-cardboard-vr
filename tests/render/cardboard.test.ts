@@ -448,9 +448,11 @@ test("closes the menu with its close button", async ({ cardboard }, info) => {
   await cardboard.chooseAndEnter("180_LR");
   await cardboard.wearHeadset();
   await cardboard.flick(0, 20);
+  expect(await cardboard.menuIsShowing()).toBe(true);
   await cardboard.stareAt("main", "Close menu", {}, 300);
   await cardboard.page.screenshot({ path: info.outputPath("closing.png") });
   await cardboard.keepStill(900);
+  expect(await cardboard.menuIsShowing()).toBe(false);
   await cardboard.stareAt("main", "Pause");
   expect(await cardboard.page.evaluate(() => window.player.paused())).toBe(false);
   expect(cardboard.errors).toEqual([]);
@@ -642,8 +644,10 @@ const HIGHER = 5;
 test("shows the timeline for a while after skipping", async ({ cardboard }, info) => {
   const time = await inLongVideo(cardboard);
   await cardboard.flick(-25);
+  expect(await cardboard.menuIsShowing()).toBe(true);
   await cardboard.page.screenshot({ path: info.outputPath("skipped.png") });
   await cardboard.keepStill(3200);
+  expect(await cardboard.menuIsShowing()).toBe(false);
   await cardboard.stareAt("kept", "Timeline", {}, 1800, HIGHER);
   expect(await time()).toBe(660);
   expect(cardboard.errors).toEqual([]);

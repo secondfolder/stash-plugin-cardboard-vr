@@ -542,6 +542,20 @@ export class CardboardPage {
     await this.moveHead({ to: this.head, ms });
   }
 
+  /** Whether the menu's there, or the timeline that's there by itself after skipping */
+  async menuIsShowing(): Promise<boolean> {
+    return this.page.evaluate(() => {
+      type Part = { visible: boolean; renderOrder: number };
+      const { scene } = window.player.vr() as unknown as { scene: { traverse(look: (part: Part) => void): void } };
+      let showing = false;
+      scene.traverse(({ visible, renderOrder }) => {
+        // The menu's place in the order that things are drawn
+        if (renderOrder === 10 && visible) showing = true;
+      });
+      return showing;
+    });
+  }
+
   /** How far left of the video's centre, and above it, the camera faces */
   async cameraFacing(): Promise<{ left: number; up: number }> {
     return this.page.evaluate(() => {
