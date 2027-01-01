@@ -22,10 +22,16 @@ const STATUS: Status = {
   previousMarker: true,
   addedO: false,
   screening: "Screen",
+  hasQueue: true,
+  queue: {
+    items: [3, 4, 5, 6, 7].map((number) => ({ number, title: `Video ${number}`, current: number === 5 })),
+    earlier: true,
+    later: false,
+  },
 };
 
 describe("the menu", () => {
-  it.each<Page>(["main", "more", "display", "kind", "timeline", "wind", "kept"])(
+  it.each<Page>(["main", "more", "display", "queue", "kind", "timeline", "wind", "kept"])(
     "keeps the tiles of %s apart, and in view",
     (page) => {
       const tiles = tilesFor(page, STATUS);
@@ -90,8 +96,10 @@ describe("the menu", () => {
     expect(rows("main", { hasMarkers: false })[0]).toEqual(["Previous", "Pause", "Next"]);
     expect(rows("more")).toEqual([
       ["Smaller screen", "Bigger screen", "Display settings"],
-      ["Video type", "Add to O count"],
+      ["Queue", "Video type", "Add to O count"],
     ]);
+    expect(rows("more", { hasQueue: false })[1]).toEqual(["Video type", "Add to O count"]);
+    expect(rows("queue")[0]).toEqual(["Earlier", "3. Video 3", "Later"]);
   });
 
   it("stops the lenses and the picture from going too far, and can only go back to normal from somewhere else", () => {
@@ -102,6 +110,13 @@ describe("the menu", () => {
     expect(disabled(64, 100)).toEqual(["Normal picture"]);
     expect(disabled(45, 70)).toEqual(["Lenses closer", "Smaller picture"]);
     expect(disabled(80, 130)).toEqual(["Lenses further apart", "Bigger picture"]);
+  });
+
+  it("only has ways through the queue if it's longer than what's shown", () => {
+    const queue = { ...(STATUS.queue ?? { items: [] }), earlier: false, later: false };
+    const tiles = tilesFor("queue", { ...STATUS, queue }).filter(({ leaves }) => !leaves);
+    expect(tiles).toHaveLength(5);
+    expect(tiles.filter(({ selected }) => selected).map(({ label }) => label)).toEqual(["5. Video 5"]);
   });
 
   it("greys out the way there's no marker", () => {

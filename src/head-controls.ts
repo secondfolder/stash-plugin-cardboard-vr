@@ -21,6 +21,7 @@ import {
 } from "./menu.ts";
 import { Panel } from "./panel.ts";
 import { multiply, type Quaternion } from "./quaternion.ts";
+import { Queue } from "./queue.ts";
 import { Spin } from "./spin.ts";
 import { StillView, turnFrom } from "./still-view.ts";
 import { findParts } from "./three-parts.ts";
@@ -113,6 +114,7 @@ export class HeadControls {
   private noteDrawn = "";
   /** Shown for as long as it's set, whenever there's nothing else to say */
   status?: string;
+  private readonly queue = new Queue();
   /** Whether to ask for the video's type as soon as the menu can be opened */
   private unsure = false;
   private readonly gamepad: GamepadControls;
@@ -167,6 +169,7 @@ export class HeadControls {
     this.winder?.stop();
     this.winder = undefined;
     this.view.release();
+    this.queue.close();
     // What was skipped is part of it, rather than for after it's gone
     if (isAside(this.page)) this.note = undefined;
     this.page = undefined;
@@ -319,7 +322,10 @@ export class HeadControls {
     if (!tapped && page !== "wind" && !isAside(page) && this.lookedAway(at, now)) return this.close();
 
     const fit = page === "display" ? this.showing.fit() : undefined;
+    const queue = page === "queue" ? this.queue.shown(now) : undefined;
     const tiles = tilesFor(page, {
+      queue,
+      hasQueue: page === "more" && this.queue.exists(now),
       fit,
       paused: player.paused(),
       muted: player.muted(),
@@ -364,6 +370,8 @@ export class HeadControls {
       duration,
       !!this.actions.sprites,
       middle,
+      // Each is drawn once it's loaded
+      queue?.items.map(({ picture }) => !!picture && !!this.queue.picture(picture)),
     ]);
     if (drawing !== this.drawn) {
       this.drawn = drawing;
@@ -376,6 +384,7 @@ export class HeadControls {
         { time, duration, lookedAt: part, markers, names, sprites, screening },
         progress,
         middle,
+        (address) => this.queue.picture(address),
       );
       panels.menu.drawn();
     }
@@ -456,6 +465,7 @@ export class HeadControls {
     };
     switch (action.do) {
       case "open":
+        if (action.page === "queue") this.queue.open(performance.now());
         return this.turnTo(action.page);
       case "close":
         return this.close();
@@ -471,6 +481,11 @@ export class HeadControls {
         return showing.resize(RESIZE_STEP);
       case "smaller":
         return showing.resize(1 / RESIZE_STEP);
+      case "queue":
+        return this.queue.turn(action.direction);
+      case "queued":
+        this.close();
+        return this.queue.play(action.number);
       case "lenses":
         return showing.moveLenses(action.by);
       case "picture":

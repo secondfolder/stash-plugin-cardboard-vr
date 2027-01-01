@@ -1,4 +1,5 @@
 import type { IconName } from "./icons.ts";
+import { type Queued, SHOWN } from "./queue.ts";
 import type { Screening } from "./vr-kind.ts";
 
 /** What can be done from the menu */
@@ -11,6 +12,9 @@ export type Action =
   /** By so many percent, or back to what it was */
   | { do: "picture"; by: number | "normal" }
   | { do: "wind" }
+  /** The one with this number */
+  | { do: "queued"; number: number }
+  | { do: "queue"; direction: 1 | -1 }
   | { do: "close" }
   | { do: "show"; as: Screening };
 
@@ -18,7 +22,7 @@ export type Action =
  * "unsure" is "kind", when it's the plugin that's asking. "skipped" is the timeline for a moment after skipping, and "kept"
  * is the same once it's been looked at, when it stays
  */
-export type Page = "main" | "more" | "display" | "kind" | "unsure" | "timeline" | "wind" | "skipped" | "kept";
+export type Page = "main" | "more" | "display" | "queue" | "kind" | "unsure" | "timeline" | "wind" | "skipped" | "kept";
 
 export type Box = { x: number; y: number; width: number; height: number };
 export type Tile = Box & {
@@ -31,6 +35,9 @@ export type Tile = Box & {
   selected?: boolean;
   /** Greyed out, as it can't be done just now */
   disabled?: boolean;
+  /** Where a picture to show in it is. It's then a row of a list, with its words beside that */
+  picture?: string;
+  row?: boolean;
   /** For getting out of the page, so it looks nothing like the others */
   leaves?: boolean;
 };
@@ -50,6 +57,9 @@ export type Status = {
   screening?: Screening;
   /** How the picture's lined up with the lenses */
   fit?: Fit;
+  hasQueue?: boolean;
+  /** What's on the queue's page */
+  queue?: { items: Queued[]; earlier: boolean; later: boolean };
 };
 
 export type Fit = { lensesMm: number; picturePercent: number };
@@ -92,6 +102,9 @@ export const TIMELINE: Box = { x: (WIDTH - 860) / 2, y: HEIGHT - 202, width: 860
 /** The timeline is easier to look at than its line is high */
 const TIMELINE_REACH = 45;
 
+/** Rows of the queue, between the ways out of its page, and how wide the buttons at its sides are */
+const QUEUE = { top: EDGE + GAP, side: 170, high: 86, gap: 12 };
+
 type Item = Omit<Tile, keyof Box> | undefined;
 
 /** Each row is centred, however many tiles it turns out to have. They get narrower if they have to, to fit */
@@ -116,7 +129,13 @@ const place = (top: Item[], bottom: Item[]): Tile[] => [
 const LEAVING = { x: WIDTH / 2 - 220, width: 440, height: 100, leaves: true };
 const LOWEST = HEIGHT - 108;
 /** Where each page is opened from */
-const BACK_TO: Partial<Record<Page, Page>> = { more: "main", timeline: "main", kind: "more", display: "more" };
+const BACK_TO: Partial<Record<Page, Page>> = {
+  more: "main",
+  timeline: "main",
+  kind: "more",
+  display: "more",
+  queue: "more",
+};
 
 /** "timeline" has nothing else, so the video can be seen while going through it */
 export const hasTimeline = (page: Page): boolean => page === "main" || page === "timeline" || isAside(page);
@@ -193,10 +212,40 @@ function choicesFor(page: Page, status: Status): Tile[] {
         { label: "Display settings", icon: "sliders", action: { do: "open", page: "display" } },
       ],
       [
+        status.hasQueue ? { label: "Queue", icon: "list", action: { do: "open", page: "queue" } } : undefined,
         { label: "Video type", icon: "kind", action: { do: "open", page: "kind" } },
         { label: status.addedO ? "Remove from O count" : "Add to O count", icon: "o", action: { do: "o" } },
       ],
     );
+  }
+  if (page === "queue") {
+    const { items = [], earlier = false, later = false } = status.queue ?? {};
+    const { top, side, high, gap } = QUEUE;
+    const turn = (direction: 1 | -1, there: boolean): Tile => ({
+      label: direction === 1 ? "Later" : "Earlier",
+      icon: direction === 1 ? "after" : "before",
+      action: { do: "queue", direction },
+      repeats: true,
+      disabled: !there,
+      x: direction === 1 ? WIDTH - GAP - side : GAP,
+      y: top,
+      width: side,
+      height: SHOWN * (high + gap) - gap,
+    });
+    const rows = items.map(
+      ({ number, title, picture, current }, i): Tile => ({
+        label: `${number}. ${title}`,
+        picture,
+        row: true,
+        selected: current,
+        action: { do: "queued", number },
+        x: 2 * GAP + side,
+        y: top + i * (high + gap),
+        width: WIDTH - 2 * (2 * GAP + side),
+        height: high,
+      }),
+    );
+    return earlier || later ? [turn(-1, earlier), ...rows, turn(1, later)] : rows;
   }
   if (page === "display") {
     const { lensesMm, picturePercent } = status.fit ?? { lensesMm: 64, picturePercent: 100 };

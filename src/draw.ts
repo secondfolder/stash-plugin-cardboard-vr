@@ -170,11 +170,13 @@ const BAR = { height: 14, margin: 22 };
 
 /** Along the bottom of a tile */
 function drawProgress(context: CanvasRenderingContext2D, tile: Tile, progress: number): void {
-  const { height } = BAR;
-  const margin = tile.leaves ? 12 : BAR.margin;
+  // Rows have their words where it would be
+  const height = tile.row ? 8 : BAR.height;
+  const margin = tile.row ? 8 : tile.leaves ? 12 : BAR.margin;
   const inset = tile.leaves ? 50 : margin;
-  const width = tile.width - 2 * inset;
-  const bar = { x: tile.x + inset, y: tile.y + tile.height - margin - height / 2, width, height };
+  const start = tile.row ? 155 : inset;
+  const width = tile.width - start - inset;
+  const bar = { x: tile.x + start, y: tile.y + tile.height - margin - height / 2, width, height };
   context.fillStyle = tile.leaves ? "rgb(20 26 32 / 20%)" : "rgb(255 255 255 / 30%)";
   roundedBox(context, bar, height / 2);
   context.fill();
@@ -210,6 +212,41 @@ function label(context: CanvasRenderingContext2D, tile: Tile, colour: string): v
   const lines = [words.slice(0, half).join(" "), words.slice(half).join(" ")];
   const size = 30 * Math.min(...lines.map((line) => fits(line, 30)));
   lines.forEach((line, i) => text(context, line, x, y - 20 + i * 32, size, colour));
+}
+
+/** In two lines if it has to be, and then cut off */
+function inTwoLines(context: CanvasRenderingContext2D, words: string, room: number): string[] {
+  const fits = (line: string) => context.measureText(line).width <= room;
+  if (fits(words)) return [words];
+  // Files' names have no spaces to break at
+  const parts = words.split(/(?<=[\s._-])/);
+  let first = "";
+  while (parts.length > 1 && fits(first + parts[0])) first += parts.shift();
+  return first ? [first.trimEnd(), shorten(context, parts.join(""), room)] : [shorten(context, words, room)];
+}
+
+/** One of a list: a small picture, with its name beside that */
+function drawRow(context: CanvasRenderingContext2D, tile: Tile, picture: HTMLImageElement | undefined): void {
+  const inset = 7;
+  const box = { x: tile.x + inset, y: tile.y + inset, width: 128, height: tile.height - 2 * inset };
+  context.save();
+  roundedBox(context, box, 14);
+  context.clip();
+  context.fillStyle = PREVIEW;
+  context.fillRect(box.x, box.y, box.width, box.height);
+  if (picture) {
+    const scale = Math.max(box.width / picture.naturalWidth, box.height / picture.naturalHeight);
+    const [width, height] = [picture.naturalWidth * scale, picture.naturalHeight * scale];
+    context.drawImage(picture, box.x + (box.width - width) / 2, box.y + (box.height - height) / 2, width, height);
+  }
+  context.restore();
+  const x = box.x + box.width + 20;
+  context.font = `600 30px ${FONT}`;
+  const lines = inTwoLines(context, tile.label, tile.x + tile.width - 20 - x);
+  context.fillStyle = "white";
+  context.textAlign = "left";
+  context.textBaseline = "middle";
+  lines.forEach((line, i) => context.fillText(line, x, tile.y + tile.height / 2 + (i - (lines.length - 1) / 2) * 34));
 }
 
 /** How much smaller long words can get in the middle of the menu, before they're cut off */
@@ -250,6 +287,7 @@ export function drawMenu(
   progress: number,
   /** What to say in the middle of it */
   middle?: string,
+  pictureAt?: (address: string) => HTMLImageElement | undefined,
 ): void {
   context.clearRect(0, 0, WIDTH, HEIGHT);
   const title = titleOf(page);
@@ -266,6 +304,11 @@ export function drawMenu(
       context.strokeStyle = SELECTED;
       context.lineWidth = 6;
       context.stroke();
+    }
+    if (tile.row) {
+      drawRow(context, tile, tile.picture ? pictureAt?.(tile.picture) : undefined);
+      if (tile === lookedAt) drawProgress(context, tile, progress);
+      continue;
     }
     const [x, y] = [tile.x + tile.width / 2, tile.y + tile.height / 2];
     const colour = tile.disabled ? DISABLED : "white";

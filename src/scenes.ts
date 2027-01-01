@@ -29,7 +29,7 @@ export async function loadScene(id: string): Promise<SceneInfo | undefined> {
 }
 
 /** Stash can give addresses at another host than the page's, whose pictures the page isn't allowed to read */
-function here(address: string): URL {
+export function here(address: string): URL {
   const { pathname, search } = new URL(address, document.baseURI);
   return new URL(pathname + search, location.origin);
 }
