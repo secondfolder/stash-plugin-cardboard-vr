@@ -122,6 +122,22 @@ test("stays out of Cardboard mode when asked to", async ({ cardboard }) => {
   expect(cardboard.errors).toEqual([]);
 });
 
+test("says so if Cardboard mode can't start", async ({ cardboard }) => {
+  await cardboard.page.addInitScript(() => {
+    // The VR library can't put its own there
+    const none = { get: () => async () => [], set: () => undefined };
+    Object.defineProperty(Navigator.prototype, "getVRDisplays", none);
+  });
+  await cardboard.open();
+  await cardboard.page.evaluate(() => {
+    window.player.vr().setProjection("360");
+    window.player.vr().init();
+  });
+  await cardboard.wait(5000);
+  await cardboard.poll(() => cardboard.page.getByText("Couldn't start Cardboard mode").isVisible()).toBe(true);
+  expect(await cardboard.presenting()).toBe(false);
+});
+
 test("follows the head, and starts with the video straight ahead", async ({ cardboard }) => {
   await cardboard.open();
   // Turned as soon as it can be, as it's only recentred for so long

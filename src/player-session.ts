@@ -443,11 +443,22 @@ export class PlayerSession {
     if (this.state !== "idle" || this.entering) return;
     this.startPlaying();
     this.entering = true;
+    const scene = this.scene();
     const ready = await this.ready();
     this.entering = false;
+    // Unless it's been turned off, or there's another video
+    if (!ready && this.vr.initialized_ && !this.disposed && (!scene || this.scene() === scene)) this.sayItWontStart();
     if (ready && this.state === "idle" && !presentedCanvas(this.display)) {
       window.dispatchEvent(new Event("vrdisplayactivate"));
     }
+  }
+
+  private sayItWontStart(): void {
+    const { controls3d, vrDisplay } = this.vr;
+    const parts = { "the page's display": this.display, "the player's display": vrDisplay, controls: controls3d };
+    const missing = Object.entries(parts).flatMap(([name, part]) => (part ? [] : [name]));
+    warnOnce(`Cardboard mode couldn't start, without ${missing.join(", ")}.`);
+    showMessage("Couldn't start Cardboard mode. Tap the VR button to try again.");
   }
 
   /** Waits for a VR player that's just started to be able to go into Cardboard mode */
