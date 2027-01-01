@@ -649,6 +649,7 @@ export const test = base.extend<{ cardboard: CardboardPage }, { libraries: Libra
     { option: true, scope: "worker" },
   ],
   site: [
+    // biome-ignore lint/correctness/noEmptyPattern: Playwright insists on it
     async ({}, use) => {
       const { url, server } = await serveRepo();
       await use(url);

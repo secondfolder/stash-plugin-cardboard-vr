@@ -1,3 +1,4 @@
+import { doNothing } from "./do-nothing.ts";
 import { loadScene, loadSprites, type SceneInfo, type SpriteSheet, sceneOf } from "./scenes.ts";
 import { compareHalves, guessKind, type Likeness, likelyKind, type Picture, type Screening } from "./vr-kind.ts";
 
@@ -53,7 +54,7 @@ export class KindDetector {
     private readonly isTagged: () => boolean,
   ) {
     this.scene = sceneOf(video);
-    this.loaded = this.load().catch(() => {});
+    this.loaded = this.load().catch(doNothing);
   }
 
   private async load(): Promise<void> {

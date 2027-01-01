@@ -1,3 +1,5 @@
+import { doNothing } from "./do-nothing.ts";
+
 /** What it needs of a player */
 export interface Windable {
   currentTime(): number;
@@ -74,7 +76,7 @@ export class Winder {
   private playAt(speed: number, now: number): void {
     if (this.position !== undefined) this.player.currentTime(this.position);
     this.position = undefined;
-    if (this.player.paused()) this.player.play()?.catch(() => {});
+    if (this.player.paused()) this.player.play()?.catch(doNothing);
     // Changing it all the time makes the sound and picture stutter
     const rate = speed === 1 ? this.normalRate : Math.max(1, Math.round(speed * 2) / 2);
     if (this.trial?.rate !== rate) {
@@ -112,7 +114,7 @@ export class Winder {
     if (this.position !== undefined) this.player.currentTime(this.position);
     this.position = undefined;
     this.player.playbackRate(this.normalRate);
-    if (this.wasPlaying && this.player.paused()) this.player.play()?.catch(() => {});
+    if (this.wasPlaying && this.player.paused()) this.player.play()?.catch(doNothing);
     else if (!this.wasPlaying && !this.player.paused()) this.player.pause();
   }
 }

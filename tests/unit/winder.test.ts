@@ -5,12 +5,22 @@ import { fastestFor, speedFor, type Windable, Winder } from "../../src/winder.ts
 function makePlayer(fastest: number) {
   const state = { time: 100, rate: 1, paused: false };
   const player = {
-    currentTime: (to?: number) => (to === undefined ? state.time : void (state.time = to)),
-    playbackRate: (to?: number) => (to === undefined ? state.rate : void (state.rate = to)),
+    currentTime: (to?: number) => {
+      if (to !== undefined) state.time = to;
+      return state.time;
+    },
+    playbackRate: (to?: number) => {
+      if (to !== undefined) state.rate = to;
+      return state.rate;
+    },
     duration: () => 600,
     paused: () => state.paused,
-    pause: () => void (state.paused = true),
-    play: async () => void (state.paused = false),
+    pause: () => {
+      state.paused = true;
+    },
+    play: async () => {
+      state.paused = false;
+    },
     seeking: () => false,
   } as Windable;
   const windFor = (winder: Winder, speed: number, seconds: number, from: number) => {

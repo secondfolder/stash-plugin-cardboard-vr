@@ -7,6 +7,7 @@
 .cardboard-vr .vjs-vr-selector > button {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
+  /* biome-ignore lint/suspicious/useBaseline: iPhones have the one above */
   user-select: none;
 }
 
@@ -54,7 +55,15 @@
 
 .cardboard-vr-message {
   position: fixed;
+  right: 1rem;
+  bottom: calc(1rem + env(safe-area-inset-bottom));
+  left: 1rem;
   z-index: 2147483647;
+  max-width: 30rem;
+  margin: auto;
+  padding: 0.8rem 1rem;
+  border-radius: 0.6rem;
+  background: rgb(0 0 0 / 85%);
   color: white;
   font:
     600 1.1rem / 1.4 -apple-system,
@@ -100,17 +109,6 @@
   border: solid white;
   border-width: 0 0 4px 4px;
   rotate: 45deg;
-}
-
-.cardboard-vr-message {
-  right: 1rem;
-  bottom: calc(1rem + env(safe-area-inset-bottom));
-  left: 1rem;
-  max-width: 30rem;
-  margin: auto;
-  padding: 0.8rem 1rem;
-  border-radius: 0.6rem;
-  background: rgb(0 0 0 / 85%);
 }
 
 /* iPhones have the player fill the page by itself. On Android it's only as big as the page has it, unless it's fullscreen */

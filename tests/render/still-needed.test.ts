@@ -14,6 +14,7 @@ test("without the plugin, drawing is broken only on newer versions of three.js",
   expect(await cardboard.eyes()).not.toEqual({ left: "red", right: "blue" });
 });
 
+// biome-ignore lint/suspicious/useExpect: polling does
 test("without the plugin, colours are too pale only on newer versions of three.js", async ({
   cardboard,
   libraries,
@@ -26,6 +27,7 @@ test("without the plugin, colours are too pale only on newer versions of three.j
 });
 
 test("without the plugin, the page can't scroll after leaving", async ({ cardboard, libraries }) => {
+  // biome-ignore lint/suspicious/noSkippedTests: only where it isn't needed
   test.skip(libraries.videoJsVr === "videojs-vr-1", "Not needed: drawing works, so there's nothing to compare");
   await cardboard.open({ plugin: false });
   await cardboard.choose("180_LR");

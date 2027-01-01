@@ -142,7 +142,8 @@ describe("dragging a big screen by its edges", () => {
       for (let i = 1; i <= ms / 16; i++) {
         const part = (1 - Math.cos((Math.PI * i * 16) / ms)) / 2;
         const now = head(from[0] + (to[0] - from[0]) * part, from[1] + (to[1] - from[1]) * part);
-        tracker.dragScreen(now, EDGES, (at += 16));
+        at += 16;
+        tracker.dragScreen(now, EDGES, at);
         camera = tracker.camera(now);
       }
       from = to;

@@ -1,0 +1,74 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "formatter": { "useEditorconfig": true, "lineWidth": 120 },
+  "assist": { "enabled": false },
+  "linter": {
+    // For the rules that go by types, and by what other files have
+    "domains": { "types": "recommended", "project": "recommended", "test": "recommended", "playwright": "recommended" },
+    "rules": {
+      "preset": "recommended",
+      "correctness": {
+        "preset": "all",
+        // For Node, React and Qwik
+        "noNodejsModules": "off",
+        "noProcessGlobal": "off",
+        "useHookAtTopLevel": "off",
+        "useQwikValidLexicalScope": "off",
+        // `return void` says well enough that nothing's returned
+        "noVoidTypeReturn": "off",
+        // Some only listen for things
+        "noUnusedInstantiation": "off"
+      },
+      "suspicious": {
+        "preset": "all",
+        "noConsole": { "level": "error", "options": { "allow": ["warn"] } },
+        // Doesn't know that a field can be changed by another method, or while waiting
+        "noUnnecessaryConditions": "off",
+        // Being async makes what's thrown a rejection too
+        "useAwait": "off"
+      },
+      "security": {
+        "preset": "all",
+        // Takes selectors and queries for secrets
+        "noSecrets": "off"
+      },
+      "complexity": {
+        "preset": "all",
+        // Stash's and the player's own styles can't be overridden without it
+        "noImportantStyles": "off",
+        // It marks a promise that's deliberately not waited for
+        "noVoid": "off",
+        // Taste, or a matter of size
+        "noExcessiveCognitiveComplexity": "off",
+        "noExcessiveLinesPerFunction": "off",
+        "noUselessUndefined": "off",
+        "noImplicitCoercions": "off",
+        "useMaxParams": "off",
+        "useSimplifiedLogicExpression": "off"
+      },
+      "style": {
+        "noDescendingSpecificity": "off",
+        "noInferrableTypes": "error",
+        "noNonNullAssertion": "error",
+        "noParameterAssign": "error",
+        "noUnusedTemplateLiteral": "error",
+        "noUselessElse": "error",
+        "useAsConstAssertion": "error",
+        "useConst": "error",
+        "useDefaultParameterLast": "error",
+        "useImportType": "error",
+        "useThrowOnlyError": "error"
+      },
+      "nursery": { "noFloatingPromises": "error", "noMisusedPromises": "error" }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["tests/**"],
+      // Stand-ins do nothing, and what runs in the page can't see the names outside it anyway
+      "linter": { "rules": { "suspicious": { "noEmptyBlockStatements": "off", "noShadow": "off" } } }
+    },
+    { "includes": ["scripts/**"], "linter": { "rules": { "suspicious": { "noConsole": "off" } } } }
+  ]
+}

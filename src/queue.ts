@@ -1,3 +1,4 @@
+import { doNothing } from "./do-nothing.ts";
 import { here } from "./scenes.ts";
 
 /** One of the videos in Stash's queue */
@@ -92,10 +93,7 @@ export class Queue {
       this.pictures.set(address, undefined);
       const image = new Image();
       image.src = here(address).href;
-      image.decode().then(
-        () => this.pictures.has(address) && this.pictures.set(address, image),
-        () => {},
-      );
+      image.decode().then(() => this.pictures.has(address) && this.pictures.set(address, image), doNothing);
     }
     return this.pictures.get(address);
   }

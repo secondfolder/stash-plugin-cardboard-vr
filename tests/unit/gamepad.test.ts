@@ -14,12 +14,22 @@ afterEach(() => {
 function setUp(has = { hasNext: true, hasPrevious: true }) {
   let [time, rate, paused] = [100, 1, false];
   const player = {
-    currentTime: (to?: number) => (to === undefined ? time : void (time = to)),
-    playbackRate: (to?: number) => (to === undefined ? rate : void (rate = to)),
+    currentTime: (to?: number) => {
+      if (to !== undefined) time = to;
+      return time;
+    },
+    playbackRate: (to?: number) => {
+      if (to !== undefined) rate = to;
+      return rate;
+    },
     duration: () => 600,
     paused: () => paused,
-    pause: () => void (paused = true),
-    play: async () => void (paused = false),
+    pause: () => {
+      paused = true;
+    },
+    play: async () => {
+      paused = false;
+    },
     seeking: () => false,
   };
   const actions = { player, next: vi.fn(), previous: vi.fn(), ...has };
@@ -34,7 +44,10 @@ function setUp(has = { hasNext: true, hasPrevious: true }) {
   let now = 0;
   const push = (x: number, y: number, frames = 1) => {
     axes = [0, 0, x, y];
-    for (let i = 0; i < frames; i++) controls.frame((now += 16));
+    for (let i = 0; i < frames; i++) {
+      now += 16;
+      controls.frame(now);
+    }
   };
   return { actions, speeds, say, push, state: () => ({ rate, paused }) };
 }

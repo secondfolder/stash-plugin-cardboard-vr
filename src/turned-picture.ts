@@ -54,8 +54,8 @@ export class HeldWay {
  * In an app on the Home Screen, the page starts either at the top of the screen, and the status bar is then an inset, or
  * below the status bar.
  */
-export function pictureOn(page: { height: number; insetTop: number }, screenLength: number, isApp: boolean) {
-  const length = isApp ? Math.max(screenLength, page.height) : page.height;
+export function pictureOn(page: { height: number; insetTop: number }, screenLength: number, inApp: boolean) {
+  const length = inApp ? Math.max(screenLength, page.height) : page.height;
   const top = page.insetTop > 0 ? 0 : page.height - length;
   return { length, middle: top + length / 2 };
 }
@@ -123,8 +123,8 @@ export class TurnedPicture {
   }
 
   /** Where the head is, given where the phone is. The display takes an upright page to mean an upright phone */
-  head(phone: Quaternion): Quaternion {
-    return isUpright() ? multiply(phone, aboutZ(-this.held.way * DEGREES)) : phone;
+  head(held: Quaternion): Quaternion {
+    return isUpright() ? multiply(held, aboutZ(-this.held.way * DEGREES)) : held;
   }
 
   private readonly layOut = (): void => {

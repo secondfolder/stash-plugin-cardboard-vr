@@ -1,3 +1,4 @@
+import { doNothing } from "./do-nothing.ts";
 import { type Display, type Player, type Vr, warnOnce } from "./vr-internals.ts";
 
 /** Which part of the picture each eye gets: how far from its left and bottom, and how wide and high */
@@ -80,7 +81,7 @@ export function fillScreen(player: Player, left: () => void): () => void {
     }
   };
   const leave = () => {
-    if (!wasFull && document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    if (!wasFull && document.fullscreenElement) void document.exitFullscreen().catch(doNothing);
   };
   document.addEventListener("fullscreenchange", changed);
   void fill();

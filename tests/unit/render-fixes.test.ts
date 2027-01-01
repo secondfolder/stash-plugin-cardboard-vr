@@ -35,18 +35,20 @@ describe("addGetInverse", () => {
 });
 
 describe("keepColours", () => {
-  const after = (renderer: object, videoTexture: object) => {
+  const withColoursKept = (renderer: object, videoTexture: object) => {
     keepColours({ renderer, videoTexture } as unknown as Vr);
     return renderer;
   };
 
   it("stops colours that aren't marked from being changed", () => {
-    expect(after({ outputColorSpace: "srgb" }, { colorSpace: "" })).toEqual({ outputColorSpace: "srgb-linear" });
+    expect(withColoursKept({ outputColorSpace: "srgb" }, { colorSpace: "" })).toEqual({
+      outputColorSpace: "srgb-linear",
+    });
   });
 
   it("does nothing if the library marks them, or is too old to change them", () => {
-    expect(after({ outputColorSpace: "srgb" }, { colorSpace: "srgb" })).toEqual({ outputColorSpace: "srgb" });
-    expect(after({}, {})).toEqual({});
+    expect(withColoursKept({ outputColorSpace: "srgb" }, { colorSpace: "srgb" })).toEqual({ outputColorSpace: "srgb" });
+    expect(withColoursKept({}, {})).toEqual({});
   });
 });
 

@@ -1,3 +1,4 @@
+import { doNothing } from "./do-nothing.ts";
 import { phone } from "./platform.ts";
 import type { Player } from "./vr-internals.ts";
 
@@ -12,7 +13,7 @@ const viewportTag = () => document.querySelector<HTMLMetaElement>('meta[name="vi
 /** Makes the page ready for Cardboard mode. Returns what puts it back exactly as it was */
 export function coverScreen(): () => void {
   const tag = viewportTag();
-  if (!tag) return () => {};
+  if (!tag) return doNothing;
   const before = tag.content;
   tag.content = withViewportCover(before);
   // Chrome on Android otherwise zooms out to fit anything that's wider than the screen, and the picture with it
@@ -70,7 +71,7 @@ export function releaseWindow(player: Player): void {
 export function keepScreenOn(): () => void {
   // Not there before iOS 16.4, nor on pages without HTTPS
   const { wakeLock } = navigator as { wakeLock?: WakeLock };
-  if (!wakeLock) return () => {};
+  if (!wakeLock) return doNothing;
   let held: WakeLockSentinel | undefined;
   let done = false;
   const ask = async () => {

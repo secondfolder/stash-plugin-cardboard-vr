@@ -3,6 +3,7 @@ import { fillScreen, giveDisplay } from "./android.ts";
 import { BIGGEST_SIZE, makeBigScreen, SMALLEST_SIZE, screenEdges } from "./big-screen.ts";
 import { KindDetector } from "./detect-kind.ts";
 import { hasMotion, picturePercent, readyDisplay, setPicturePercent } from "./display.ts";
+import { doNothing } from "./do-nothing.ts";
 import { HeadControls } from "./head-controls.ts";
 import { HeadTracker } from "./head-tracking.ts";
 import { askForMotion, motionMessage, NO_MOTION } from "./motion-permission.ts";
@@ -162,7 +163,7 @@ export class PlayerSession {
       queueMicrotask(() => this.dispose());
     });
 
-    this.vrButton = new VrButton(player.el(), () => void this.enterFromButton());
+    new VrButton(player.el(), () => void this.enterFromButton());
 
     this.detect();
     void loadSettings();
@@ -197,11 +198,13 @@ export class PlayerSession {
     }
     // There's been no tap in this page, and without one it may only play with no sound
     let silenced = false;
-    await player.play()?.catch(async () => {
+    try {
+      await player.play();
+    } catch {
       silenced = !left.muted;
       player.muted(true);
-      await player.play()?.catch(() => {});
-    });
+      await player.play()?.catch(doNothing);
+    }
     // Stash goes to where it last saved, and that can be after this has
     if (Math.abs(player.currentTime() - left.time) > RESUMED_WITHIN_S) goBack();
     if (left.paused) player.pause();
@@ -243,8 +246,6 @@ export class PlayerSession {
       if (message) showMessage(message);
     });
   }
-
-  private readonly vrButton: VrButton;
 
   /** Goes into Cardboard mode in one tap. Shows the video as its most likely kind, and then makes sure of it */
   private async enterFromButton(): Promise<void> {
@@ -355,7 +356,7 @@ export class PlayerSession {
     const scene = this.scene();
     if (this.state === "idle" || !scene || scene === this.chosenFor) return;
     this.chosenFor = scene;
-    if (this.player.paused()) this.player.play()?.catch(() => {});
+    if (this.player.paused()) this.player.play()?.catch(doNothing);
     await this.showAsGuessed();
   }
 
@@ -392,7 +393,7 @@ export class PlayerSession {
 
   /** Only a tap can start a video, so this has to come before waiting for anything */
   private startPlaying(): void {
-    if (!this.player.hasStarted?.()) this.player.play()?.catch(() => {});
+    if (!this.player.hasStarted?.()) this.player.play()?.catch(doNothing);
   }
 
   /** The VR player has started, or started again, with a new canvas */
@@ -552,8 +553,8 @@ export class PlayerSession {
   }
 
   private head(): Quaternion | undefined {
-    const phone = hasMotion() ? headOrientation(this.display) : undefined;
-    return phone && this.turned.head(phone);
+    const held = hasMotion() ? headOrientation(this.display) : undefined;
+    return held && this.turned.head(held);
   }
 
   private cameraOrientation(): Quaternion | undefined {
@@ -599,7 +600,7 @@ export class PlayerSession {
   private keepCanvasStyle(): void {
     const canvas = this.vr.renderedCanvas;
     const style = canvas && this.canvases.get(canvas);
-    if (!canvas || style == null) return;
+    if (!canvas || typeof style !== "string") return;
     const restore = () => {
       if (canvas.getAttribute("style") !== style) canvas.setAttribute("style", style);
     };
@@ -610,7 +611,7 @@ export class PlayerSession {
   }
 
   private exit(): void {
-    this.display?.exitPresent().catch(() => {});
+    this.display?.exitPresent().catch(doNothing);
   }
 
   /** Moves Cardboard mode over to the new canvas */

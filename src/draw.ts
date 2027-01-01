@@ -201,17 +201,17 @@ function drawLeaving(context: CanvasRenderingContext2D, tile: Tile, lookedAt: bo
 function label(context: CanvasRenderingContext2D, tile: Tile, colour: string): void {
   const room = tile.width - 20;
   const [x, y] = [tile.x + tile.width / 2, tile.y + tile.height / 2 + (tile.icon ? 42 : -6)];
-  const fits = (words: string, size: number) => {
-    context.font = `600 ${size}px ${FONT}`;
-    return Math.min(1, room / context.measureText(words).width);
+  const scaleToFit = (part: string, px: number) => {
+    context.font = `600 ${px}px ${FONT}`;
+    return Math.min(1, room / context.measureText(part).width);
   };
-  const scale = fits(tile.label, 34);
+  const scale = scaleToFit(tile.label, 34);
   if (scale > 0.85) return text(context, tile.label, x, y, 34 * scale, colour);
   const words = tile.label.split(" ");
   const half = Math.ceil(words.length / 2);
   const lines = [words.slice(0, half).join(" "), words.slice(half).join(" ")];
-  const size = 30 * Math.min(...lines.map((line) => fits(line, 30)));
-  lines.forEach((line, i) => text(context, line, x, y - 20 + i * 32, size, colour));
+  const size = 30 * Math.min(...lines.map((line) => scaleToFit(line, 30)));
+  for (const [i, line] of lines.entries()) text(context, line, x, y - 20 + i * 32, size, colour);
 }
 
 /** In two lines if it has to be, and then cut off */
@@ -246,7 +246,9 @@ function drawRow(context: CanvasRenderingContext2D, tile: Tile, picture: HTMLIma
   context.fillStyle = "white";
   context.textAlign = "left";
   context.textBaseline = "middle";
-  lines.forEach((line, i) => context.fillText(line, x, tile.y + tile.height / 2 + (i - (lines.length - 1) / 2) * 34));
+  for (const [i, line] of lines.entries()) {
+    context.fillText(line, x, tile.y + tile.height / 2 + (i - (lines.length - 1) / 2) * 34);
+  }
 }
 
 /** How much smaller long words can get in the middle of the menu, before they're cut off */
@@ -314,9 +316,9 @@ export function drawMenu(
     const colour = tile.disabled ? DISABLED : "white";
     if (typeof tile.icon === "string") icon(context, tile.icon, x, y - 36, 80, colour);
     else
-      tile.icon?.forEach((name, i) =>
-        icon(context, name, x + (i ? 1 : -1) * Math.min(46, tile.width / 5), y - 36, 76, colour),
-      );
+      tile.icon?.forEach((name, i) => {
+        icon(context, name, x + (i ? 1 : -1) * Math.min(46, tile.width / 5), y - 36, 76, colour);
+      });
     label(context, tile, colour);
     if (tile === lookedAt) drawProgress(context, tile, progress);
   }

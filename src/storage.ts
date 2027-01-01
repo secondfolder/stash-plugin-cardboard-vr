@@ -10,11 +10,15 @@ export const storage = {
   set(key: string, value: string): void {
     try {
       localStorage.setItem(key, value);
-    } catch {}
+    } catch {
+      // Then it isn't kept
+    }
   },
   remove(key: string): void {
     try {
       localStorage.removeItem(key);
-    } catch {}
+    } catch {
+      // Then there's nothing there
+    }
   },
 };

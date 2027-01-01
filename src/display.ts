@@ -57,6 +57,6 @@ let moved = false;
 export const hasMotion = () => moved;
 export function watchForMotion(): void {
   window.addEventListener("devicemotion", ({ rotationRate }) => {
-    if (rotationRate?.alpha != null) moved = true;
+    if (typeof rotationRate?.alpha === "number") moved = true;
   });
 }

@@ -18,7 +18,9 @@ const WITHIN_MS = 60_000;
 export function leaveToResume(resume: Resume): void {
   try {
     sessionStorage.setItem(KEY, JSON.stringify({ ...resume, at: Date.now() }));
-  } catch {}
+  } catch {
+    // Then it starts from the beginning
+  }
 }
 
 export function takeResume(): Resume | undefined {

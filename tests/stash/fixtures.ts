@@ -41,9 +41,9 @@ async function prepare(gql: Gql): Promise<{ sceneId: string; stereoId: string; o
   // Otherwise a new Stash shows its release notes over every page
   await gql(`mutation { configureUISetting(key: "lastNoteSeen", value: 99999999) }`);
   // It would save how far each video's been watched, 10 seconds in. Going to another page just then is an error in the page
-  await gql(`mutation { configureUISetting(key: "trackActivity", value: false) }`);
+  await gql('mutation { configureUISetting(key: "trackActivity", value: false) }');
   await gql(`mutation { configureUISetting(key: "vrTag", value: "${VR_TAG}") }`);
-  await gql(`mutation { metadataScan(input: {}) }`);
+  await gql("mutation { metadataScan(input: {}) }");
   const scenes = await until("the scenes", async () => {
     type Found = { findScenes: { scenes: { id: string; files: { basename: string }[] }[] } };
     const { findScenes } = await gql<Found>("{ findScenes { scenes { id files { basename } } } }");

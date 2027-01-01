@@ -728,6 +728,7 @@ test("exits from the menu, and has no head controls when they're turned off", as
 });
 
 test("fills the screen on Android, and leaves when the viewer goes back out of that", async ({ cardboard }) => {
+  // biome-ignore lint/suspicious/noSkippedTests: only where it can't work
   test.skip(!isAndroid(cardboard.page), "iPhones can't");
   const { page } = cardboard;
   const filled = () => page.evaluate(() => document.fullscreenElement === window.player.el());
