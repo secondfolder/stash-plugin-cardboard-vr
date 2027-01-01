@@ -1,6 +1,9 @@
 import { CardboardPage, poseAsIphone } from "../render/fixtures.ts";
 import { expect, test } from "./fixtures.ts";
 
+/** Without what Stash says when going to another page cuts off what it was asking for */
+const pluginErrors = ({ errors }: CardboardPage) => errors.filter((error) => error !== "ApolloError: Load failed");
+
 test("Stash loads the plugin, and Cardboard mode draws and leaves cleanly", async ({ page, stash }) => {
   await poseAsIphone(page);
   await page.goto(`${stash.url}/scenes/${stash.sceneId}`);
@@ -39,7 +42,7 @@ test("Stash loads the plugin, and Cardboard mode draws and leaves cleanly", asyn
 
   await cardboard.pressBackArrow();
   expect(await cardboard.pageState()).toEqual(before);
-  expect(cardboard.errors).toEqual([]);
+  expect(pluginErrors(cardboard)).toEqual([]);
 });
 
 test("everything can be tapped with the phone upright, even for a long video", async ({ page, stash }) => {
@@ -99,7 +102,7 @@ test("everything can be tapped with the phone upright, even for a long video", a
   await fits(".vjs-vr-selector");
   await click(".vjs-vr-selector > button");
   await expect.poll(() => cardboard.presenting()).toBe(true);
-  expect(cardboard.errors).toEqual([]);
+  expect(pluginErrors(cardboard)).toEqual([]);
 });
 
 test("one tap goes in, and asks for the kind of VR if there's no telling", async ({ page, stash }) => {
@@ -145,7 +148,7 @@ test("one tap goes in, and asks for the kind of VR if there's no telling", async
   await tap();
   await expect.poll(() => cardboard.presenting()).toBe(true);
   expect(await projection()).toBe("360");
-  expect(cardboard.errors).toEqual([]);
+  expect(pluginErrors(cardboard)).toEqual([]);
 });
 
 test("starts with a guess while it's still loading, and changes it if it was wrong", async ({ page, stash }) => {
@@ -194,7 +197,7 @@ test("starts with a guess while it's still loading, and changes it if it was wro
   await page.waitForTimeout(300);
   await page.screenshot({ path: test.info().outputPath("changed.png") });
   expect(await cardboard.presenting()).toBe(true);
-  expect(cardboard.errors).toEqual([]);
+  expect(pluginErrors(cardboard)).toEqual([]);
 });
 
 test("shows ordinary videos on a big screen when asked to, and goes on to the next video", async ({ page, stash }) => {
@@ -245,5 +248,5 @@ test("shows ordinary videos on a big screen when asked to, and goes on to the ne
   await cardboard.pushStick(0, 1);
   await expect.poll(scene).toBe(stereoId);
   await stash.configure({});
-  expect(cardboard.errors).toEqual([]);
+  expect(pluginErrors(cardboard)).toEqual([]);
 });
