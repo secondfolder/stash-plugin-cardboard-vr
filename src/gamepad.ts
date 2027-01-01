@@ -28,6 +28,7 @@ export class GamepadControls {
 
   constructor(
     private readonly actions: VideoActions,
+    /** Called before winding, or changing video, for anything else that's winding to stop */
     private readonly starting: () => void,
     /** Called for every frame while winding */
     private readonly winding: (speed: number, time: number, now: number) => void,
@@ -61,6 +62,8 @@ export class GamepadControls {
   private change(to: "next" | "previous", now: number): void {
     const { actions } = this;
     if (!(to === "next" ? actions.hasNext : actions.hasPrevious)) return this.say(`No ${to} video`, now);
+    // Winding with the head would carry on in the other video, from where this one was
+    this.starting();
     this.say(to === "next" ? "Next video" : "Previous video", now);
     actions[to]();
   }

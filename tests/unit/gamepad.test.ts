@@ -35,9 +35,10 @@ function setUp(has = { hasNext: true, hasPrevious: true }) {
   const actions = { player, next: vi.fn(), previous: vi.fn(), ...has };
   const speeds: number[] = [];
   const say = vi.fn();
+  const starting = vi.fn();
   const controls = new GamepadControls(
     actions as unknown as VideoActions,
-    () => {},
+    starting,
     (speed) => speeds.push(speed),
     say,
   );
@@ -49,7 +50,7 @@ function setUp(has = { hasNext: true, hasPrevious: true }) {
       controls.frame(now);
     }
   };
-  return { actions, speeds, say, push, state: () => ({ rate, paused }) };
+  return { actions, speeds, say, push, starting, state: () => ({ rate, paused }) };
 }
 
 describe("a gamepad's right stick", () => {
@@ -79,6 +80,12 @@ describe("a gamepad's right stick", () => {
     push(0, 0);
     push(0, -1, 5);
     expect(actions.previous).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops winding with the head before changing video", () => {
+    const { push, actions, starting } = setUp();
+    push(0, 1);
+    expect(starting).toHaveBeenCalledBefore(actions.next);
   });
 
   it("says so when there's no other video, and does nothing without a gamepad", () => {
