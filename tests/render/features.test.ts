@@ -28,6 +28,10 @@ test("shows the video even if its poster loads once it's playing", async ({ card
   });
   await cardboard.poll(() => cardboard.presenting()).toBe(true);
   await cardboard.expectBothEyes();
+  // The VR player puts it right itself when it hears this, as it does each time the video loops in Chrome. Most don't loop
+  await page.evaluate(() => {
+    window.addEventListener("playing", (event) => event.stopImmediatePropagation(), { capture: true });
+  });
   sendPoster();
   await cardboard
     .poll(() => page.evaluate(() => !!(window.player.vr() as unknown as { posterTexture?: object }).posterTexture))
