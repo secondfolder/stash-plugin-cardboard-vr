@@ -71,6 +71,9 @@ declare global {
   }
 }
 
+/** What Chrome says when the page may not have fullscreen */
+const REFUSED = "Permissions check failed";
+
 /** Chrome poses as itself on Android, and WebKit as Safari on an iPhone */
 export const isAndroid = (page: Page) => page.context().browser()?.browserType().name() === "chromium";
 
@@ -152,10 +155,11 @@ export async function poseAsPhone(page: Page, platform = isAndroid(page) ? "Andr
   });
   if (platform === "Android") {
     // Chrome there can show VR by itself, which the libraries then look for instead of the Cardboard display
-    await page.addInitScript(() => {
+    await page.addInitScript((refused) => {
       // A computer has no sensors, and Chrome says so with an event that has nothing in it. Phones don't get those
       const ignore = (event: Event) => event.isTrusted && event.stopImmediatePropagation();
       window.addEventListener("devicemotion", ignore);
+      Object.defineProperty(DeviceMotionEvent, "requestPermission", { value: async () => "granted" });
       const xr = { isSessionSupported: async (mode: string) => mode === "immersive-vr" };
       Object.defineProperty(navigator, "xr", { value: xr, configurable: true });
       // As if the tap was too long ago, as it is when Cardboard mode goes on to the next video. And there's no resizing the
@@ -163,9 +167,9 @@ export async function poseAsPhone(page: Page, platform = isAndroid(page) ? "Andr
       const { requestFullscreen } = Element.prototype;
       Element.prototype.requestFullscreen = function (options) {
         if (window.allowFullscreen) return requestFullscreen.call(this, options);
-        return Promise.reject(new TypeError("Permissions check failed"));
+        return Promise.reject(new TypeError(refused));
       };
-    });
+    }, REFUSED);
     return;
   }
   await page.addInitScript((platform) => {
@@ -193,7 +197,10 @@ export class CardboardPage {
     private readonly url: string,
     private readonly libraries: Libraries,
   ) {
-    page.on("pageerror", (error) => this.errors.push(error.message));
+    page.on("pageerror", ({ message }) => {
+      // Stash itself also asks for it, as the page turns on its side
+      if (message !== REFUSED) this.errors.push(message);
+    });
   }
 
   async open({ plugin = true, platform = undefined as string | undefined } = {}): Promise<void> {

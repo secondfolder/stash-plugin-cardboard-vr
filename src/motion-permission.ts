@@ -1,3 +1,5 @@
+import { phone } from "./platform.ts";
+
 export type MotionAccess = "granted" | "refused" | "needs-https" | "not-asked-for";
 
 type AskingMotionEvent = { requestPermission?: () => Promise<PermissionState> };
@@ -19,7 +21,7 @@ export function askForMotion(): Promise<MotionAccess> {
 async function ask(): Promise<MotionAccess> {
   if (!window.isSecureContext) return "needs-https";
   const { DeviceMotionEvent: motion } = window as { DeviceMotionEvent?: AskingMotionEvent };
-  // Before iOS 13, pages just got it
+  // Before iOS 13, and in most browsers on Android, pages just get it
   if (!motion?.requestPermission) return "not-asked-for";
   try {
     return (await motion.requestPermission()) === "granted" ? "granted" : "refused";
@@ -33,6 +35,8 @@ export const NO_MOTION =
 
 export function motionMessage(access: MotionAccess): string | undefined {
   if (access === "refused") {
+    // Only iPhones ask again
+    if (phone === "android") return NO_MOTION;
     return "The video won't follow your head without motion access. To be asked again, close Stash completely and reopen it.";
   }
   if (access === "needs-https") {

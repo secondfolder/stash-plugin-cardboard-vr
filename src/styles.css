@@ -17,6 +17,11 @@
   pointer-events: auto !important;
 }
 
+/* Stash's big buttons for touchscreens are over the menu, and would take its taps */
+.cardboard-vr .video-js:has(.vjs-vr-selector .vjs-lock-showing) .vjs-big-button-group {
+  display: none !important;
+}
+
 /* Upright, the bar is too narrow for a video over an hour long, and what falls off its end is the VR buttons. So leave
    out how long the video is, and close the rest up */
 @media (max-width: 576px) {
