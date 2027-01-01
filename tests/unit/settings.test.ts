@@ -27,6 +27,13 @@ describe("settings", () => {
     expect(parseSettings({ lensDistance: 50 }).lensDistanceMm).toBe(50);
   });
 
+  it("ignores a distance that can't be one between lenses", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const used = (lensDistance: unknown) => parseSettings({ lensDistance }).lensDistanceMm;
+    expect([6.4, 44, 81, 640, -64, "64"].map(used)).toEqual(Array(6).fill(undefined));
+    expect([45, 80].map(used)).toEqual([45, 80]);
+  });
+
   it("carries on with what it had when Stash can't be reached", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const data = { configuration: { plugins: { "cardboard-vr": { stayOut: true, lensDistance: 60 } } } };

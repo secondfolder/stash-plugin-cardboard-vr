@@ -1,3 +1,4 @@
+import { LENSES_MM } from "./menu.ts";
 import { warnOnce } from "./vr-internals.ts";
 
 /** The plugin's id, which is its manifest's file name */
@@ -17,11 +18,18 @@ export const DEFAULT_SETTINGS: Settings = { enterAutomatically: true, allVideos:
 /** Stash leaves out what's never been saved, and saves 0 for a number that's been cleared */
 export function parseSettings(saved: Record<string, unknown> = {}): Settings {
   const distance = saved.lensDistance;
+  // Any other is a mistake, such as having been measured in centimetres
+  const isPossible = typeof distance === "number" && distance >= LENSES_MM.least && distance <= LENSES_MM.most;
+  if (distance && !isPossible) {
+    warnOnce(
+      `The distance between lenses should be from ${LENSES_MM.least} to ${LENSES_MM.most} mm, so it isn't used.`,
+    );
+  }
   return {
     enterAutomatically: saved.stayOut !== true,
     allVideos: saved.allVideos === true,
     headControls: saved.noHeadControls !== true,
-    lensDistanceMm: typeof distance === "number" && distance > 0 ? distance : undefined,
+    lensDistanceMm: isPossible ? distance : undefined,
   };
 }
 

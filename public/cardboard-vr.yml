@@ -15,8 +15,8 @@ settings:
   lensDistance:
     displayName: Distance between lenses (mm)
     description: >-
-      Measure your headset from the middle of one lens to the middle of the other. Leave at 0 for a standard Cardboard
-      (64 mm).
+      Measure your headset from the middle of one lens to the middle of the other, from 45 to 80. Leave at 0 for a
+      standard Cardboard (64 mm).
     type: NUMBER
   noHeadControls:
     displayName: Turn off head controls
