@@ -245,10 +245,11 @@ test("turns the picture on an upright screen to suit how the phone's held", asyn
   expect(cardboard.errors).toEqual([]);
 });
 
-test("follows the head the same way, whichever way the page is", async ({ cardboard }) => {
+test("follows the head the same way, whichever way the page is", async ({ cardboard: first }) => {
   const turned: { left: number; up: number }[] = [];
   const looked: { left: number; up: number }[] = [];
   for (const size of [SIDEWAYS, UPRIGHT]) {
+    const cardboard = size === SIDEWAYS ? first : await first.inNewPage();
     await cardboard.page.setViewportSize(size);
     await cardboard.open();
     await cardboard.chooseAndEnter("180_LR");
@@ -261,6 +262,7 @@ test("follows the head the same way, whichever way the page is", async ({ cardbo
     // Gravity goes towards its back as it points down
     await cardboard.holdPhone([-0.8, 0, -0.6], 1500);
     looked.push(await cardboard.cameraFacing());
+    expect(cardboard.errors).toEqual([]);
   }
   for (const { left, up } of turned) {
     expect(left).toBeGreaterThan(20);
@@ -269,7 +271,6 @@ test("follows the head the same way, whichever way the page is", async ({ cardbo
   }
   for (const { up } of looked) expect(up).toBeLessThan(-15);
   expect(Math.abs((looked[0]?.up ?? 0) - (looked[1]?.up ?? 99))).toBeLessThan(5);
-  expect(cardboard.errors).toEqual([]);
 });
 
 test("stays as it was when the page turns upright from pointing straight up", async ({ cardboard }) => {

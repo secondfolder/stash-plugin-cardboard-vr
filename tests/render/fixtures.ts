@@ -1,4 +1,12 @@
-import { test as base, expect, type Page } from "@playwright/test";
+import {
+  type BrowserContext,
+  test as base,
+  expect,
+  type Page,
+  type PlaywrightWorkerArgs,
+  type PlaywrightWorkerOptions,
+  type TestFixture,
+} from "@playwright/test";
 import { PNG } from "pngjs";
 import { HEIGHT, type Page as MenuPage, type Status, tilesFor, WIDTH } from "../../src/menu.ts";
 import { serveRepo } from "./server.ts";
@@ -110,6 +118,15 @@ export class CardboardPage {
     await this.settingsLoaded;
   }
   private settingsLoaded?: Promise<unknown>;
+
+  /**
+   * Closes the page, for the same in a new one. Use it instead of opening a page twice: after VR has been drawn in a page,
+   * WebKit sometimes stops answering for good when another page that draws it is loaded in its place
+   */
+  async inNewPage(): Promise<CardboardPage> {
+    await this.page.close();
+    return new CardboardPage(await this.page.context().newPage(), this.url, this.libraries);
+  }
 
   /** Makes a player as Stash does: the VR library first, then the VR menu the plugin looks for */
   async addPlayer(): Promise<void> {
@@ -383,6 +400,21 @@ export class CardboardPage {
   }
 }
 
+/**
+ * A browser for each test, rather than one for each worker. For every page, WebKit on a Mac asks the system's Screen
+ * Time agent about it. If that has hung, each page leaves a thread of the browser's waiting for good, and once there are
+ * as many as the Mac has cores, no page in that browser can go anywhere. CI's Macs are new each time, and so slow that
+ * starting this many browsers upsets the tests that depend on timing
+ */
+const ownBrowser: TestFixture<BrowserContext, PlaywrightWorkerArgs & PlaywrightWorkerOptions> = async (
+  { playwright, browserName },
+  use,
+) => {
+  const browser = await playwright[browserName].launch();
+  await use(await browser.newContext());
+  await browser.close();
+};
+
 export const test = base.extend<{ cardboard: CardboardPage }, { libraries: Libraries; site: string }>({
   libraries: [
     { videoJs: "", videoJsVr: "" },
@@ -397,6 +429,7 @@ export const test = base.extend<{ cardboard: CardboardPage }, { libraries: Libra
     },
     { scope: "worker" },
   ],
+  ...(!process.env.CI && { context: ownBrowser }),
   cardboard: async ({ page, site, libraries }, use) => {
     await use(new CardboardPage(page, site, libraries));
   },
