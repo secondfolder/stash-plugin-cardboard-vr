@@ -23,6 +23,11 @@ test("Stash loads the plugin, and Cardboard mode draws and leaves cleanly", asyn
   await expect.poll(() => cardboard.presenting()).toBe(true);
   await cardboard.expectBothEyes();
   await expect(page.locator(".vjs-control-bar")).toBeHidden();
+  // Stash's own pause button comes up when it's paused, which any button on a gamepad does
+  await page.evaluate(() => document.querySelector(".video-js")?.classList.add("vjs-touch-enabled"));
+  await page.evaluate(() => (window.player as unknown as { pause(): void }).pause());
+  await expect(page.locator(".vjs-big-button-group")).toBeHidden();
+  await page.evaluate(() => window.player.play());
 
   // Upright, the picture's turned, with nothing of Stash's over it
   await page.setViewportSize({ width: 393, height: 852 });

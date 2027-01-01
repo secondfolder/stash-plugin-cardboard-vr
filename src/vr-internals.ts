@@ -36,6 +36,10 @@ export interface Vr {
   /** Made anew each time the VR player starts, and still set after it's been removed from the page */
   renderedCanvas?: HTMLCanvasElement;
   initialized_?: boolean;
+  videoTexture?: unknown;
+  /** The video's poster, which is shown instead of it until it plays. Newer versions only */
+  posterTexture?: unknown;
+  usingPoster?: boolean;
   /** "NONE" when it's off, and "AUTO" until a video has loaded */
   currentProjection_?: string;
   setProjection(projection: string): void;
@@ -46,6 +50,7 @@ export interface Vr {
 /** The parts of three.js that are used, in either version */
 export interface Scene {
   add(mesh: Mesh): void;
+  traverse(visit: (object: { material?: { map?: unknown; needsUpdate: boolean } }) => void): void;
 }
 export interface BufferAttribute {
   constructor: new (values: ArrayLike<number>, size: number) => BufferAttribute;

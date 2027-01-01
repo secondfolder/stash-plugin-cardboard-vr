@@ -12,6 +12,7 @@ Stash plays VR with [videojs-vr](https://github.com/blaineam/videojs-vr), which 
 
 - **Black screen.** The library calls `Matrix4.getInverse()`, which r183 doesn't have. The first frame throws and drawing stops.
 - **Blank right eye.** The display's lens correction (`submitFrame`) sets vertex attributes while three.js's vertex array object is bound, which corrupts the last thing three.js drew.
+- **A still picture over the video.** The library shows the poster until the video plays. If the poster loads later than that, nothing takes it away again.
 
 `tests/render/still-needed.test.ts` fails if a library fixes these itself.
 
@@ -53,7 +54,8 @@ Stash plays VR with [videojs-vr](https://github.com/blaineam/videojs-vr), which 
 ## Stash's page
 
 - Stash doesn't load the VR library's stylesheet, so its Cardboard button has no icon. The plugin hides it, as Stash's VR button does its job.
-- video.js acts on a button's touches, and stops the click that would follow. So `VrButton` keeps the touches from it.
+- video.js acts on a button's touches, and stops the click that would follow. So `VrButton` keeps the touches from it, and acts on them itself. The click comes up to 0.7 s after the finger is lifted, by when the prompt for motion access is over the page.
+- Stash has its own play, pause and seek buttons for touchscreens (`.vjs-big-button-group`), which show whenever the video is paused.
 - On an upright phone the player's bar is too narrow for a long video, and the VR buttons are what falls off.
 - Stash's bottom bar and the player's controls are above the picture in Cardboard mode.
 

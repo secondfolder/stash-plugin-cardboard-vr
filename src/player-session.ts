@@ -7,7 +7,7 @@ import { HeadTracker } from "./head-tracking.ts";
 import { askForMotion, motionMessage } from "./motion-permission.ts";
 import { coverScreen, fillWindowOnce, keepScreenOn, releaseWindow, showMessage, showOnlyVideo } from "./page-chrome.ts";
 import type { Quaternion } from "./quaternion.ts";
-import { addGetInverse } from "./render-fixes.ts";
+import { addGetInverse, showVideoNotPoster } from "./render-fixes.ts";
 import { KIND_LABELS } from "./menu.ts";
 import { sceneOf } from "./scenes.ts";
 import { loadSettings, settings } from "./settings.ts";
@@ -47,8 +47,6 @@ const GUESS_WITHIN_MS = 200;
 /** The video stutters as it changes, so there's longer to read what it changed to */
 const CHANGED_EXTRA_MS = 2000;
 const SCREEN_SIZE_KEY = "cardboard-vr-screen-size";
-
-const VR_BUTTON = ".vjs-vr-selector > button";
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -127,6 +125,9 @@ export class PlayerSession {
       this.look();
       void this.showNextVideo();
     });
+    player.on("timeupdate", () => {
+      if (!player.paused()) showVideoNotPoster(vr);
+    });
     window.addEventListener("vrdisplaypresentchange", this.look);
     // Before the player acts on the tap, so that it's this tap that asks
     for (const type of ["touchend", "click"]) player.el().addEventListener(type, this.tapped, { capture: true });
@@ -153,17 +154,22 @@ export class PlayerSession {
       this.flat = false;
       if (!this.showing) this.chosenByViewer();
     }
-    if (!target?.closest(`${VR_CHOICE}, ${VR_BUTTON}`)) return;
+    if (target?.closest(VR_CHOICE)) this.askForMotion();
+  };
+
+  /** Only works during a tap */
+  private askForMotion(): void {
     void askForMotion().then((access) => {
       const message = motionMessage(access);
       if (message) showMessage(message);
     });
-  };
+  }
 
   private readonly vrButton: VrButton;
 
   /** Goes into Cardboard mode in one tap. Shows the video as its most likely kind, and then makes sure of it */
   private async enterFromButton(): Promise<void> {
+    this.askForMotion();
     const video = this.video();
     if (!video || this.entering) return;
     if (this.isOn() && this.chosenFor === sceneOf(video) && !this.guessed) return this.enter();

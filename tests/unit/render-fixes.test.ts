@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { addGetInverse, guardVertexArray } from "../../src/render-fixes.ts";
+import { addGetInverse, guardVertexArray, showVideoNotPoster } from "../../src/render-fixes.ts";
 import type { Display, Matrix4, Vr } from "../../src/vr-internals.ts";
 
 const vrWith = (matrix: object) => ({ camera: { matrixWorld: matrix } }) as unknown as Vr;
@@ -31,6 +31,28 @@ describe("addGetInverse", () => {
     Object.assign(Matrix.prototype, { getInverse });
     addGetInverse(vrWith(new Matrix()));
     expect((Matrix.prototype as { getInverse?: unknown }).getInverse).toBe(getInverse);
+  });
+});
+
+describe("showVideoNotPoster", () => {
+  const sceneOf = (...materials: object[]) => ({
+    traverse: (visit: (object: object) => void) => [{}, ...materials.map((material) => ({ material }))].forEach(visit),
+  });
+
+  it("puts the video back where a late poster has replaced it, and leaves the rest", () => {
+    const [video, poster, panel] = [{}, {}, {}];
+    const materials = [{ map: poster, needsUpdate: false }, { map: poster, needsUpdate: false }, { map: panel }];
+    const vr = { usingPoster: true, videoTexture: video, posterTexture: poster, scene: sceneOf(...materials) };
+    showVideoNotPoster(vr as unknown as Vr);
+    expect(materials.map(({ map }) => map === video)).toEqual([true, true, false]);
+    expect(materials[0]?.needsUpdate).toBe(true);
+    expect(vr.usingPoster).toBe(false);
+  });
+
+  it("does nothing in versions without posters", () => {
+    const material = { map: undefined };
+    showVideoNotPoster({ scene: sceneOf(material) } as unknown as Vr);
+    expect(material).toEqual({ map: undefined });
   });
 });
 

@@ -13,6 +13,20 @@ export function addGetInverse(vr: Vr): void {
   };
 }
 
+/**
+ * The VR library shows the poster until the video plays. If the poster loads after that, it stays over the video for good.
+ * Call while the video's playing. Does nothing in versions without posters.
+ */
+export function showVideoNotPoster(vr: Vr): void {
+  if (!vr.usingPoster) return;
+  vr.scene?.traverse(({ material }) => {
+    if (!material || !vr.posterTexture || material.map !== vr.posterTexture) return;
+    material.map = vr.videoTexture;
+    material.needsUpdate = true;
+  });
+  vr.usingPoster = false;
+}
+
 const guarded = new WeakSet<Display>();
 /**
  * The display's lens correction sets up its drawing while three.js's vertex array is still bound, which corrupts the last
