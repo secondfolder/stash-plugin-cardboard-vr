@@ -61,7 +61,7 @@ In Stash, under Settings > Plugins:
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | Distance between lenses (mm)             | Measure your headset from the middle of one lens to the middle of the other. 0 is a standard Cardboard (64 mm). Change it if you see double |
 | Show the VR button on all videos         | Not only on ones with the VR tag. Ordinary videos are shown on a big screen                                                                 |
-| Turn off head controls                   | Stops flicks and nods. Tapping still opens the menu                                                                                             |
+| Turn off head controls                   | Stops flicks and nods. Tapping still opens the menu                                                                                         |
 | Don't enter Cardboard mode automatically | Choosing a kind of VR from the menu then only changes the video                                                                             |
 
 The gear in Cardboard mode chooses between the two standard Cardboard headsets and your own lens distance.
