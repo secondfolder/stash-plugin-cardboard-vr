@@ -160,7 +160,7 @@ const FURTHEST = 4;
 /** How much nearer than what's behind it, in degrees between the eyes' pictures */
 const IN_FRONT = 0.3;
 /** How far the viewer can move it by hand */
-const BY_HAND = { closest: 0.3, furthest: 8 };
+const BY_HAND = { closest: 0.1, furthest: 8 };
 
 /** How far away the menu should seem */
 export class MenuDepth {

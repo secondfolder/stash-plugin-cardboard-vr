@@ -110,7 +110,7 @@ const PROGRESS_STEPS = 24;
  * The library draws nothing closer than a metre, or half that with the display's own sums. That's straight ahead, so the
  * far side of a close menu is cut off as the head turns away from it
  */
-const NEAR = 0.05;
+const NEAR = 0.02;
 const POINTER_PX = 96;
 const NOTE_DEGREES = 52;
 /** The note's timeline is drawn again for each one */
