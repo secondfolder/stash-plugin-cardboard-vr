@@ -1,8 +1,22 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_SETTINGS, loadSettings, parseSettings, setLensDistance } from "../../src/settings.ts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+let { DEFAULT_SETTINGS, loadSettings, parseSettings, setLensDistance, settings } = await import(
+  "../../src/settings.ts"
+);
 
 describe("settings", () => {
-  afterEach(() => vi.unstubAllGlobals());
+  beforeEach(async () => {
+    // It keeps the settings, which mustn't carry over from one test to the next
+    vi.resetModules();
+    ({ DEFAULT_SETTINGS, loadSettings, parseSettings, setLensDistance, settings } = await import(
+      "../../src/settings.ts"
+    ));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
 
   it("has defaults for what's never been saved", () => {
     expect(parseSettings(undefined)).toEqual(DEFAULT_SETTINGS);
@@ -15,8 +29,13 @@ describe("settings", () => {
 
   it("carries on with what it had when Stash can't be reached", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
+    const data = { configuration: { plugins: { "cardboard-vr": { stayOut: true, lensDistance: 60 } } } };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ json: async () => ({ data }) }));
+    const had = await loadSettings();
+    expect(had).not.toEqual(DEFAULT_SETTINGS);
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
-    expect(await loadSettings()).toEqual(DEFAULT_SETTINGS);
+    expect(await loadSettings()).toEqual(had);
+    expect(settings()).toEqual(had);
   });
 
   it("asks for this plugin's settings only, as others' can hold passwords", async () => {
@@ -37,7 +56,6 @@ describe("settings", () => {
     // Stash still has the old one
     expect((await loadSettings()).lensDistanceMm).toBe(62);
     await vi.advanceTimersByTimeAsync(1000);
-    vi.useRealTimers();
     const sent = fetch.mock.calls.map(([, { body }]) => JSON.parse(body)).filter(({ query }) => /mutation/.test(query));
     expect(sent.map(({ variables }) => variables)).toEqual([
       { id: "cardboard-vr", input: { stayOut: true, lensDistance: 62 } },
