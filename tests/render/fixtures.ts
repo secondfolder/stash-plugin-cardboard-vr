@@ -203,10 +203,17 @@ export class CardboardPage {
     });
   }
 
-  async open({ plugin = true, platform = undefined as string | undefined } = {}): Promise<void> {
+  async open({ plugin = true, platform = undefined as string | undefined, version = "1.0.0" } = {}): Promise<void> {
     await poseAsPhone(this.page, platform);
     await this.page.route("**/graphql", (route) =>
-      route.fulfill({ json: { data: { configuration: { plugins: { "cardboard-vr": this.settings } } } } }),
+      route.fulfill({
+        json: {
+          data: {
+            configuration: { plugins: { "cardboard-vr": this.settings } },
+            plugins: [{ id: "cardboard-vr", version }],
+          },
+        },
+      }),
     );
     await this.page.goto(this.url);
     // Before the player, as Stash loads it

@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { PNG } from "pngjs";
 import { type CardboardPage, expect, isAndroid, test } from "./fixtures.ts";
 
@@ -895,5 +896,52 @@ test("browses videos, and chooses one by staring at it for longer", async ({ car
   await page.screenshot({ path: info.outputPath("staring.png") });
   await cardboard.keepStill(1000);
   expect(new URL(page.url()).pathname).toBe("/scenes/2");
+  expect(cardboard.errors).toEqual([]);
+});
+
+/** How far away the menu is, in metres */
+const menuDistance = (page: Page) =>
+  page.evaluate(() => {
+    type Hung = { renderOrder: number; position: { length(): number } };
+    const { scene } = window.player.vr() as unknown as { scene: { children: Hung[] } };
+    return scene.children.find(({ renderOrder }) => renderOrder === 10)?.position.length();
+  });
+
+test("puts the menu just in front of what it's over in a 3D video", async ({ cardboard }, info) => {
+  cardboard.source = "depth.webm";
+  const { page } = cardboard;
+  await cardboard.open();
+  await cardboard.chooseAndEnter("180_LR");
+  await cardboard.wearHeadset();
+  // What's ahead is a degree apart
+  await cardboard.tap(0.3, 0.3);
+  expect(await menuDistance(page)).toBeCloseTo(0.064 / (1.3 * (Math.PI / 180)), 0);
+  await page.screenshot({ path: info.outputPath("far.png") });
+  await cardboard.tapTile("left", "main", "Close menu");
+  // And there's something on the left that's four
+  await cardboard.moveHead({ to: [40, 0], ms: 1500 }, { to: [40, 0], ms: 300 });
+  await cardboard.tap(0.3, 0.3);
+  expect(await menuDistance(page)).toBeCloseTo(0.064 / (4.3 * (Math.PI / 180)), 1);
+  await cardboard.wait(400);
+  await page.screenshot({ path: info.outputPath("near.png") });
+  expect(cardboard.errors).toEqual([]);
+});
+
+test("has a control for the menu's distance in test builds", async ({ cardboard }, info) => {
+  const { page } = cardboard;
+  await cardboard.open({
+    version: "0.0.0-dev.1.a",
+  });
+  await cardboard.chooseAndEnter("360");
+  await cardboard.wearHeadset();
+  await cardboard.tap(0.3, 0.3);
+  expect(await menuDistance(page)).toBeCloseTo(1.5);
+  await cardboard.wait(400);
+  await page.screenshot({ path: info.outputPath("control.png") });
+  await cardboard.tapTile("left", "main", "Further", { depth: "" });
+  expect(await menuDistance(page)).toBeCloseTo(1.65);
+  await cardboard.tapTile("right", "main", "Closer", { depth: "" });
+  await cardboard.tapTile("right", "main", "Closer", { depth: "" });
+  expect(await menuDistance(page)).toBeCloseTo(1.5 / 1.1);
   expect(cardboard.errors).toEqual([]);
 });
