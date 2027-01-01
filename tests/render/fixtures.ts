@@ -187,9 +187,8 @@ export class CardboardPage {
    */
   async holdPhone(down: [number, number, number], ms: number, turning: [number, number, number] = [0, 0, 0]) {
     await this.page.evaluate(
-      async ({ down: [x, y, z], turning: [alpha, beta, gamma], ms }) => {
-        const until = performance.now() + ms;
-        while (performance.now() < until) {
+      async ({ down: [x, y, z], turning, ms }) => {
+        const move = async ([alpha, beta, gamma]: [number, number, number]) => {
           const motion = new Event("devicemotion");
           Object.assign(motion, {
             rotationRate: { alpha, beta, gamma },
@@ -197,7 +196,11 @@ export class CardboardPage {
           });
           window.dispatchEvent(motion);
           await new Promise(requestAnimationFrame);
-        }
+        };
+        // The library takes it to have been turning ever since the last of these, however long ago that was
+        await move([0, 0, 0]);
+        const until = performance.now() + ms;
+        while (performance.now() < until) await move(turning);
       },
       { down, turning, ms },
     );
