@@ -1,7 +1,7 @@
 import { readPicture } from "./detect-kind.ts";
 import { doNothing } from "./do-nothing.ts";
 import { here } from "./scenes.ts";
-import { compareHalves, guessKind, type Screening } from "./vr-kind.ts";
+import { compareHalves, eyesOf, guessKind, partsOf, type Screening } from "./vr-kind.ts";
 
 /** They can be as big as the video, so only small copies are kept */
 const WIDTH = 440;
@@ -19,8 +19,8 @@ type Wanted = { key: string; address: string; of: Of };
 function oneEye(image: HTMLImageElement, of: Of): { width: number; height: number } {
   const { naturalWidth: width, naturalHeight: height } = image;
   const half = (kind: Screening | undefined) => {
-    if (kind === "180 LR") return { width: width / 2, height };
-    return kind === "360 TB" ? { width, height: height / 2 } : { width, height };
+    const { part } = eyesOf(kind ? partsOf(kind).layout : "Mono");
+    return { width: width * part.x, height: height * part.y };
   };
   if (typeof of === "string") return half(of);
   const sample = { width: SAMPLE_WIDTH, height: Math.max(2, Math.round((SAMPLE_WIDTH * height) / width)) };

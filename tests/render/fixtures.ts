@@ -12,6 +12,8 @@ import {
   type Box,
   DEGREES_WIDE,
   HEIGHT,
+  sizeOf,
+  stareBoxOf,
   type Page as MenuPage,
   type Status,
   TIMELINE,
@@ -478,12 +480,12 @@ export class CardboardPage {
     };
     const tile = tilesFor(menu, all).find((tile) => tile.label === label);
     if (!tile) throw new Error(`The menu has no ${label}`);
-    return this.fromMiddle(tile);
+    return this.fromMiddle(stareBoxOf(tile), sizeOf(menu));
   }
 
-  private fromMiddle({ x, y, width, height }: Box): [number, number] {
+  private fromMiddle({ x, y, width, height }: Box, page = { width: WIDTH, height: HEIGHT }): [number, number] {
     const unit = Math.tan(((DEGREES_WIDE / 2) * Math.PI) / 180) / (WIDTH / 2);
-    return [(x + width / 2 - WIDTH / 2) * unit, (HEIGHT / 2 - y - height / 2) * unit];
+    return [(x + width / 2 - page.width / 2) * unit, (page.height / 2 - y - height / 2) * unit];
   }
 
   /** Taps one of the menu's tiles where an eye sees it, with the head facing the menu's middle */

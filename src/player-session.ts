@@ -1,14 +1,5 @@
 import { isTagged } from "./all-videos.ts";
 import { fillScreen, giveDisplay } from "./android.ts";
-import {
-  BIGGEST_SIZE,
-  halfEdges,
-  makeBigScreen,
-  makeFisheye,
-  makeHalf,
-  SMALLEST_SIZE,
-  screenEdges,
-} from "./big-screen.ts";
 import { KindDetector } from "./detect-kind.ts";
 import { hasMotion, picturePercent, readyDisplay, setPicturePercent } from "./display.ts";
 import { doNothing } from "./do-nothing.ts";
@@ -27,12 +18,13 @@ import {
 import { phone } from "./platform.ts";
 import type { Quaternion } from "./quaternion.ts";
 import { addGetInverse, keepColours, showVideoNotPoster } from "./render-fixes.ts";
-import { KIND_LABELS, LENSES_MM } from "./menu.ts";
+import { labelOf, LENSES_MM } from "./menu.ts";
 import { throughLens } from "./optics.ts";
 import { type Resume, stayAt, takeResume } from "./resume.ts";
 import { sceneOf } from "./scenes.ts";
 import { ScreenTaps } from "./screen-taps.ts";
 import { loadSettings, setLensDistance, settings } from "./settings.ts";
+import { BIGGEST_SIZE, edgesOf, makeShape, SMALLEST_SIZE } from "./shapes.ts";
 import { storage } from "./storage.ts";
 import { TurnedPicture } from "./turned-picture.ts";
 import { VideoActions } from "./video-actions.ts";
@@ -47,7 +39,7 @@ import {
 } from "./vr-internals.ts";
 import { applyViewer, forgetChosenViewer } from "./viewers.ts";
 import { VrButton } from "./vr-button.ts";
-import type { Screening } from "./vr-kind.ts";
+import { partsOf, type Screening } from "./vr-kind.ts";
 
 type State = "idle" | "presenting" | "restarting";
 
@@ -59,18 +51,13 @@ const SETTLE_AFTER_TURNING_MS = 900;
 const MOTION_WITHIN_MS = 4000;
 
 const VR_CHOICE = ".vjs-vr-selector .vjs-menu-item:not(:last-child)";
-/** Those the library has nothing for that works in every version, so its 360° sphere is made into them */
-type Shaped = "Screen" | "180 Mono" | "180 Fisheye";
-const isShaped = (as: Screening): as is Shaped => as === "Screen" || as === "180 Mono" || as === "180 Fisheye";
-/** The library's names for them */
-const PROJECTIONS: Record<Screening, string> = {
+/** What the library has of its own, by its names. For anything else its 360° sphere is made into another shape */
+const PROJECTIONS: Partial<Record<Screening, string>> = {
   "180 LR": "180_LR",
   "360 TB": "360_TB",
   "360 Mono": "360",
-  "180 Mono": "360",
-  "180 Fisheye": "360",
-  Screen: "360",
 };
+const projectionOf = (as: Screening): string => PROJECTIONS[as] ?? "360";
 /** How long to spend on working out the kind of VR before starting. The rest is done in Cardboard mode */
 const GUESS_WITHIN_MS = 200;
 /** The video stutters as it changes, so there's longer to read what it changed to */
@@ -105,8 +92,8 @@ export class PlayerSession {
   /** Whether it's the plugin that's choosing */
   private showing = false;
   /** What the sphere's been made into, if it has */
-  private shaped?: Shaped;
-  private edges = screenEdges(16 / 9, 1);
+  private shaped?: Screening;
+  private edges = edgesOf("Screen", 16 / 9, 1);
   private screenSize = Number(storage.get(SCREEN_SIZE_KEY)) || 1;
   /** What the viewer said each scene is, from the menu in Cardboard mode */
   private readonly picked = new Map<string, Screening>();
@@ -314,7 +301,7 @@ export class PlayerSession {
     if (kind === guess) return;
     if (kind) {
       this.show(kind);
-      this.headControls.say(`Changed to ${KIND_LABELS[kind]}`, performance.now() + CHANGED_EXTRA_MS);
+      this.headControls.say(`Changed to ${labelOf(kind)}`, performance.now() + CHANGED_EXTRA_MS);
     } else if (hasMotion()) {
       this.headControls.askForKind();
     } else {
@@ -361,9 +348,9 @@ export class PlayerSession {
     // By way of the menu if it's there, so that it shows what was chosen
     const items = [...this.player.el().querySelectorAll<HTMLElement>(".vjs-vr-selector .vjs-menu-item")];
     items.find(({ textContent }) => textContent?.trim().startsWith(as))?.click();
-    this.shaped = isShaped(as) ? as : undefined;
-    if (this.starts === starts && (this.chosen() !== PROJECTIONS[as] || before !== this.shaped)) {
-      this.vr.setProjection(PROJECTIONS[as]);
+    this.shaped = PROJECTIONS[as] ? undefined : as;
+    if (this.starts === starts && (this.chosen() !== projectionOf(as) || before !== this.shaped)) {
+      this.vr.setProjection(projectionOf(as));
       this.vr.init();
     }
     this.chosenFor = this.scene();
@@ -400,10 +387,8 @@ export class PlayerSession {
     if (!shaped || !video) return;
     // Before it's loaded there's no telling. The VR player starts again once it has
     const shape = video.videoWidth / video.videoHeight || 16 / 9;
-    const isScreen = shaped === "Screen";
-    this.edges = isScreen ? screenEdges(shape, this.screenSize) : halfEdges(shape);
-    const makeIt = shaped === "180 Mono" ? makeHalf : makeFisheye;
-    if (!(isScreen ? makeBigScreen(this.vr, shape, this.screenSize) : makeIt(this.vr, shape))) {
+    this.edges = edgesOf(shaped, shape, this.screenSize);
+    if (!makeShape(this.vr, shaped, shape, this.screenSize)) {
       warnOnce("The VR library has changed, so this type of video can't be shown.");
     }
   }
@@ -532,11 +517,16 @@ export class PlayerSession {
     this.headControls.stop();
     this.keepCanvasStyle();
     // An ordinary video goes back to being one, once everything else that's leaving is done
-    if (this.shaped === "Screen") setTimeout(() => this.turnOffScreen());
+    if (this.isFlat()) setTimeout(() => this.turnOffScreen());
+  }
+
+  /** Whether it's an ordinary video, on a big screen */
+  private isFlat(): boolean {
+    return !!this.shaped && partsOf(this.shaped).shape === "Screen";
   }
 
   private turnOffScreen(): void {
-    if (this.disposed || this.shaped !== "Screen" || this.state !== "idle") return;
+    if (this.disposed || !this.isFlat() || this.state !== "idle") return;
     this.shaped = undefined;
     this.vr.setProjection("NONE");
     this.vr.init();
@@ -602,7 +592,8 @@ export class PlayerSession {
     const toCamera = (at: Quaternion) => this.tracker.camera(at);
     const now = performance.now();
     const shown = this.headControls.frame(head, toCamera, now, settings().headControls);
-    if (this.shaped && !this.headControls.busy) this.tracker.dragScreen(shown, this.edges, now);
+    if (this.shaped && partsOf(this.shaped).shape !== "360" && !this.headControls.busy)
+      this.tracker.dragScreen(shown, this.edges, now);
     const draggable = this.vr.currentProjection_?.startsWith("180") && !this.headControls.busy;
     const seen = draggable && this.display?.deviceInfo_?.getFieldOfViewLeftEye?.();
     return this.tracker.camera(shown, seen ? { up: seen.upDegrees, down: seen.downDegrees } : undefined);

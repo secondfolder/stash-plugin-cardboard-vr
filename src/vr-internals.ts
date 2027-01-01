@@ -28,6 +28,7 @@ export interface Vr {
       set(x: number, y: number, z: number, w: number): void;
     };
     updateMatrixWorld(): void;
+    layers: Layers;
   };
   scene?: Scene;
   /** What the video's drawn on. Of two, for stereo video, this is one */
@@ -56,6 +57,10 @@ export interface Vr {
 }
 
 /** The parts of three.js that are used, in either version */
+export interface Layers {
+  set(layer: number): void;
+  enable(layer: number): void;
+}
 export interface Scene {
   add(mesh: Mesh): void;
   traverse(visit: (object: { material?: { map?: unknown; needsUpdate: boolean } }) => void): void;
@@ -69,6 +74,7 @@ export interface BufferAttribute {
 export interface Geometry {
   attributes: { position: BufferAttribute; uv: BufferAttribute };
   boundingSphere: unknown;
+  clone(): Geometry;
   setIndex(index: number[]): void;
   setAttribute?(name: string, attribute: BufferAttribute): void;
   /** What it was called before r110 */
@@ -95,6 +101,7 @@ export interface Mesh {
   quaternion: { set(x: number, y: number, z: number, w: number): void };
   visible: boolean;
   renderOrder: number;
+  layers: Layers;
   frustumCulled: boolean;
 }
 

@@ -2,8 +2,10 @@ import { type Icon, ICONS, type IconName } from "./icons.ts";
 import {
   type Box,
   CARD_NAME,
+  isKinds,
+  stareBoxOf,
+  sizeOf,
   clock,
-  HEIGHT,
   hasTimeline,
   headingsOf,
   isAside,
@@ -12,16 +14,16 @@ import {
   type Page,
   TIMELINE,
   type Tile,
-  titleOf,
   WIDTH,
 } from "./menu.ts";
 import type { SpriteSheet } from "./scenes.ts";
-import type { Screening } from "./vr-kind.ts";
+import { eyesOf, partsOf, type Screening } from "./vr-kind.ts";
 
 const FONT = "-apple-system, sans-serif";
 const TILE = "rgb(28 34 40 / 92%)";
 const TILE_LOOKED_AT = "rgb(56 104 168 / 96%)";
 /** It can be over the tiles */
+const BUTTON = "rgb(255 255 255 / 16%)";
 const PREVIEW = "rgb(12 16 20)";
 /** Unlike the line for where it is, and seen on both parts of the timeline */
 const MARKER = "#ffc73a";
@@ -105,8 +107,8 @@ function frameAt(
   const frame = sprites?.frames.findLast(({ from }) => from <= time);
   if (!sprites || !frame) return undefined;
   const { x, y, width, height } = frame;
-  const wide = screening === "180 LR" ? width / 2 : width;
-  return { image: sprites.image, x, y, width: wide, height: screening === "360 TB" ? height / 2 : height };
+  const { part } = eyesOf(screening ? partsOf(screening).layout : "Mono");
+  return { image: sprites.image, x, y, width: width * part.x, height: height * part.y };
 }
 
 /**
@@ -190,7 +192,17 @@ function drawProgress(context: CanvasRenderingContext2D, tile: Tile, progress: n
   // Rows have their words where it would be
   const height = tile.row ? 8 : BAR.height;
   const round = tile.leaves && tile.width === tile.height;
-  const margin = tile.row ? 8 : tile.card ? CARD_NAME + 10 : round ? 24 : tile.leaves ? 12 : BAR.margin;
+  const margin = tile.row
+    ? 8
+    : tile.preview
+      ? 14
+      : tile.card
+        ? CARD_NAME + 10
+        : round
+          ? 24
+          : tile.leaves
+            ? 12
+            : BAR.margin;
   const inset = tile.card ? 14 : tile.leaves ? 50 : margin;
   const start = tile.row ? 155 : inset;
   const width = tile.width - start - inset;
@@ -256,6 +268,8 @@ function drawCover(
   box: Box,
   radius: number,
   picture: HTMLCanvasElement | undefined,
+  /** Whether to leave space around it, rather than cut off what doesn't fit */
+  whole = false,
 ): void {
   context.save();
   roundedBox(context, box, radius);
@@ -263,7 +277,8 @@ function drawCover(
   context.fillStyle = PREVIEW;
   context.fillRect(box.x, box.y, box.width, box.height);
   if (picture) {
-    const scale = Math.max(box.width / picture.width, box.height / picture.height);
+    const scales = [box.width / picture.width, box.height / picture.height];
+    const scale = whole ? Math.min(...scales) : Math.max(...scales);
     const [width, height] = [picture.width * scale, picture.height * scale];
     context.drawImage(picture, box.x + (box.width - width) / 2, box.y + (box.height - height) / 2, width, height);
   }
@@ -292,6 +307,29 @@ function drawCard(context: CanvasRenderingContext2D, tile: Tile, picture: HTMLCa
   context.font = `600 28px ${FONT}`;
   const name = shorten(context, tile.label, tile.width - 30);
   text(context, name, tile.x + tile.width / 2, tile.y + tile.height - CARD_NAME / 2 + 1, 28);
+}
+
+/** What the video would look like, which can be looked at without choosing it. Its name below is a button for that */
+function drawPreview(
+  context: CanvasRenderingContext2D,
+  tile: Tile,
+  lookedAt: boolean,
+  progress: number,
+  picture: HTMLCanvasElement | undefined,
+): void {
+  const inset = 6;
+  const button = stareBoxOf(tile);
+  const inside = { x: tile.x + inset, width: tile.width - 2 * inset };
+  const box = { ...inside, y: tile.y + inset, height: button.y - tile.y - inset };
+  drawCover(context, box, 18, picture, tile.preview === "original");
+  const name = { ...inside, y: button.y + inset, height: button.height - 2 * inset };
+  if (!tile.disabled) {
+    context.fillStyle = lookedAt ? TILE_LOOKED_AT : BUTTON;
+    roundedBox(context, name, 18);
+    context.fill();
+  }
+  text(context, tile.label, name.x + name.width / 2, name.y + name.height / 2 - (lookedAt ? 8 : 0), 56);
+  if (lookedAt) drawProgress(context, tile, progress);
 }
 
 /** How far through a list it is, beside it */
@@ -367,10 +405,9 @@ export function drawMenu(
   coverOf?: (tile: Tile) => HTMLCanvasElement | undefined,
   scrolled?: Scrolled,
 ): void {
-  context.clearRect(0, 0, WIDTH, HEIGHT);
-  const title = titleOf(page);
-  if (title) drawMiddle(context, title, 40);
-  for (const { words, y } of headingsOf(page)) heading(context, words, y);
+  const { width: pageWidth, height: pageHeight } = sizeOf(page);
+  context.clearRect(0, 0, pageWidth, pageHeight);
+  for (const { words, y } of headingsOf(page)) heading(context, words, pageWidth / 2, y, isKinds(page) ? 56 : 28);
   for (const tile of tiles) {
     context.save();
     if (tile.within) {
@@ -393,13 +430,14 @@ export function drawMenu(
 }
 
 /** Over the video, so it has something behind it */
-function heading(context: CanvasRenderingContext2D, words: string, y: number): void {
-  context.font = `600 28px ${FONT}`;
+function heading(context: CanvasRenderingContext2D, words: string, x: number, y: number, size: number): void {
+  context.font = `600 ${size}px ${FONT}`;
   const width = context.measureText(words).width + 50;
+  const height = size + 10;
   context.fillStyle = TILE;
-  roundedBox(context, { x: (WIDTH - width) / 2, y: y - 19, width, height: 38 }, 19);
+  roundedBox(context, { x: x - width / 2, y: y - height / 2, width, height }, height / 2);
   context.fill();
-  text(context, words, WIDTH / 2, y + 1, 28);
+  text(context, words, x, y + 1, size);
 }
 
 function drawTile(
@@ -410,7 +448,7 @@ function drawTile(
   coverOf?: (tile: Tile) => HTMLCanvasElement | undefined,
 ): void {
   if (tile.leaves) return drawLeaving(context, tile, lookedAt, progress);
-  context.fillStyle = lookedAt ? TILE_LOOKED_AT : TILE;
+  context.fillStyle = lookedAt && !tile.preview ? TILE_LOOKED_AT : TILE;
   roundedBox(context, tile, 24);
   context.fill();
   if (tile.selected) {
@@ -418,6 +456,7 @@ function drawTile(
     context.lineWidth = 6;
     context.stroke();
   }
+  if (tile.preview) return drawPreview(context, tile, lookedAt, progress, coverOf?.(tile));
   const [x, y] = [tile.x + tile.width / 2, tile.y + tile.height / 2];
   const colour = tile.disabled ? DISABLED : "white";
   if (tile.row || tile.card) {

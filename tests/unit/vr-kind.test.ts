@@ -26,7 +26,7 @@ describe("working out the kind of VR", () => {
   it("takes one picture that isn't the shape for all round to be half of it", () => {
     expect(kindOf(scenery, { ...VIDEO, width: 1920, height: 1080 })).toBe("180 Mono");
     expect(kindOf(() => 0, { ...VIDEO, name: "trip_180_mono.mp4" })).toBe("180 Mono");
-    expect(kindOf(() => 0, { ...VIDEO, name: "trip_fisheye190_mono.mp4" })).toBe("180 Fisheye");
+    expect(kindOf(() => 0, { ...VIDEO, name: "trip_fisheye190_mono.mp4" })).toBe("Fisheye Mono");
   });
 
   it("puts a video that isn't tagged as VR on a big screen", () => {

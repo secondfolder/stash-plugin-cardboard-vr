@@ -1,5 +1,5 @@
 import { DEGREES, forward, type Quaternion } from "./quaternion.ts";
-import type { Screening } from "./vr-kind.ts";
+import { eyesOf, partsOf, type Screening, type Shape } from "./vr-kind.ts";
 
 const PX_PER_DEGREE = 4;
 /** What's within this far of the middle of the view is what it's about, in degrees */
@@ -127,13 +127,15 @@ export type Measured = {
   ms: number;
 };
 
-/** Where in the video each eye's picture is, as parts of the whole, and how many degrees of the view it covers */
-const EYES: Partial<
-  Record<Screening, { wide: number; right: { x: number; y: number }; part: { x: number; y: number } }>
-> = {
-  "180 LR": { wide: 180, right: { x: 0.5, y: 0 }, part: { x: 0.5, y: 1 } },
-  "360 TB": { wide: 360, right: { x: 0, y: 0.5 }, part: { x: 1, y: 0.5 } },
-};
+/** How many degrees of the view each eye's picture covers. In the middle, a fisheye lens's is much like any other */
+const DEGREES_ACROSS: Partial<Record<Shape, number>> = { "180": 180, Fisheye: 190, "360": 360 };
+
+/** Undefined if the video isn't 3D, or is on a screen, which is somewhere else */
+function eyesIn(screening: Screening | undefined) {
+  const { shape, layout } = partsOf(screening ?? "Screen");
+  const wide = DEGREES_ACROSS[shape];
+  return wide && layout !== "Mono" ? { wide, ...eyesOf(layout) } : undefined;
+}
 
 /**
  * Measures how near what's in the middle of the view seems, in the frame that's showing.
@@ -145,7 +147,7 @@ export function measure(
   screening: Screening | undefined,
   camera: Quaternion,
 ): Measured | undefined {
-  const eyes = screening && EYES[screening];
+  const eyes = eyesIn(screening);
   const { videoWidth, videoHeight } = video;
   if (!eyes || !videoWidth || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return undefined;
   const startedAt = performance.now();
@@ -279,7 +281,7 @@ export class MenuDepth {
   }
 
   private canMeasure({ video, screening }: Looking): boolean {
-    return !!video && !!screening && screening in EYES;
+    return !!video && !!eyesIn(screening);
   }
 
   private look({ video, screening, camera }: Looking, now: number): number | undefined {
@@ -295,7 +297,8 @@ export class MenuDepth {
   private settleOn(apart: number | undefined, { screening, eyesApart }: Looking): void {
     this.apart = apart;
     this.nearest = apart === undefined ? undefined : distanceFor(apart, eyesApart);
-    if (apart === undefined) this.matched = screening === "Screen" ? IN_FRONT_OF_SCREEN : USUAL;
+    const isScreen = !!screening && partsOf(screening).shape === "Screen";
+    if (apart === undefined) this.matched = isScreen ? IN_FRONT_OF_SCREEN : USUAL;
     else this.matched = within(CLOSEST, distanceFor(apart + IN_FRONT, eyesApart), FURTHEST);
   }
   private nearest?: number;

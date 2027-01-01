@@ -33,7 +33,10 @@ export class Panel {
   }
   private readonly scale: number;
 
-  /** @param degrees How wide it looks */
+  /**
+   * @param degrees How wide it looks
+   * @param detail How many pixels there really are for each one that's drawn on, across and down
+   */
   constructor(
     parts: ThreeParts,
     vr: Vr,
@@ -41,12 +44,14 @@ export class Panel {
     readonly height: number,
     degrees: number,
     order: number,
+    detail = 1,
   ) {
     const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
+    canvas.width = Math.round(width * detail);
+    canvas.height = Math.round(height * detail);
     const context = canvas.getContext("2d");
     if (!context) throw new Error("There's no canvas to draw the menu on");
+    context.scale(detail, detail);
     this.context = context;
     this.scale = (2 * DISTANCE * Math.tan((degrees / 2) * DEGREES)) / width;
     const [x, y] = [(width / 2) * this.scale, (height / 2) * this.scale];
@@ -62,6 +67,14 @@ export class Panel {
     this.from = camera;
     this.below = below;
     this.hang(camera);
+  }
+
+  /** Goes where another one is */
+  replace(other: Panel): void {
+    this.from = other.from;
+    this.below = other.below;
+    this.away = other.away;
+    this.hang(other.put);
   }
 
   /** Turns it about the middle of where the camera was, by so much more than when it was put there */

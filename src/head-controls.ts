@@ -16,6 +16,9 @@ import {
   DEGREES_WIDE,
   type Fit,
   HEIGHT,
+  isKinds,
+  sizeOf,
+  stareBoxOf,
   hasTimeline,
   isAside,
   LIST,
@@ -32,6 +35,7 @@ import {
 } from "./menu.ts";
 import { aboutScreen } from "./page-chrome.ts";
 import { Panel } from "./panel.ts";
+import { Previews } from "./previews.ts";
 import { angleBetween, DEGREES, multiply, type Quaternion } from "./quaternion.ts";
 import { Queue } from "./queue.ts";
 import { type Push, type Range, Scroller } from "./scroller.ts";
@@ -111,6 +115,8 @@ const PROGRESS_STEPS = 24;
  * far side of a close menu is cut off as the head turns away from it
  */
 const NEAR = 0.02;
+/** The wide menu has more in it than can be seen at that size, and it all goes to the GPU each time it's drawn */
+const WIDE_DETAIL = 0.75;
 const POINTER_PX = 96;
 const NOTE_DEGREES = 52;
 /** The note's timeline is drawn again for each one */
@@ -119,7 +125,15 @@ const PLAYED_STEPS = 400;
 /** A place on the timeline, from 0 to 1, and the marker that's there */
 type Aim = { part: number; marker?: MarkerGroup };
 
-type Panels = { menu: Panel; pointer: Panel; note: Panel; dimmer: Dimmer; spinner: Spinner };
+type Panels = {
+  /** Whichever of the two is being used */
+  menu: Panel;
+  menus: { usual: Panel; wide: Panel };
+  pointer: Panel;
+  note: Panel;
+  dimmer: Dimmer;
+  spinner: Spinner;
+};
 
 /** Controls the video by moving the head: flicks to skip, and a menu worked by staring */
 export class HeadControls {
@@ -162,6 +176,7 @@ export class HeadControls {
   private readonly queue = new Queue();
   private readonly browse = new Browse();
   private readonly covers = new Covers();
+  private readonly previews = new Previews();
   private readonly scrollers = { queue: new Scroller(), browse: new Scroller() };
   /** The button for scrolling that's being looked at */
   private scrolling?: { direction: 1 | -1; edge: number };
@@ -195,8 +210,16 @@ export class HeadControls {
     this.depth.forget();
     const parts = findParts(vr);
     if (!parts) return warnOnce("The VR library has changed, so there are no head controls.");
+    const wide = sizeOf("kind");
+    const perPixel = Math.tan((DEGREES_WIDE / 2) * DEGREES) / WIDTH;
+    const wideDegrees = (2 * Math.atan(perPixel * wide.width)) / DEGREES;
+    const menus = {
+      usual: new Panel(parts, vr, WIDTH, HEIGHT, DEGREES_WIDE, 10),
+      wide: new Panel(parts, vr, wide.width, wide.height, wideDegrees, 10, WIDE_DETAIL),
+    };
     this.panels = {
-      menu: new Panel(parts, vr, WIDTH, HEIGHT, DEGREES_WIDE, 10),
+      menus,
+      menu: menus.usual,
       note: new Panel(parts, vr, NOTE.width, NOTE.height + NOTE.timeline, NOTE_DEGREES, 11),
       pointer: new Panel(parts, vr, POINTER_PX, POINTER_PX, 3.5, 12),
       dimmer: new Dimmer(parts, vr, 9),
@@ -228,6 +251,7 @@ export class HeadControls {
     this.view.release();
     this.stopScrolling();
     this.covers.clear();
+    this.previews.clear();
     // What was skipped is part of it, rather than for after it's gone
     if (isAside(this.page)) this.note = undefined;
     this.page = undefined;
@@ -412,7 +436,14 @@ export class HeadControls {
     this.stareAfresh();
     this.drawn = "";
     if (!this.panels) return;
-    this.panels.menu.visible = true;
+    const { menu: before, menus } = this.panels;
+    const menu = isKinds(page) ? menus.wide : menus.usual;
+    if (menu !== before) {
+      menu.replace(before);
+      before.visible = false;
+      this.panels.menu = menu;
+    }
+    menu.visible = true;
     this.panels.pointer.visible = !isAside(page);
   }
 
@@ -548,13 +579,14 @@ export class HeadControls {
       screening,
     });
     const pointedAt = at && tileAt(tiles, at.x, at.y);
-    const tile = pointedAt?.disabled ? undefined : pointedAt;
+    const aimedAt = pointedAt?.disabled ? undefined : pointedAt;
+    const tile = at && aimedAt && at.y >= stareBoxOf(aimedAt).y ? aimedAt : undefined;
     const said = this.note && now <= this.note.until ? this.note.words : undefined;
     const fitted = fit && `Lenses ${fit.lensesMm} mm apart, picture ${fit.picturePercent}%`;
     const screen = page === "more" && isTestBuild() ? `Screen ${aboutScreen()}` : undefined;
     const title = page === "browse" ? this.browseSays : isAside(page) ? undefined : this.actions.title;
     const middle = said ?? fitted ?? screen ?? title;
-    if (tapped) return this.choose(panels.menu.lookedAt(tapped), tiles, tile, camera);
+    if (tapped) return this.choose(panels.menu.lookedAt(tapped), tiles, aimedAt, camera);
     const aim = at && hasTimeline(page) ? this.aimAt(at.x, at.y) : undefined;
     const part = aim?.part;
     if (isAside(page)) {
@@ -571,23 +603,26 @@ export class HeadControls {
     const [time, duration] = [player.currentTime(), player.duration() || 0];
 
     // Not by its label: Pause becomes Play once chosen, and staring on would choose that too
+    const isBrowsed = tile?.card && !tile.preview;
     const scrolls = tile?.action.do === "scroll";
     const onTile = this.stare.look(
       scrolls ? undefined : tile && JSON.stringify(tile.action),
       now,
       tile?.repeats,
-      tile?.card ? CARD_STARE_MS : STARE_MS,
+      isBrowsed ? CARD_STARE_MS : STARE_MS,
     );
-    const stared = tile?.card
-      ? Math.max(0, onTile.progress - CARD_SEEMS_FROM) / (1 - CARD_SEEMS_FROM)
-      : onTile.progress;
+    const stared = isBrowsed ? Math.max(0, onTile.progress - CARD_SEEMS_FROM) / (1 - CARD_SEEMS_FROM) : onTile.progress;
     // It's still what's scrolling, though the view's stopped just past it
     const { scrolling } = this;
     const lit =
       (this.stopped &&
         tiles.find(({ action }) => action.do === "scroll" && action.direction === scrolling?.direction)) ||
       tile;
-    const coverOf = ({ picture, vr }: Tile) => (picture ? this.covers.get(picture, vr) : undefined);
+    if (isKinds(page)) this.previews.frame(this.actions.video, now);
+    const coverOf = ({ picture, vr, preview }: Tile) => {
+      if (preview) return this.previews.get(preview);
+      return picture ? this.covers.get(picture, vr) : undefined;
+    };
     const onTime = this.timeStare.look(part, now);
     const progress = Math.round(stared * PROGRESS_STEPS) / PROGRESS_STEPS;
     const drawing = JSON.stringify([
@@ -603,6 +638,7 @@ export class HeadControls {
       !!this.actions.sprites,
       !!markerFrame,
       middle,
+      isKinds(page) && this.previews.version,
       // Each is drawn once it's loaded
       list && tiles.map((each) => !!coverOf(each)),
     ]);
@@ -654,7 +690,8 @@ export class HeadControls {
     if (tile) return this.act(tile.action, camera);
     // It's as if there was no menu
     if (isAside(this.page)) return this.open("main", this.head, camera);
-    if (!at || at.x < 0 || at.x > WIDTH || at.y < 0 || at.y > HEIGHT) this.close();
+    const { width, height } = sizeOf(this.page ?? "main");
+    if (!at || at.x < 0 || at.x > width || at.y < 0 || at.y > height) this.close();
   }
 
   /** What's there on the timeline, if that's where it is */
@@ -687,7 +724,8 @@ export class HeadControls {
   }
 
   private lookedAway(at: { x: number; y: number } | undefined, now: number): boolean {
-    const near = at && at.x > -AWAY && at.x < WIDTH + AWAY && at.y > -AWAY && at.y < HEIGHT + AWAY;
+    const { width, height } = sizeOf(this.page ?? "main");
+    const near = at && at.x > -AWAY && at.x < width + AWAY && at.y > -AWAY && at.y < height + AWAY;
     if (near) this.awaySince = undefined;
     else this.awaySince ??= now;
     return this.awaySince !== undefined && now - this.awaySince > LOOKED_AWAY_MS;
@@ -785,9 +823,14 @@ export class HeadControls {
       case "exit":
         this.close();
         return showing.exit();
-      case "show":
-        this.close();
-        return showing.show(action.as);
+      case "show": {
+        // It stays, to see whether that was right. But the VR player may start again, which closes it
+        const { openedFrom } = this;
+        const facing = this.menuFacing(camera);
+        showing.show(action.as);
+        this.open("kind", openedFrom, facing);
+        return;
+      }
       case "wind":
         // Or the speed it was winding at would be taken for the normal one
         this.gamepad.stop();

@@ -100,6 +100,7 @@ test("makes the big screen bigger and smaller, and remembers it", { tag: "@once"
   await cardboard.tapTile("left", "kind", "Big screen");
   await cardboard.poll(() => cardboard.showingOwnCanvas()).toBe(true);
   await cardboard.poll(size).toBe(80);
+  await cardboard.tapTile("left", "kind", "Close menu");
 
   await cardboard.tap(0.3, 0.3);
   await cardboard.tapTile("left", "main", "More");

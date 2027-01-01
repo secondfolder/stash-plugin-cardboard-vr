@@ -1,7 +1,7 @@
 import type { Found, Show, Sort, Wanted } from "./browse.ts";
 import type { IconName } from "./icons.ts";
 import type { Queued } from "./queue.ts";
-import type { Screening } from "./vr-kind.ts";
+import { type Layout, partsOf, type Screening, type Shape, screeningOf } from "./vr-kind.ts";
 
 /** What can be done from the menu */
 export type Action =
@@ -64,6 +64,8 @@ export type Tile = Box & {
   row?: boolean;
   /** Its picture fills it instead, with its words below that */
   card?: boolean;
+  /** What its picture is of, if that's the video that's playing */
+  preview?: Preview;
   /** Whether the picture's of a VR video */
   vr?: boolean;
   /** In the corner of its picture */
@@ -73,6 +75,9 @@ export type Tile = Box & {
   /** For getting out of the page, so it looks nothing like the others */
   leaves?: boolean;
 };
+
+/** The video as it is, or what an eye would see of it */
+export type Preview = "original" | Screening;
 
 /** What the menu shows depends on */
 export type Status = {
@@ -107,23 +112,13 @@ export type Fit = { lensesMm: number; picturePercent: number };
 export const LENSES_MM = { least: 45, most: 80, step: 1 };
 export const PICTURE_PERCENT = { least: 70, most: 130, step: 2 };
 
-export const KIND_LABELS: Record<Screening, string> = {
-  "180 LR": "180° 3D",
-  "360 TB": "360° 3D",
-  "360 Mono": "360°",
-  "180 Mono": "180°",
-  "180 Fisheye": "Fisheye",
-  Screen: "Big screen",
-};
+const SHAPES: Record<Shape, string> = { "180": "180°", Fisheye: "Fisheye", "360": "360°", Screen: "Big screen" };
+const LAYOUTS: Record<Layout, string> = { Mono: "Same for both", LR: "Side by side", TB: "Top and bottom" };
 
-const KIND_ICONS: Record<Screening, IconName> = {
-  "180 LR": "half3d",
-  "360 TB": "sphere3d",
-  "360 Mono": "sphere",
-  "180 Mono": "half",
-  "180 Fisheye": "fisheye",
-  Screen: "screen",
-};
+export function labelOf(screening: Screening): string {
+  const { shape, layout } = partsOf(screening);
+  return SHAPES[shape] + (layout === "Mono" ? "" : " 3D");
+}
 
 export const WIDTH = 1280;
 export const HEIGHT = 976;
@@ -207,11 +202,6 @@ export const hasTimeline = (page: Page): boolean => page === "main" || page === 
 /** Whether the video's still what's being watched, so that flicks and nods do what they do without a menu */
 export const isAside = (page: Page | undefined): boolean => page === "skipped" || page === "kept";
 
-export function titleOf(page: Page): string | undefined {
-  if (page === "unsure") return "Couldn't recognise the type. What is it?";
-  return page === "kind" ? "What type of video is it?" : undefined;
-}
-
 /** What's on each page. Fast / rewind has a button of its own for leaving, and the rest can be closed */
 export function tilesFor(page: Page, status: Status): Tile[] {
   const choices = choicesFor(page, status);
@@ -228,10 +218,17 @@ export function tilesFor(page: Page, status: Status): Tile[] {
     icon: "close",
     action: { do: "close" },
   };
-  if (page !== "timeline") return [...back, ...choices, close];
-  // Side by side, out of the way of the video
-  const aside = (LEAVING.width + GAP) / 2;
-  return [...back.map((tile) => ({ ...tile, x: tile.x - aside, y: LOWEST })), { ...close, x: close.x + aside }];
+  if (page !== "timeline" && !isKinds(page)) return [...back, ...choices, close];
+  // Side by side, out of the way of the video or the pictures
+  const aside = back.length ? (LEAVING.width + GAP) / 2 : 0;
+  const y = isKinds(page) ? KINDS.leaving : LOWEST;
+  // They're placed for the usual width
+  const across = (sizeOf(page).width - WIDTH) / 2;
+  return [
+    ...choices,
+    ...back.map((tile) => ({ ...tile, x: tile.x + across - aside, y })),
+    { ...close, x: close.x + across + aside, y },
+  ];
 }
 
 /** The ways out of a list's page, and what else there is to do there */
@@ -289,10 +286,64 @@ const FILTER = { top: EDGE, heading: 46, height: 104, gap: 16 };
 const filterRow = (i: number) => FILTER.top + i * (FILTER.heading + FILTER.height + FILTER.gap);
 
 /** Above rows of tiles, in the middle of the menu's width */
-export const headingsOf = (page: Page): { words: string; y: number }[] =>
-  page === "filter"
+export function headingsOf(page: Page): { words: string; y: number }[] {
+  if (isKinds(page)) {
+    const question =
+      page === "unsure"
+        ? "Couldn't recognise the type. Look at the name of the right one"
+        : "Look at the name of the one that looks right";
+    return [
+      { words: question, y: KINDS.shapes - 50 },
+      { words: "What each eye sees", y: KINDS.layouts - 50 },
+    ];
+  }
+  return page === "filter"
     ? ["Show", "Sort by", "Only"].map((words, i) => ({ words, y: filterRow(i) + FILTER.heading / 2 }))
     : [];
+}
+
+/** An object's keys that are numbers would come first */
+const ORDER: Shape[] = ["180", "Fisheye", "360", "Screen"];
+
+const KINDS = { original: 6, shapes: 510, layouts: 1014, leaving: 1440, height: 1546, width: 524, picture: 294 };
+/** How high the name under a preview is */
+const PREVIEW_NAME = 110;
+
+/** What to stare at to choose a tile. A preview can be looked at for as long as it takes, so it's only the name of it */
+export const stareBoxOf = ({ preview, x, y, width, height }: Tile): Box =>
+  preview ? { x, y: y + height - PREVIEW_NAME, width, height: PREVIEW_NAME } : { x, y, width, height };
+
+/** How big a page is. Its pixels look as big on any of them. Previews need more room, and the head turned a little */
+export const sizeOf = (page: Page): { width: number; height: number } =>
+  isKinds(page) ? { width: 4 * (KINDS.width + GAP) + GAP, height: KINDS.height } : { width: WIDTH, height: HEIGHT };
+
+/** Whether it's for choosing the type of video */
+export const isKinds = (page: Page | undefined): boolean => page === "kind" || page === "unsure";
+
+/** The video as it is, what it'd look like in each shape, and then with each way of there being a picture for each eye */
+function kindTiles(now: Screening): Tile[] {
+  const { shape, layout } = partsOf(now);
+  const box = (i: number, across: number, y: number): Box => {
+    const { width, picture } = KINDS;
+    const left = (sizeOf("kind").width - across * (width + GAP) + GAP) / 2;
+    return { x: left + i * (width + GAP), y, width, height: picture + PREVIEW_NAME + 6 };
+  };
+  const show = (as: Screening, label: string, selected: boolean) => {
+    return { label, selected, action: { do: "show", as }, card: true, preview: as } as const;
+  };
+  return [
+    { ...box(0, 1, KINDS.original), ...show(now, "Unchanged", false), disabled: true, preview: "original" },
+    ...ORDER.map((each, i) => {
+      // Few films that aren't VR are 3D
+      const as = screeningOf(each, each === "Screen" && shape !== "Screen" ? "Mono" : layout);
+      return { ...box(i, ORDER.length, KINDS.shapes), ...show(as, SHAPES[each], each === shape) };
+    }),
+    ...(Object.keys(LAYOUTS) as Layout[]).map((each, i, { length }) => ({
+      ...box(i, length, KINDS.layouts),
+      ...show(screeningOf(shape, each), LAYOUTS[each], each === layout),
+    })),
+  ];
+}
 
 /** Above the rest, for trying out how far away the menu should be */
 function depthTiles(words: string): Tile[] {
@@ -346,7 +397,7 @@ function choicesFor(page: Page, status: Status): Tile[] {
     return status.depth === undefined ? rows : [...rows, ...depthTiles(status.depth)];
   }
   if (page === "more") {
-    const flat = screening === "Screen";
+    const flat = !!screening && partsOf(screening).shape === "Screen";
     return place(
       [
         { label: "Browse", icon: "browse", action: { do: "open", page: "browse" } },
@@ -453,18 +504,7 @@ function choicesFor(page: Page, status: Status): Tile[] {
       ],
     );
   }
-  if (page === "kind" || page === "unsure") {
-    const show = (as: Screening): Item => ({
-      label: KIND_LABELS[as],
-      icon: KIND_ICONS[as],
-      action: { do: "show", as },
-      selected: as === screening,
-    });
-    return place(
-      [show("180 LR"), show("360 TB"), show("Screen")],
-      [show("180 Mono"), show("180 Fisheye"), show("360 Mono")],
-    );
-  }
+  if (isKinds(page)) return kindTiles(screening ?? "180 LR");
   if (page === "timeline" || isAside(page)) return [];
   const done = { x: WIDTH / 2 - 180, y: HEIGHT - EDGE - GAP - 130, width: 360, height: 130 };
   return [{ ...done, label: "Done", action: { do: "close" } }];

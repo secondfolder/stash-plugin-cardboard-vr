@@ -369,8 +369,16 @@ test("shows an ordinary video on a big screen, chosen by staring at the menu", a
   await cardboard.stareAt("main", "More");
   await cardboard.stareAt("more", "Video type");
   await cardboard.page.screenshot({ path: info.outputPath("kind.png") });
+  // Its picture's only for looking at. It's above the name
+  const middle: [number, number] = [-36, 3];
+  await cardboard.moveHead({ to: middle, ms: 500 }, { to: middle, ms: 2500 });
+  expect(await cardboard.showingOwnCanvas()).toBe(true);
+  expect(await cardboard.page.evaluate(() => window.player.vr().currentProjection_)).toBe("180_LR");
+  await cardboard.page.screenshot({ path: info.outputPath("looking.png") });
   await cardboard.stareAt("kind", "Big screen");
   await cardboard.poll(() => cardboard.showingOwnCanvas()).toBe(true);
+  // It stays, in case that wasn't the right one
+  await cardboard.stareAt("kind", "Close menu");
   await cardboard.moveHead({ to: [0, 0], ms: 300 });
   // Both halves of the video, in each eye
   await cardboard.poll(() => cardboard.colours(0.2, 0.3, 0.7, 0.8)).toEqual(["red", "blue", "red", "blue"]);
@@ -924,7 +932,13 @@ test("shows half a sphere with one picture, when that's chosen", async ({ cardbo
   await cardboard.tapTile("left", "more", "Video type");
   await page.screenshot({ path: info.outputPath("types.png") });
   await cardboard.tapTile("left", "kind", "180°");
+  await cardboard.wait(300);
+  // It was 180° already, for each eye
+  await cardboard.tapTile("left", "kind", "Same for both");
   await cardboard.poll(() => page.evaluate(() => window.player.vr().currentProjection_)).toBe("360");
+  await cardboard.wait(300);
+  await page.screenshot({ path: info.outputPath("mono-types.png") });
+  await cardboard.tapTile("left", "kind", "Close menu");
   await cardboard.poll(acrossBothEyes).toEqual(["red", "blue", "red", "blue"]);
   await page.screenshot({ path: info.outputPath("half.png") });
   await cardboard.moveHead({ to: [0, 0], ms: 300 });
@@ -933,8 +947,23 @@ test("shows half a sphere with one picture, when that's chosen", async ({ cardbo
   await cardboard.tapTile("left", "more", "Video type");
   await cardboard.tapTile("left", "kind", "Fisheye");
   await cardboard.wait(300);
+  await cardboard.tapTile("left", "kind", "Close menu");
   await cardboard.poll(acrossBothEyes).toEqual(["red", "blue", "red", "blue"]);
   await page.screenshot({ path: info.outputPath("fisheye.png") });
+
+  // And with a picture for each eye, which the library has no fisheye or big screen for. Its left half is red
+  for (const shape of ["Fisheye", "Big screen"]) {
+    await cardboard.tap(0.3, 0.3);
+    await cardboard.tapTile("left", "main", "More");
+    await cardboard.tapTile("left", "more", "Video type");
+    await cardboard.tapTile("left", "kind", shape);
+    await cardboard.wait(300);
+    await cardboard.tapTile("left", "kind", "Side by side");
+    await cardboard.wait(300);
+    await cardboard.tapTile("left", "kind", "Close menu");
+    await cardboard.poll(acrossBothEyes).toEqual(["red", "red", "blue", "blue"]);
+    await page.screenshot({ path: info.outputPath(`${shape} side by side.png`) });
+  }
   expect(cardboard.errors).toEqual([]);
 });
 

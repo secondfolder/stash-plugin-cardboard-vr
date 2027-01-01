@@ -4,6 +4,7 @@ import {
   CARD_PITCH,
   clock,
   HEIGHT,
+  sizeOf,
   LIST,
   type Page,
   QUEUE_PITCH,
@@ -55,7 +56,9 @@ describe("the menu", () => {
         return { ...tile, y, height: Math.min(tile.y + tile.height, within.y + within.height) - y };
       });
       for (const a of tiles) {
-        expect(a.x >= 0 && a.y >= 0 && a.x + a.width <= WIDTH && a.y + a.height <= HEIGHT).toBe(true);
+        expect(
+          a.x >= 0 && a.y >= 0 && a.x + a.width <= sizeOf(page).width && a.y + a.height <= sizeOf(page).height,
+        ).toBe(true);
         const over = tiles.filter(
           (b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height,
         );
@@ -72,7 +75,7 @@ describe("the menu", () => {
         for (const top of new Set(all.map(({ y }) => y))) {
           const tiles = all.filter(({ y }) => y === top);
           const right = Math.max(...tiles.map(({ x, width }) => x + width));
-          expect(Math.min(...tiles.map(({ x }) => x))).toBeCloseTo(WIDTH - right);
+          expect(Math.min(...tiles.map(({ x }) => x))).toBeCloseTo(sizeOf(page).width - right);
         }
       }
     }
@@ -80,7 +83,8 @@ describe("the menu", () => {
 
   it("has nothing in the middle, where it's looked at as it opens", () => {
     for (const page of ["main", "more", "display", "kind"] as const) {
-      expect(tileAt(tilesFor(page, STATUS), WIDTH / 2, HEIGHT / 2)).toBeUndefined();
+      const { width, height } = sizeOf(page);
+      expect(tileAt(tilesFor(page, STATUS), width / 2, height / 2)).toBeUndefined();
     }
   });
 

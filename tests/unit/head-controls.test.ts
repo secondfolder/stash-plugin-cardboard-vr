@@ -18,6 +18,7 @@ vi.mock("../../src/panel.ts", () => ({
   Panel: class {
     context = new Proxy({}, { get: () => () => undefined, set: () => true });
     place() {}
+    replace() {}
     spin() {}
     drawn() {}
     distanceAt = () => 1;

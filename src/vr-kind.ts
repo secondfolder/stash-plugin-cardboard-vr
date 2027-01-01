@@ -1,7 +1,25 @@
-/** The kinds of VR that Stash's menu offers, as it names them, and two more with one picture for both eyes */
-export type Kind = "180 LR" | "360 TB" | "360 Mono" | "180 Mono" | "180 Fisheye";
-/** How to show a video: as a kind of VR, or an ordinary one on a big screen */
-export type Screening = Kind | "Screen";
+/** What the picture goes around: half or all of a sphere, half of one by way of a fisheye lens, or a big flat screen */
+export type Shape = "180" | "Fisheye" | "360" | "Screen";
+/** Whether both eyes see all of it, or the left one sees its left half, or its top */
+export type Layout = "Mono" | "LR" | "TB";
+/** How to show a video as VR. "180 LR", "360 TB" and "360 Mono" are what Stash calls the ones its menu offers */
+export type Kind = `${Exclude<Shape, "Screen">} ${Layout}`;
+/** How to show a video: as a kind of VR, or an ordinary one on a big screen, which can also be 3D */
+export type Screening = Kind | "Screen" | "Screen LR" | "Screen TB";
+
+export function partsOf(screening: Screening): { shape: Shape; layout: Layout } {
+  const [shape, layout = "Mono"] = screening.split(" ") as [Shape, Layout?];
+  return { shape, layout };
+}
+
+export const screeningOf = (shape: Shape, layout: Layout): Screening =>
+  shape === "Screen" ? (layout === "Mono" ? "Screen" : `Screen ${layout}`) : `${shape} ${layout}`;
+
+/** How much of a picture each eye sees, and where the right one's starts, as parts of it from its top left */
+export function eyesOf(layout: Layout): { part: { x: number; y: number }; right: { x: number; y: number } } {
+  const [lr, tb] = [layout === "LR", layout === "TB"];
+  return { part: { x: lr ? 0.5 : 1, y: tb ? 0.5 : 1 }, right: { x: lr ? 0.5 : 0, y: tb ? 0.5 : 0 } };
+}
 
 /** A picture in shades of grey, row by row */
 export type Picture = { pixels: ArrayLike<number>; width: number; height: number };
@@ -98,7 +116,7 @@ function kindFromName(name: string, allRound: boolean): Kind | undefined {
   const topBottom = says("tb|3dv") || says("OU", "");
   if (!sideBySide && !topBottom && says("360") && (allRound || says("mono"))) return "360 Mono";
   if (!sideBySide && !topBottom && says("180") && says("mono")) return "180 Mono";
-  if (!topBottom && says("fisheye\\d*") && says("mono")) return "180 Fisheye";
+  if (!topBottom && says("fisheye\\d*") && says("mono")) return "Fisheye Mono";
   if (sideBySide === topBottom) return undefined;
   return sideBySide ? "180 LR" : "360 TB";
 }
