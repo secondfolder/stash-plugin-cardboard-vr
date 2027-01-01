@@ -410,16 +410,17 @@ test("rewinds and goes forward by looking to the side", async ({ cardboard }, in
   // The view stays where it was
   expect((await cardboard.cameraFacing()).left).toBe(0);
   await cardboard.page.screenshot({ path: info.outputPath("wind.png") });
+  // It goes on winding until the head's back in the middle
+  await cardboard.moveHead({ to: [0, 0], ms: 300 });
   const furthest = await time();
   expect(furthest - started).toBeGreaterThan(4);
-  await cardboard.moveHead({ to: [0, 0], ms: 300 }, { to: [22, 0], ms: 300 }, { to: [22, 0], ms: 1200 });
+  await cardboard.moveHead({ to: [22, 0], ms: 300 }, { to: [22, 0], ms: 1200 });
   expect(await time()).toBeLessThan(furthest - 2);
   await cardboard.moveHead({ to: [0, 0], ms: 300 }, { to: [0, 0], ms: 500 });
   await cardboard.flick(0, 20);
   expect(await cardboard.page.evaluate(() => window.player.paused())).toBe(false);
   await cardboard.moveHead({ to: [20, 0], ms: 900 });
-  // The last of the movement may not have been drawn yet
-  await expect.poll(async () => (await cardboard.cameraFacing()).left).toBe(20);
+  expect((await cardboard.cameraFacing()).left).toBe(20);
   expect(cardboard.errors).toEqual([]);
 });
 

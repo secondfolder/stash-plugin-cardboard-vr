@@ -77,6 +77,21 @@ export async function poseAsIphone(page: Page, platform = "iPhone"): Promise<voi
       return playing;
     };
   });
+  await page.addInitScript(() => {
+    // No frame takes longer than this by the page's clock. A busy computer can take so long over one that a whole flick
+    // would go by unseen. The head's movements and the plugin both go by this clock, so they slow down together instead
+    const LONGEST_FRAME_MS = 50;
+    const real = performance.now.bind(performance);
+    let frameAt = real();
+    let shown = frameAt;
+    performance.now = () => shown + Math.min(LONGEST_FRAME_MS, real() - frameAt);
+    const tick = () => {
+      shown = performance.now();
+      frameAt = real();
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
   await page.addInitScript((platform) => {
     Object.defineProperty(navigator, "platform", { get: () => platform, configurable: true });
     // iPhones have neither WebXR nor fullscreen for page elements. With them, the libraries take other paths.
@@ -274,6 +289,8 @@ export class CardboardPage {
             up = startUp + (to[1] - startUp) * eased;
           }
         }
+        // For the last of it to be drawn, which the library may do either before or after this in each frame
+        for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame);
       },
       { from: this.head, path },
     );
@@ -284,7 +301,7 @@ export class CardboardPage {
   async wearHeadset(): Promise<void> {
     await this.turnHead(0);
     this.head = [0, 0];
-    await this.page.waitForTimeout(1400);
+    await this.keepStill(1400);
   }
 
   /** Spins the phone anticlockwise about the way it faces, which is straight ahead */
