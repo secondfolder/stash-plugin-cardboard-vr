@@ -28,6 +28,8 @@ const PAUSE_MS = 120;
 const REST_MS = 250;
 /** Speeds are measured over this long, as single steps are uneven */
 const SPEED_MS = 45;
+/** A movement started from where the head was last still, unless it had been moving slowly for longer than this */
+const STARTED_MS = 200;
 
 type Sample = { head: Quaternion; at: number };
 
@@ -46,6 +48,8 @@ type Attempt = {
  */
 export class FlickDetector {
   private recent: Sample[] = [];
+  /** When the head was last still. Frames can be far enough apart for a movement to be well under way once it's fast */
+  private rest?: Sample;
   /** Oldest first. Turning round could be the middle of a flick or the start of another, so both are followed */
   private attempts: Attempt[] = [];
   /** Whether it's slowed down since the last of them started */
@@ -60,6 +64,7 @@ export class FlickDetector {
     const before = this.recent[0];
     if (!before || at === before.at) return undefined;
     const speed = angleBetween(before.head, head) / DEGREES / ((at - before.at) / 1000);
+    if (speed < STILL / 2) this.rest = before;
 
     if (this.settling) {
       if (speed < STILL && at > this.restUntil) this.settling = false;
@@ -68,7 +73,9 @@ export class FlickDetector {
     if (speed < STILL / 2) this.slowed = true;
     if (speed >= NOD.fast && this.slowed) {
       this.slowed = false;
-      this.attempts.push({ from: before, furthest: { left: 0, up: 0, size: 0 }, fastest: 0 });
+      const { head: start } = this.rest && before.at - this.rest.at <= STARTED_MS ? this.rest : before;
+      // Timed from when it got fast, or looking somewhere slowly would be given up on in time to miss a flick after it
+      this.attempts.push({ from: { head: start, at: before.at }, furthest: { left: 0, up: 0, size: 0 }, fastest: 0 });
     }
 
     const unfinished: Attempt[] = [];

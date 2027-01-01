@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { type Flick, FlickDetector } from "../../src/flick.ts";
-import { aboutX, aboutY, DEGREES, multiply, type Quaternion } from "../../src/quaternion.ts";
+import { aboutX, aboutY, DEGREES, multiply, offsetFrom, type Quaternion } from "../../src/quaternion.ts";
+
+const eased = (part: number) => (1 - Math.cos(Math.PI * part)) / 2;
 
 /** Moves through [left, up] places in degrees, taking so many ms for each, easing in and out as a head does */
 function flicksIn(path: { to: [number, number]; ms: number }[], posture: Quaternion = [0, 0, 0, 1]): Flick[] {
@@ -11,7 +13,7 @@ function flicksIn(path: { to: [number, number]; ms: number }[], posture: Quatern
   for (const { to, ms } of path) {
     const steps = Math.round(ms / 16);
     for (let i = 1; i <= steps; i++) {
-      const part = (1 - Math.cos((Math.PI * i) / steps)) / 2;
+      const part = eased(i / steps);
       const [left, up] = [from[0] + (to[0] - from[0]) * part, from[1] + (to[1] - from[1]) * part];
       at += 16;
       const head = multiply(posture, multiply(aboutY(left * DEGREES), aboutX(up * DEGREES)));
@@ -53,6 +55,21 @@ describe("flicks of the head", () => {
 
   it("works lying on your back", () => {
     expect(flicksIn([still, ...flick(25), still], aboutX(85 * DEGREES))).toEqual(["left"]);
+  });
+
+  it("tells where the head was before, however far apart the frames are", () => {
+    const nod = (ms: number) => (ms < 0 || ms > 360 ? 0 : -20 * eased(ms / 180));
+    for (const frame of [16, 33, 60, 90]) {
+      for (let first = 0; first < frame; first += 4) {
+        const detector = new FlickDetector();
+        let from: Quaternion | undefined;
+        for (let at = first - 10 * frame; at < 600; at += frame) {
+          from ??= detector.add(aboutX(nod(at) * DEGREES), at)?.from;
+        }
+        expect(from).toBeDefined();
+        expect(Math.abs(offsetFrom([0, 0, 0, 1], from ?? [0, 0, 0, 1]).up)).toBeLessThan(1);
+      }
+    }
   });
 
   it("counts one that comes back too far once", () => {
