@@ -20,6 +20,8 @@ export interface Vr {
     /** Nothing closer than this is drawn, in metres */
     near: number;
     matrixWorld: Matrix4;
+    /** The library's controls swing it around a place a metre ahead, which takes it out of the middle */
+    position: { x: number; y: number; z: number; set(x: number, y: number, z: number): void };
     quaternion: {
       x: number;
       y: number;

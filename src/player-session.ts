@@ -579,18 +579,35 @@ export class PlayerSession {
     if (!controls || this.ourControls.has(controls)) return;
     this.ourControls.add(controls);
     const update = controls.update;
+    // Everything in Cardboard mode is placed around the middle, so that's where the camera has to be. The library's
+    // controls go by where they left it, so it's put back there for them
+    let left: [number, number, number] | undefined;
+    const toMiddle = () => {
+      if (!camera) return;
+      const { x, y, z } = camera.position;
+      left ??= [x, y, z];
+      camera.position.set(0, 0, 0);
+      camera.updateMatrixWorld();
+    };
+    const putBack = () => {
+      if (left) camera?.position.set(...left);
+      left = undefined;
+    };
     controls.update = () => {
       const facing = this.state === "idle" ? undefined : this.cameraOrientation();
       if (!facing || !camera) {
+        putBack();
         update.call(controls);
+        if (this.state === "idle") return;
+        toMiddle();
         const { x, y, z, w } = camera?.quaternion ?? { x: 0, y: 0, z: 0, w: 1 };
-        if (this.state !== "idle") this.headControls.frameWithoutHead([x, y, z, w], performance.now());
+        this.headControls.frameWithoutHead([x, y, z, w], performance.now());
         return;
       }
       // Otherwise the view jumps by however far the head has moved, when these controls take over again
       delete controls.lastAngle_;
       camera.quaternion.set(...facing);
-      camera.updateMatrixWorld();
+      toMiddle();
     };
   }
 

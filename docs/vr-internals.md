@@ -42,6 +42,7 @@ Stash plays VR with [videojs-vr](https://github.com/blaineam/videojs-vr), which 
 ## Following the head
 
 - **The library's own controls** turn the camera half as far again as the head, stop before a 180° video's edges and ignore leaning. So in Cardboard mode the plugin replaces `controls3d.update`, which is a new object each time the VR player starts. Out of Cardboard mode they work as usual.
+- **They also move the camera.** They swing it around a place a metre ahead, so turning the view in the page takes it out of the middle, by up to 2 m. What's far away looks the same, but the menu doesn't. So in Cardboard mode the camera's kept in the middle, and put back for the page.
 - **`controls3d.lastAngle_`** is the angle they compare the next one with. If it's kept while they're not in use, the view jumps when they take over again.
 - **Where the head is** comes from the display's `poseSensor_`, which predicts a little ahead. It gives an answer even when it has had no motion, so the plugin ignores it until there's been a real `devicemotion` event.
 - **Motion access** can only be asked for from a tap, and the library never asks. A listener added before it's given works afterwards.

@@ -157,6 +157,50 @@ test("follows the head, and starts with the video straight ahead", async ({ card
   expect(cardboard.errors).toEqual([]);
 });
 
+test("has the menu in front of the viewer after the view's been moved in the page", async ({ cardboard }, info) => {
+  const { page } = cardboard;
+  const camera = () =>
+    page.evaluate(() => {
+      type Place = { x: number; y: number; z: number };
+      const { position, quaternion } = window.player.vr().camera as unknown as Record<"position" | "quaternion", Place>;
+      const rounded = ({ x, y, z }: Place) => [x, y, z].map((part) => Math.round(part * 100) / 100 + 0);
+      return { at: rounded(position), facing: rounded(quaternion) };
+    });
+  await cardboard.open();
+  await cardboard.chooseAndEnter("360");
+  await cardboard.wearHeadset();
+  await cardboard.pressCardboardButton();
+  await cardboard.poll(() => cardboard.presenting()).toBe(false);
+  await cardboard.wait(500);
+
+  const box = await page.locator(".video-js canvas").first().boundingBox();
+  if (!box) throw new Error("There's no picture to drag");
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  for (const part of [0.1, 0.2, 0.3]) await page.mouse.move(x + box.width * part, y + box.height * part);
+  await page.mouse.up();
+  await cardboard.wait(300);
+  const moved = await camera();
+  expect(Math.hypot(...moved.at)).toBeGreaterThan(0.3);
+
+  await cardboard.enter();
+  await cardboard.wearHeadset();
+  await cardboard.tap(0.3, 0.3);
+  await cardboard.wait(300);
+  expect((await camera()).at).toEqual([0, 0, 0]);
+  await page.screenshot({ path: info.outputPath("menu.png") });
+  await cardboard.stareAt("main", "Pause");
+  expect(await page.evaluate(() => window.player.paused())).toBe(true);
+
+  await cardboard.pressCardboardButton();
+  await cardboard.poll(() => cardboard.presenting()).toBe(false);
+  await cardboard.wait(300);
+  // As it was left in the page
+  expect((await camera()).at).toEqual(moved.at);
+  expect(cardboard.errors).toEqual([]);
+});
+
 test("drags a 180° video by its edge, and not a 360° one", async ({ cardboard }) => {
   await cardboard.open();
   await cardboard.chooseAndEnter("180_LR");
