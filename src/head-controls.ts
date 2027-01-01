@@ -493,7 +493,7 @@ export class HeadControls {
     }
     const names = aim?.marker?.names.join(", ");
     const frameAddress = aim?.marker?.picture;
-    const picture = frameAddress ? this.covers.frame(frameAddress, screening) : undefined;
+    const markerFrame = frameAddress ? this.covers.frame(frameAddress, screening) : undefined;
     const markers = this.markerParts();
     const [time, duration] = [player.currentTime(), player.duration() || 0];
 
@@ -528,7 +528,7 @@ export class HeadControls {
       Math.floor(time),
       duration,
       !!this.actions.sprites,
-      !!picture,
+      !!markerFrame,
       middle,
       // Each is drawn once it's loaded
       list && tiles.map((each) => !!coverOf(each)),
@@ -541,7 +541,7 @@ export class HeadControls {
         page,
         tiles,
         lit,
-        { time, duration, lookedAt: part, markers, names, sprites, picture, screening },
+        { time, duration, lookedAt: part, markers, names, sprites, picture: markerFrame, screening },
         progress,
         middle,
         coverOf,

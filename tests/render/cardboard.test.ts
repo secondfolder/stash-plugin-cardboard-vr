@@ -945,3 +945,98 @@ test("has a control for the menu's distance in test builds", async ({ cardboard 
   expect(await menuDistance(page)).toBeCloseTo(1.5 / 1.1);
   expect(cardboard.errors).toEqual([]);
 });
+
+test("shows what's at each place on the timeline, and a marker's own picture if there is one", async ({
+  cardboard,
+}, info) => {
+  const { page } = cardboard;
+  await cardboard.open();
+  await cardboard.chooseAndEnter("360");
+  const plain = (width: number, height: number, colour: [number, number, number]) => {
+    const image = new PNG({ width, height });
+    for (let i = 0; i < width * height; i++) image.data.set([...colour, 255], i * 4);
+    return PNG.sync.write(image);
+  };
+  await page.route("**/sprite.jpg", (route) =>
+    route.fulfill({ contentType: "image/png", body: plain(160, 90, [0, 200, 0]) }),
+  );
+  await page.route("**/sprite.vtt", (route) =>
+    route.fulfill({ body: "WEBVTT\n\n00:00:00.000 --> 01:00:00.000\nsprite.jpg#xywh=0,0,160,90\n" }),
+  );
+  // What it is doesn't matter to the browser. Stash's stand-in for one it hasn't made is the only PNG
+  await page.route("**/marker/*", (route) => {
+    const made = route.request().url().endsWith("/1");
+    const colour: [number, number, number] = made ? [200, 200, 0] : [200, 0, 200];
+    return route.fulfill({ contentType: made ? "image/jpeg" : "image/png", body: plain(320, 180, colour) });
+  });
+  await page.route("**/graphql", (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          findScene: {
+            id: "1",
+            files: [],
+            paths: { sprite: "/sprite.jpg", vtt: "/sprite.vtt" },
+            scene_markers: [
+              { seconds: 1800, title: "Stars", screenshot: "/marker/1" },
+              { seconds: 2700, title: "Sunset", screenshot: "/marker/2" },
+            ],
+          },
+        },
+      },
+    }),
+  );
+  await page.evaluate(() => {
+    const video = document.querySelector("video") as HTMLVideoElement;
+    Object.defineProperty(video, "currentSrc", { value: `${location.origin}/scene/1/stream` });
+    Object.assign(window.player, { duration: () => 3600, currentTime: () => 600 });
+  });
+  await cardboard.wearHeadset();
+  await cardboard.untilAnswered("scene_markers", () => cardboard.tap(0.3, 0.3));
+  /** How many of the left eye's pixels are this colour, out of a thousand */
+  const shown = async (red: number, green: number, blue: number) => {
+    const { data, width, height } = PNG.sync.read(await page.screenshot());
+    let found = 0;
+    for (let i = 0; i < width * height; i++) {
+      if (i % width > width / 2) continue;
+      const near = (at: number, wanted: number) => Math.abs((data[i * 4 + at] ?? 0) - wanted) < 12;
+      if (near(0, red) && near(1, green) && near(2, blue)) found++;
+    }
+    return (found / (width * height)) * 2000;
+  };
+  const has = { hasMarkers: true, nextMarker: true };
+  // The one in the middle has its own, and the next only has Stash's stand-in, so it's the closest small frame
+  await cardboard.stareAt("main", "Timeline", has, 600);
+  await page.screenshot({ path: info.outputPath("own.png") });
+  expect(await shown(200, 200, 0)).toBeGreaterThan(5);
+  expect(await shown(0, 200, 0)).toBe(0);
+  const { left, up } = await cardboard.cameraFacing();
+  const quarter = (Math.atan((860 / 4 / 640) * Math.tan(Math.PI / 6)) * 180) / Math.PI;
+  await cardboard.moveHead({ to: [left - quarter, up], ms: 400 }, { to: [left - quarter, up], ms: 600 });
+  await page.screenshot({ path: info.outputPath("sprite.png") });
+  expect(await shown(0, 200, 0)).toBeGreaterThan(5);
+  expect(await shown(200, 0, 200)).toBe(0);
+  expect(cardboard.errors).toEqual([]);
+});
+
+test("shows where the viewer's looking once they move after skipping, until the timeline goes", async ({
+  cardboard,
+}, info) => {
+  await inLongVideo(cardboard);
+  const pointing = () =>
+    cardboard.page.evaluate(() => {
+      type Hung = { renderOrder: number; visible: boolean };
+      const { scene } = window.player.vr() as unknown as { scene: { children: Hung[] } };
+      return scene.children.find(({ renderOrder }) => renderOrder === 12)?.visible;
+    });
+  await cardboard.flick(-25);
+  expect(await pointing()).toBe(false);
+  await cardboard.moveHead({ to: [6, 0], ms: 400 });
+  expect(await pointing()).toBe(true);
+  await cardboard.page.screenshot({ path: info.outputPath("pointing.png") });
+  await cardboard.moveHead({ to: [0, 0], ms: 400 });
+  expect(await pointing()).toBe(true);
+  await cardboard.keepStill(3000);
+  expect(await pointing()).toBe(false);
+  expect(cardboard.errors).toEqual([]);
+});
