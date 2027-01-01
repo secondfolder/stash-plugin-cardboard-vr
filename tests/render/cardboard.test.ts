@@ -844,13 +844,13 @@ test(
     await cardboard.tapTile("left", "more", "Queue", { hasQueue: true });
     await cardboard.page.screenshot({ path: info.outputPath("queue.png") });
     // The middle stays still, to choose from
-    await cardboard.moveHead({ to: [0, -8], ms: 300 }, { to: [0, -8], ms: 300 });
-    expect((await cardboard.cameraFacing()).up).toBe(-8);
+    await cardboard.moveHead({ to: [0, -17], ms: 300 }, { to: [0, -17], ms: 300 });
+    expect((await cardboard.cameraFacing()).up).toBe(-17);
 
-    await cardboard.moveHead({ to: [0, -25], ms: 600 }, { to: [0, -25], ms: 3000 });
+    await cardboard.moveHead({ to: [0, -38], ms: 600 }, { to: [0, -38], ms: 3000 });
     const { up } = await cardboard.cameraFacing();
-    expect(up).toBeLessThan(-12);
-    expect(up).toBeGreaterThan(-17);
+    expect(up).toBeLessThan(-20);
+    expect(up).toBeGreaterThan(-24);
     await cardboard.page.screenshot({ path: info.outputPath("scrolling.png") });
 
     await cardboard.moveHead({ to: [0, 0], ms: 500 }, { to: [0, 0], ms: 400 });

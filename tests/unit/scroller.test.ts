@@ -8,9 +8,9 @@ function run(scroller: Scroller, beyond: number, from: number, ms: number, range
 
 describe("scrolling", () => {
   it("leaves the middle of the list still", () => {
-    for (const up of [-9, -4, 0, 8]) expect(beyondBand(up)).toBeCloseTo(0);
-    expect(beyondBand(14)).toBe(5);
-    expect(beyondBand(-14)).toBe(-5);
+    for (const up of [-18, -4, 0, 17]) expect(beyondBand(up)).toBeCloseTo(0);
+    expect(beyondBand(23)).toBe(5);
+    expect(beyondBand(-23)).toBe(-5);
     expect(scrollSpeed(0)).toBeCloseTo(0);
   });
 
@@ -26,7 +26,7 @@ describe("scrolling", () => {
     expect(viewBeyond(0.1)).toBeCloseTo(0.1, 2);
     const moves = [0, 5, 10, 15, 20].map((beyond) => viewBeyond(beyond + 1) - viewBeyond(beyond));
     for (let i = 1; i < moves.length; i++) expect(moves[i]).toBeLessThan(moves[i - 1] ?? 0);
-    expect(viewBeyond(-40)).toBeCloseTo(-7, 0);
+    expect(viewBeyond(-40)).toBeCloseTo(-5, 0);
   });
 
   it("stops at once, and goes no further than the ends", () => {

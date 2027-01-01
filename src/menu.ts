@@ -143,7 +143,7 @@ export const TIMELINE: Box = { x: (WIDTH - 860) / 2, y: HEIGHT - 202, width: 860
 const TIMELINE_REACH = 45;
 
 /** Lists go on up and down for as far as can be seen. The ways out are at the sides, as looking up and down scrolls */
-const LIST_HEIGHT = 2300;
+const LIST_HEIGHT = 3000;
 export const LIST: Box = { x: 190, y: 0, width: 900, height: LIST_HEIGHT };
 const LIST_MIDDLE = LIST_HEIGHT / 2;
 const SIDE = { width: 160, height: 160 };

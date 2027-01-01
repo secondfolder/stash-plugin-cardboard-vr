@@ -6,10 +6,10 @@ const CURVE = 1.7;
 /** No more than this goes by between frames, so that it doesn't jump after the page has been busy */
 const LONGEST_FRAME_MS = 100;
 
-/** Looking no further up or down than this from the middle of a list, in degrees, leaves it still. It's about a row high */
-const BAND = 9;
+/** Looking no further up or down than this from the middle of a list, in degrees, leaves it still. It's about two rows of Browse high */
+const BAND = 18;
 /** How much further the view goes than that, however far the head does */
-const GIVES = 7;
+const GIVES = 5;
 
 /** The least and the most that a list can be scrolled, in pixels */
 export type Range = { from: number; to: number };
