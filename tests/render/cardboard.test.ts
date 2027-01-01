@@ -647,7 +647,7 @@ async function inLongVideo(cardboard: CardboardPage): Promise<() => Promise<numb
   return () => cardboard.page.evaluate(() => window.player.currentTime());
 }
 /** The timeline's this much higher than in the menu after skipping */
-const HIGHER = 5;
+const HIGHER = 8;
 
 test("shows the timeline for a while after skipping", { tag: "@once" }, async ({ cardboard }, info) => {
   const time = await inLongVideo(cardboard);
@@ -832,7 +832,7 @@ async function addQueue({ page }: CardboardPage, count: number): Promise<void> {
 }
 
 test(
-  "scrolls the queue by looking at a button, and faster past it with the view stopped",
+  "scrolls the queue by looking below its middle, which the view follows only so far",
   { tag: "@once" },
   async ({ cardboard }, info) => {
     await cardboard.open();
@@ -842,20 +842,18 @@ test(
     await cardboard.tap(0.3, 0.3);
     await cardboard.tapTile("left", "main", "More");
     await cardboard.tapTile("left", "more", "Queue", { hasQueue: true });
-    const queue = { items: [], offset: 0, up: false, down: true };
-    // The list has hardly moved by the time it's been looked at for as long as other buttons take
-    await cardboard.stareAt("queue", "Down", { queue }, 800);
+    await cardboard.page.screenshot({ path: info.outputPath("queue.png") });
+    // The middle stays still, to choose from
+    await cardboard.moveHead({ to: [0, -8], ms: 300 }, { to: [0, -8], ms: 300 });
+    expect((await cardboard.cameraFacing()).up).toBe(-8);
+
+    await cardboard.moveHead({ to: [0, -25], ms: 600 }, { to: [0, -25], ms: 3000 });
+    const { up } = await cardboard.cameraFacing();
+    expect(up).toBeLessThan(-12);
+    expect(up).toBeGreaterThan(-17);
     await cardboard.page.screenshot({ path: info.outputPath("scrolling.png") });
 
-    const onButton = (await cardboard.cameraFacing()).up;
-    await cardboard.moveHead({ to: [0, onButton - 20], ms: 600 }, { to: [0, onButton - 20], ms: 3000 });
-    const stopped = (await cardboard.cameraFacing()).up;
-    expect(stopped).toBeLessThan(onButton);
-    expect(stopped).toBeGreaterThan(onButton - 6);
-    await cardboard.page.screenshot({ path: info.outputPath("stopped.png") });
-
-    // Back up past the button, where the view goes with the head again. What's in the middle is now far down the list
-    await cardboard.moveHead({ to: [0, 0], ms: 700 }, { to: [0, 0], ms: 400 });
+    await cardboard.moveHead({ to: [0, 0], ms: 500 }, { to: [0, 0], ms: 400 });
     expect((await cardboard.cameraFacing()).up).toBe(0);
     await cardboard.page.screenshot({ path: info.outputPath("after.png") });
     await cardboard.keepStill(1000);
@@ -863,7 +861,7 @@ test(
     // It may have stopped with the gap between two of them in the middle
     if (!(await numberChosen())) await cardboard.moveHead({ to: [0, 2], ms: 200 }, { to: [0, 2], ms: 1300 });
     const chosen = await numberChosen();
-    expect(chosen).toBeGreaterThan(40);
+    expect(chosen).toBeGreaterThan(30);
     expect(chosen).toBeLessThan(120);
     expect(cardboard.errors).toEqual([]);
   },
@@ -912,7 +910,7 @@ test("browses videos, and chooses one by staring at it for longer", { tag: "@onc
   await page.screenshot({ path: info.outputPath("browse.png") });
 
   const items = [1, 2, 3, 4].map((id) => ({ id: `${id}`, title: `Video ${id}`, vr: true }));
-  const browse = { items, from: 0, offset: 0, up: false, down: true };
+  const browse = { items, from: 0, offset: 0 };
   await cardboard.stareAt("browse", "Video 2", { browse }, 1400);
   expect(new URL(page.url()).pathname).toBe("/");
   await page.screenshot({ path: info.outputPath("staring.png") });

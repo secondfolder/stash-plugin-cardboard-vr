@@ -15,12 +15,14 @@ import {
   clock,
   type Fit,
   isKinds,
+  isList,
+  rowsSeen,
+  GAP,
   sizeOf,
   stareBoxOf,
   hasTimeline,
   isAside,
   LIST,
-  lengthOf,
   type Page,
   QUEUE_PITCH,
   Stare,
@@ -33,9 +35,9 @@ import {
 import { aboutScreen } from "./page-chrome.ts";
 import { Panel } from "./panel.ts";
 import { Previews } from "./previews.ts";
-import { angleBetween, DEGREES, multiply, type Quaternion } from "./quaternion.ts";
+import { aboutX, angleBetween, DEGREES, multiply, type Quaternion, rollBetween } from "./quaternion.ts";
 import { Queue } from "./queue.ts";
-import { type Push, type Range, Scroller } from "./scroller.ts";
+import { beyondBand, type Range, Scroller, viewBeyond } from "./scroller.ts";
 import { Spin } from "./spin.ts";
 import { Spinner } from "./spinner.ts";
 import { StillView, turnFrom } from "./still-view.ts";
@@ -70,14 +72,14 @@ const MARKER_REACH = 0.015;
 /** Videos' pictures are there to be looked at, so choosing one takes longer, and doesn't seem to have begun for a while */
 const CARD_STARE_MS = 2200;
 const CARD_SEEMS_FROM = 0.3;
-/** Turning this far to the side while the view's stopped for scrolling is looking away */
-const TURNED_AWAY = 30;
 /** How many of the queue are loaded beyond those that are seen */
 const QUEUE_AHEAD = 6;
 const LOOKED_AWAY_MS = 700;
 /** How far past the menu's edges counts as looking away, in its pixels. About 9° */
 const AWAY = 200;
 const NOTE_MS = 1000;
+/** How quickly the view goes back to where the head is after a list */
+const BACK_MS = 120;
 /** What's chosen from the menu may take some reading, such as markers' names */
 const RESULT_MS = 3000;
 /** These say what's just been done in their middle, where the title is, as a note would be over their buttons */
@@ -114,6 +116,7 @@ const PROGRESS_STEPS = 24;
 const NEAR = 0.02;
 /** The wide menu has more in it than can be seen at that size, and it all goes to the GPU each time it's drawn */
 const WIDE_DETAIL = 0.75;
+const LIST_DETAIL = 0.85;
 const POINTER_PX = 96;
 const NOTE_DEGREES = 56;
 /** The note's timeline is drawn again for each one */
@@ -123,9 +126,10 @@ const PLAYED_STEPS = 400;
 type Aim = { part: number; marker?: MarkerGroup };
 
 type Panels = {
-  /** Whichever of the two is being used */
+  /** Whichever is being used */
   menu: Panel;
-  menus: { usual: Panel; wide: Panel };
+  /** The one for a page. They're big, so each is made once it's needed */
+  menuFor(page: Page): Panel;
   pointer: Panel;
   note: Panel;
   dimmer: Dimmer;
@@ -175,10 +179,13 @@ export class HeadControls {
   private readonly covers = new Covers();
   private readonly previews = new Previews();
   private readonly scrollers = { queue: new Scroller(), browse: new Scroller() };
-  /** The button for scrolling that's being looked at */
-  private scrolling?: { direction: 1 | -1; edge: number };
-  /** Set once that's been looked past, which stops the view: where the head was then */
-  private stopped?: Quaternion;
+  /** How many degrees above or below a list's still part is being looked at */
+  private beyond = 0;
+  /** How much less far up the view is than the head, for that. Also in degrees */
+  private short = 0;
+  private shortAt = 0;
+  /** Where the menu was before a list was put where the viewer was looking, to go back to */
+  private beforeList?: Quaternion;
   /** Whether to ask for the video's type as soon as the menu can be opened */
   private unsure = false;
   private readonly gamepad: GamepadControls;
@@ -203,18 +210,23 @@ export class HeadControls {
   attach(vr: Vr): void {
     this.close();
     this.view.reset();
+    this.short = 0;
     this.panels = undefined;
     this.depth.forget();
     const parts = findParts(vr);
     if (!parts) return warnOnce("The VR library has changed, so there are no head controls.");
-    const [usual, wide] = [sizeOf("main"), sizeOf("kind")];
-    const menus = {
-      usual: new Panel(parts, vr, usual.width, usual.height, usual.degrees, 10),
-      wide: new Panel(parts, vr, wide.width, wide.height, wide.degrees, 10, WIDE_DETAIL),
+    const menus = new Map<string, Panel>();
+    const menuFor = (page: Page) => {
+      const { width, height, degrees } = sizeOf(page);
+      const size = `${width} ${height}`;
+      const detail = isList(page) ? LIST_DETAIL : isKinds(page) ? WIDE_DETAIL : 1;
+      const menu = menus.get(size) ?? new Panel(parts, vr, width, height, degrees, 10, detail);
+      menus.set(size, menu);
+      return menu;
     };
     this.panels = {
-      menus,
-      menu: menus.usual,
+      menuFor,
+      menu: menuFor("main"),
       note: new Panel(parts, vr, NOTE.width, NOTE.height + NOTE.timeline, NOTE_DEGREES, 11),
       pointer: new Panel(parts, vr, POINTER_PX, POINTER_PX, 3.5, 12),
       dimmer: new Dimmer(parts, vr, 9),
@@ -231,7 +243,7 @@ export class HeadControls {
   /** Whether the head is being used for this, so looking around shouldn't also drag the video */
   get busy(): boolean {
     if (this.page === "kept") return performance.now() - this.aimedAt < GLANCED_MS;
-    return this.page !== undefined || this.view.active || this.depthTest !== undefined;
+    return this.page !== undefined || this.view.active || this.short !== 0 || this.depthTest !== undefined;
   }
 
   /** The screen's been tapped. Opens the menu, or chooses what's there */
@@ -244,12 +256,12 @@ export class HeadControls {
     this.winder = undefined;
     this.depthTest = undefined;
     this.view.release();
-    this.stopScrolling();
     this.covers.clear();
     this.previews.clear();
     // What was skipped is part of it, rather than for after it's gone
     if (isAside(this.page)) this.note = undefined;
     this.page = undefined;
+    this.beforeList = undefined;
     if (!this.panels) return;
     this.panels.menu.visible = false;
     this.panels.pointer.visible = false;
@@ -264,7 +276,7 @@ export class HeadControls {
   frame(head: Quaternion, toCamera: (head: Quaternion) => Quaternion, now: number, flicks: boolean): Quaternion {
     if (!this.panels) return head;
     this.head = head;
-    const seen = this.view.look(head, now);
+    const seen = this.steady(this.view.look(head, now), toCamera, now);
     const camera = toCamera(seen);
     const isCovered = !!this.page && !isAside(this.page) && this.page !== "wind";
     this.panels.spinner.frame(this.actions.video, isCovered, camera, this.depth.now, now);
@@ -297,7 +309,7 @@ export class HeadControls {
     this.tapped = undefined;
     if (this.page === "wind") this.wind(head, now);
     if (tapped && !this.page) this.open("main", head, camera);
-    else if (this.page) this.look(camera, now, toCamera(head), tapped && multiply(camera, tapped));
+    else if (this.page) this.look(camera, now, tapped && multiply(camera, tapped));
     this.gamepad.frame(now);
     this.showNote(camera, now);
     this.panels.dimmer.frame(DIMMED.includes(this.page), camera, now);
@@ -425,14 +437,13 @@ export class HeadControls {
   }
 
   private turnTo(page: Page): void {
-    this.stopScrolling();
     this.page = page;
     // Whatever's now under the pointer wasn't what was chosen
     this.stareAfresh();
     this.drawn = "";
     if (!this.panels) return;
-    const { menu: before, menus } = this.panels;
-    const menu = isKinds(page) ? menus.wide : menus.usual;
+    const { menu: before } = this.panels;
+    const menu = this.panels.menuFor(page);
     if (menu !== before) {
       menu.replace(before);
       before.visible = false;
@@ -441,6 +452,34 @@ export class HeadControls {
     menu.visible = true;
     this.panels.pointer.visible = !isAside(page);
   }
+
+  /** Lists go where the viewer's looking, or they'd start scrolling straight away */
+  private centre(page: Page, camera: Quaternion): void {
+    const { menu } = this.panels ?? {};
+    if (!menu) return;
+    if (isList(page)) {
+      this.beforeList ??= menu.placedFrom;
+      menu.place(camera);
+      this.spin = new Spin(this.head);
+    } else if (this.beforeList && page !== "filter") {
+      menu.place(this.beforeList);
+      this.beforeList = undefined;
+    }
+  }
+
+  /**
+   * How far the menu has to be turned to be level. That's as the viewer sees it, and not with the ground: one that's above
+   * them would look tilted from its sides, as a sign does
+   */
+  private tilt(camera: Quaternion): number {
+    if (this.levelWithRoom) return this.spin.since(this.head);
+    const from = this.panels?.menu.placedFrom;
+    this.tilted = (from && rollBetween(from, camera)) ?? this.tilted;
+    return this.tilted;
+  }
+  private tilted = 0;
+  /** How it was before, for comparing them */
+  private levelWithRoom = false;
 
   private wind(head: Quaternion, now: number): void {
     const { left, up } = turnFrom(this.openedFrom, head);
@@ -462,72 +501,41 @@ export class HeadControls {
     else this.say(`${Math.round(Math.abs(speed))}×   ${times}`, now, speed > 0 ? "forward" : "rewind", played);
   }
 
-  private stopScrolling(): void {
-    this.scrolling = undefined;
-    if (this.stopped) this.view.release();
-    this.stopped = undefined;
-  }
-
   /** What's in a list, where it's been scrolled to, and how far that can go */
   private list(page: "queue" | "browse", now: number): { shows: Partial<Status>; range: Range } {
     const { offset } = this.scrollers[page];
-    const canGo = (within: Range) => ({ up: offset > within.from + 1, down: offset < within.to - 1 });
-    const bottom = offset + LIST.height;
     if (page === "queue") {
-      const [top, end] = [Math.floor(offset / QUEUE_PITCH) + 1, Math.ceil(bottom / QUEUE_PITCH)];
-      const near = this.queue.between(top - QUEUE_AHEAD, end + QUEUE_AHEAD, now);
-      const items = near.filter(({ number }) => number >= top && number <= end);
+      const { from, to } = rowsSeen(QUEUE_PITCH, offset);
+      const near = this.queue.between(from + 1 - QUEUE_AHEAD, to + QUEUE_AHEAD, now);
+      const items = near.filter(({ number }) => number > from && number <= to);
       const { first, last } = this.queue.known(now);
-      const range = { from: (first - 1) * QUEUE_PITCH, to: lengthOf(page, last) - LIST.height };
-      return { shows: { queue: { items, offset, ...canGo(range) } }, range };
+      const range = { from: (first - 1) * QUEUE_PITCH, to: (last - 1) * QUEUE_PITCH };
+      return { shows: { queue: { items, offset } }, range };
     }
-    const from = Math.floor(offset / CARD_PITCH) * ACROSS;
-    const items = this.browse.items(from, Math.ceil(bottom / CARD_PITCH) * ACROSS, now);
+    const seen = rowsSeen(CARD_PITCH, offset);
+    const from = seen.from * ACROSS;
+    const items = this.browse.items(from, seen.to * ACROSS, now);
     const rows = Math.ceil((this.browse.count ?? 0) / ACROSS);
     // While it's being searched for, it stays where it was
-    const range = { from: 0, to: this.browse.count === undefined ? offset : lengthOf(page, rows) - LIST.height };
-    const current = this.actions.sceneId;
-    return { shows: { browse: { items, from, offset, current, ...canGo(range) } }, range };
+    const range = { from: 0, to: this.browse.count === undefined ? offset : (rows - 1) * CARD_PITCH };
+    return { shows: { browse: { items, from, offset, current: this.actions.sceneId } }, range };
   }
 
   /**
-   * Scrolls for as long as a button for it is looked at. Looking on past the button stops the view, and goes faster the
-   * further that is
-   *
-   * @param gaze Where on the menu the head is facing, even if the view's stopped
+   * Looking above or below the middle of a list scrolls it, and the view then goes less far than the head, so that what's
+   * in the list stays in view without having to look far
    */
-  private scroll(
-    page: "queue" | "browse",
-    tiles: Tile[],
-    gaze: { x: number; y: number } | undefined,
-    range: Range,
-    now: number,
-  ): void {
-    let push: Push | undefined;
-    if (this.stopped && this.scrolling) {
-      const { direction, edge } = this.scrolling;
-      const { left, up } = turnFrom(this.stopped, this.head);
-      const isBack = gaze && (gaze.y - edge) * direction <= 0;
-      if (isBack || Math.abs(left) > TURNED_AWAY) this.stopScrolling();
-      else push = { direction, beyond: Math.max(0, -up * direction) };
+  private steady(head: Quaternion, toCamera: (head: Quaternion) => Quaternion, now: number): Quaternion {
+    const elapsed = now - this.shortAt;
+    this.shortAt = now;
+    if (isList(this.page)) {
+      this.beyond = beyondBand(this.panels?.menu.aboveMiddle(toCamera(head)) ?? 0);
+      this.short = this.beyond - viewBeyond(this.beyond);
+    } else {
+      this.beyond = 0;
+      this.short = Math.abs(this.short) < 0.1 ? 0 : this.short * Math.exp(-elapsed / BACK_MS);
     }
-    if (!push && gaze) {
-      const tile = tileAt(tiles, gaze.x, gaze.y);
-      if (tile?.action.do === "scroll" && !tile.disabled) {
-        const { direction } = tile.action;
-        this.scrolling = { direction, edge: direction === 1 ? tile.y + tile.height : tile.y };
-        push = { direction, beyond: 0 };
-      } else if (this.scrolling) {
-        const { direction, edge } = this.scrolling;
-        const isPast = (gaze.y - edge) * direction > 0 && gaze.x > LIST.x && gaze.x < LIST.x + LIST.width;
-        if (isPast) {
-          this.stopped = this.head;
-          this.view.lock(this.head);
-          push = { direction, beyond: 0 };
-        } else this.scrolling = undefined;
-      }
-    }
-    this.scrollers[page].frame(push, range, now);
+    return this.short ? multiply(head, aboutX(-this.short * DEGREES)) : head;
   }
 
   /** What to say where the videos would be, if there aren't any */
@@ -538,30 +546,28 @@ export class HeadControls {
     return count ? undefined : "No videos match the filters";
   }
 
-  /**
-   * @param toward Which way the camera would be facing if the view wasn't stopped
-   * @param tapped Which way the camera would face to look at what's been tapped
-   */
-  private look(camera: Quaternion, now: number, toward: Quaternion, tapped?: Quaternion): void {
+  /** @param tapped Which way the camera would face to look at what's been tapped */
+  private look(camera: Quaternion, now: number, tapped?: Quaternion): void {
     const { panels, page } = this;
     if (!panels || !page) return;
     const { player } = this.actions;
     const screening = this.showing.screening();
     // The view doesn't turn with the head while winding, so it's the right way up already
-    if (page !== "wind" && !this.stopped) panels.menu.spin(this.spin.since(this.head));
+    if (page !== "wind") panels.menu.spin(this.tilt(camera));
     // By what's behind the middle of the menu, rather than by which of its buttons is looked at
     this.followDepth(panels.menu.placedFrom, now);
     const at = panels.menu.lookedAt(camera);
     if (!tapped && page !== "wind" && !isAside(page) && this.lookedAway(at, now)) return this.close();
 
     const fit = page === "display" ? this.showing.fit() : undefined;
-    const list = page === "queue" || page === "browse" ? this.list(page, now) : undefined;
+    const list = isList(page) ? this.list(page, now) : undefined;
     const tiles = tilesFor(page, {
       ...list?.shows,
       wanted: this.browse.wanted,
       hasVrTag: this.browse.hasVrTag,
       hasQueue: page === "more" && this.queue.exists(now),
       fit,
+      level: isTestBuild() ? (this.levelWithRoom ? "room" : "view") : undefined,
       depth: page === "main" && isTestBuild() ? this.depth.about("Menu") : undefined,
       paused: player.paused(),
       muted: player.muted(),
@@ -575,7 +581,11 @@ export class HeadControls {
     });
     const pointedAt = at && tileAt(tiles, at.x, at.y);
     const aimedAt = pointedAt?.disabled ? undefined : pointedAt;
-    const tile = at && aimedAt && at.y >= stareBoxOf(aimedAt).y ? aimedAt : undefined;
+    const isOnList = !!at && !!list && at.x > LIST.x - GAP && at.x < LIST.x + LIST.width + GAP;
+    if (list && isList(page)) this.scrollers[page].frame(isOnList ? this.beyond : 0, list.range, now);
+    // Nothing that's going past can be stared at
+    const isPassing = isOnList && this.beyond !== 0;
+    const tile = at && !isPassing && aimedAt && at.y >= stareBoxOf(aimedAt).y ? aimedAt : undefined;
     const said = this.note && now <= this.note.until ? this.note.words : undefined;
     const fitted = fit && `Lenses ${fit.lensesMm} mm apart, picture ${fit.picturePercent}%`;
     const screen = page === "more" && isTestBuild() ? `Screen ${aboutScreen()}` : undefined;
@@ -599,20 +609,13 @@ export class HeadControls {
 
     // Not by its label: Pause becomes Play once chosen, and staring on would choose that too
     const isBrowsed = tile?.card && !tile.preview;
-    const scrolls = tile?.action.do === "scroll";
     const onTile = this.stare.look(
-      scrolls ? undefined : tile && JSON.stringify(tile.action),
+      tile && JSON.stringify(tile.action),
       now,
       tile?.repeats,
       isBrowsed ? CARD_STARE_MS : STARE_MS,
     );
     const stared = isBrowsed ? Math.max(0, onTile.progress - CARD_SEEMS_FROM) / (1 - CARD_SEEMS_FROM) : onTile.progress;
-    // It's still what's scrolling, though the view's stopped just past it
-    const { scrolling } = this;
-    const lit =
-      (this.stopped &&
-        tiles.find(({ action }) => action.do === "scroll" && action.direction === scrolling?.direction)) ||
-      tile;
     if (isKinds(page)) this.previews.frame(this.actions.video, now);
     const coverOf = ({ picture, vr, preview }: Tile) => {
       if (preview) return this.previews.get(preview);
@@ -624,7 +627,7 @@ export class HeadControls {
       page,
       progress,
       tiles,
-      lit?.action,
+      tile?.action,
       part?.toFixed(3),
       names,
       markers,
@@ -644,7 +647,7 @@ export class HeadControls {
         panels.menu.context,
         page,
         tiles,
-        lit,
+        tile,
         { time, duration, lookedAt: part, markers, names, sprites, picture: markerFrame, screening },
         progress,
         middle,
@@ -654,9 +657,6 @@ export class HeadControls {
       panels.menu.drawn();
     }
 
-    if (list && (page === "queue" || page === "browse")) {
-      this.scroll(page, tiles, panels.menu.lookedAt(toward), list.range, now);
-    }
     // On the menu, rather than in front of its sides
     panels.pointer.distance = panels.menu.distanceAt(camera);
     // Tiles have a bar of their own
@@ -713,7 +713,7 @@ export class HeadControls {
 
   /** Nothing if it all fits */
   private scrolled(page: Page, { from, to }: Range): { from: number; shown: number } | undefined {
-    if ((page !== "queue" && page !== "browse") || to <= from) return undefined;
+    if (!isList(page) || to <= from) return undefined;
     const all = to - from + LIST.height;
     return { from: (this.scrollers[page].offset - from) / all, shown: LIST.height / all };
   }
@@ -747,10 +747,11 @@ export class HeadControls {
         if (action.page === "queue") {
           // With the one that's playing in the middle
           const { current } = this.queue.known(performance.now());
-          this.scrollers.queue.start((current - 0.5) * QUEUE_PITCH - LIST.height / 2);
+          this.scrollers.queue.start((current - 1) * QUEUE_PITCH);
         }
         if (action.page === "browse" && this.browse.open(performance.now())) this.scrollers.browse.start(0);
-        return this.turnTo(action.page);
+        this.turnTo(action.page);
+        return this.centre(action.page, camera);
       case "close":
         return this.close();
       case "pause":
@@ -765,13 +766,6 @@ export class HeadControls {
         return showing.resize(RESIZE_STEP);
       case "smaller":
         return showing.resize(1 / RESIZE_STEP);
-      case "scroll": {
-        // From a tap. As many whole rows as can be seen
-        if (this.page !== "queue" && this.page !== "browse") return;
-        const pitch = this.page === "queue" ? QUEUE_PITCH : CARD_PITCH;
-        const by = action.direction * Math.floor(LIST.height / pitch) * pitch;
-        return this.scrollers[this.page].turn(by, performance.now());
-      }
       case "find":
         this.scrollers.browse.start(0);
         return this.browse.change({ show: action.show }, performance.now());
@@ -796,6 +790,9 @@ export class HeadControls {
           this.depth.move(action.times);
           this.setDepth();
         }
+        return;
+      case "level":
+        this.levelWithRoom = !this.levelWithRoom;
         return;
       case "compare":
         this.close();

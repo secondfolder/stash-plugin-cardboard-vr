@@ -124,6 +124,12 @@ export class Panel {
     return this.distance / Math.max(0.5, Math.hypot(x, z));
   }
 
+  /** How many degrees above its middle the camera is looking. Undefined if it's looking away from it */
+  aboveMiddle(camera: Quaternion): number | undefined {
+    const [x, y, z] = forward(multiply(inverse(this.facing), camera));
+    return z > 0 ? undefined : Math.atan2(y, Math.hypot(x, z)) / DEGREES;
+  }
+
   /** Where on it the camera is looking, which may be off its edges. Undefined if it's looking away from it */
   lookedAt(camera: Quaternion): { x: number; y: number } | undefined {
     const [x, y, z] = forward(multiply(inverse(this.facing), camera));

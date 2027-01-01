@@ -3,6 +3,7 @@ import {
   type Box,
   CARD_NAME,
   isKinds,
+  isList,
   stareBoxOf,
   sizeOf,
   clock,
@@ -333,32 +334,52 @@ function drawPreview(
   if (lookedAt) drawProgress(context, tile, progress);
 }
 
-/** How far through a list it is, beside it */
+const SCROLLED_HEIGHT = 640;
+/** How far through a list it is, beside the middle of it */
 function drawScrolled(context: CanvasRenderingContext2D, { from, shown }: Scrolled): void {
   const bar = { x: LIST.x + LIST.width + 5, width: 6 };
+  const top = LIST.y + (LIST.height - SCROLLED_HEIGHT) / 2;
   context.fillStyle = "rgb(255 255 255 / 20%)";
-  roundedBox(context, { ...bar, y: LIST.y, height: LIST.height }, 3);
+  roundedBox(context, { ...bar, y: top, height: SCROLLED_HEIGHT }, 3);
   context.fill();
-  const height = Math.max(40, LIST.height * shown);
+  const height = Math.max(40, SCROLLED_HEIGHT * shown);
   const part = shown < 1 ? from / (1 - shown) : 0;
   context.fillStyle = "white";
-  roundedBox(context, { ...bar, y: LIST.y + (LIST.height - height) * part, height }, 3);
+  roundedBox(context, { ...bar, y: top + (SCROLLED_HEIGHT - height) * part, height }, 3);
   context.fill();
+}
+
+const FADE_HEIGHT = 260;
+/** Lists have no ends to see, and fade out instead */
+function fadeEnds(context: CanvasRenderingContext2D): void {
+  context.save();
+  context.globalCompositeOperation = "destination-out";
+  for (const [end, inside] of [
+    [LIST.y, LIST.y + FADE_HEIGHT],
+    [LIST.y + LIST.height, LIST.y + LIST.height - FADE_HEIGHT],
+  ] as const) {
+    const fade = context.createLinearGradient(0, end, 0, inside);
+    fade.addColorStop(0, "black");
+    fade.addColorStop(1, "transparent");
+    context.fillStyle = fade;
+    context.fillRect(0, Math.min(end, inside), LIST.x * 2 + LIST.width, FADE_HEIGHT);
+  }
+  context.restore();
 }
 
 /** One of a list: a small picture, with its name beside that */
 function drawRow(context: CanvasRenderingContext2D, tile: Tile, picture: HTMLCanvasElement | undefined): void {
   const inset = 7;
-  const box = { x: tile.x + inset, y: tile.y + inset, width: 128, height: tile.height - 2 * inset };
+  const box = { x: tile.x + inset, y: tile.y + inset, width: 256, height: tile.height - 2 * inset };
   drawCover(context, box, 14, picture);
-  const x = box.x + box.width + 20;
-  context.font = `600 30px ${FONT}`;
+  const x = box.x + box.width + 24;
+  context.font = `600 36px ${FONT}`;
   const lines = inTwoLines(context, tile.label, tile.x + tile.width - 20 - x);
   context.fillStyle = "white";
   context.textAlign = "left";
   context.textBaseline = "middle";
   for (const [i, line] of lines.entries()) {
-    context.fillText(line, x, tile.y + tile.height / 2 + (i - (lines.length - 1) / 2) * 34);
+    context.fillText(line, x, tile.y + tile.height / 2 + (i - (lines.length - 1) / 2) * 42);
   }
 }
 
@@ -421,9 +442,10 @@ export function drawMenu(
     drawTile(context, tile, tile === lookedAt, progress, coverOf);
     context.restore();
   }
+  if (isList(page)) fadeEnds(context);
   if (scrolled) drawScrolled(context, scrolled);
   if ((page === "main" || page === "more" || page === "display" || page === "browse") && middle) {
-    drawMiddle(context, middle, 36);
+    drawMiddle(context, middle, 36, isList(page) ? LIST.y + LIST.height / 2 : undefined);
   }
   // Just above it, where what's looked at on it goes
   if (isAside(page) && middle && timeline.lookedAt === undefined) drawMiddle(context, middle, 44, TIMELINE.y - 86);
@@ -462,9 +484,6 @@ function drawTile(
   const colour = tile.disabled ? DISABLED : "white";
   if (tile.row || tile.card) {
     (tile.row ? drawRow : drawCard)(context, tile, coverOf?.(tile));
-  } else if (tile.action.do === "scroll") {
-    if (typeof tile.icon === "string") icon(context, tile.icon, x, y, 64, colour);
-    return;
   } else {
     if (typeof tile.icon === "string") icon(context, tile.icon, x, y - 36, 80, colour);
     else

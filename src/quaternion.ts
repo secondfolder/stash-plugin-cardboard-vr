@@ -28,6 +28,12 @@ export function angleBetween(a: Quaternion, b: Quaternion): number {
   return 2 * Math.acos(Math.min(1, Math.abs(dot)));
 }
 
+/** How far one view is turned about where it faces from another, anticlockwise. Undefined if it's too far round to tell */
+export function rollBetween(from: Quaternion, to: Quaternion): number | undefined {
+  const [, , z, w] = multiply(inverse(from), to);
+  return Math.hypot(z, w) < 0.5 ? undefined : 2 * Math.atan(z / w);
+}
+
 export const inverse = ([x, y, z, w]: Quaternion): Quaternion => [-x, -y, -z, w];
 
 /** Part of the way from one rotation to another, from 0 to 1. Close enough to even for easing */

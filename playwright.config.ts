@@ -13,6 +13,8 @@ export const onAndroid = {
   browserName: "chromium",
   userAgent: ANDROID,
   isMobile: true,
+  // There's no graphics card to draw with, and every pixel is drawn
+  deviceScaleFactor: 1.5,
   hasTouch: true,
 } as const;
 

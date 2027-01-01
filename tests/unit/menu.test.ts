@@ -8,6 +8,7 @@ import {
   LIST,
   type Page,
   QUEUE_PITCH,
+  rowsSeen,
   Stare,
   type Status,
   TIMELINE,
@@ -31,15 +32,11 @@ const STATUS: Status = {
   queue: {
     items: [3, 4, 5, 6, 7].map((number) => ({ number, title: `Video ${number}`, current: number === 5 })),
     offset: 2 * QUEUE_PITCH + 30,
-    up: true,
-    down: false,
   },
   browse: {
     items: [3, 4, 5].map((id) => ({ id: `${id}`, title: `Video ${id}`, seconds: 65, vr: true })),
     from: 2,
     offset: CARD_PITCH + 40,
-    up: true,
-    down: true,
     current: "4",
   },
   wanted: { ...DEFAULT_WANTED, sort: "title", reversed: true },
@@ -122,11 +119,8 @@ describe("the menu", () => {
       ["Queue", "Video type", "Add to O count"],
     ]);
     expect(rows("more", { hasQueue: false })[1]).toEqual(["Video type", "Add to O count"]);
-    expect(rows("queue").map(([label]) => label)).toEqual([
-      ...[3, 4, 5, 6, 7].map((n) => `${n}. Video ${n}`),
-      ...["Up", "Down"],
-    ]);
-    expect(rows("browse")).toEqual([["Video 3", "Video 4"], ["Video 5"], ["Up"], ["Down"], ["Filter & sort"]]);
+    expect(rows("queue").map(([label]) => label)).toEqual([3, 4, 5, 6, 7].map((n) => `${n}. Video ${n}`));
+    expect(rows("browse")).toEqual([["Video 3", "Video 4"], ["Video 5"], ["Filter & sort"]]);
     expect(rows("filter")).toEqual([
       ["VR videos", "Non-VR videos", "All videos"],
       ["Newest", "Random", "Highest rated", "Most played", "Z to A"],
@@ -144,19 +138,16 @@ describe("the menu", () => {
     expect(disabled(80, 130)).toEqual(["Lenses further apart", "Bigger picture"]);
   });
 
-  it("only has ways through the queue if it's longer than what's shown", () => {
-    const queue = { items: [], offset: 0, ...STATUS.queue, up: false, down: false };
-    const tiles = tilesFor("queue", { ...STATUS, queue }).filter(({ leaves }) => !leaves);
-    expect(tiles).toHaveLength(5);
-    expect(tiles.filter(({ selected }) => selected).map(({ label }) => label)).toEqual(["5. Video 5"]);
-  });
-
-  it("only has what can be seen of a list to choose", () => {
-    const tiles = tilesFor("queue", STATUS);
-    expect(tileAt(tiles, WIDTH / 2, LIST.y + 10)?.label).toBe("3. Video 3");
-    // Most of this one's been scrolled out of the top
-    expect(tileAt(tiles, WIDTH / 2, LIST.y - 5)).toBeUndefined();
-    expect(tileAt(tiles, WIDTH / 2, LIST.y - 30)?.label).toBe("Up");
+  it("has what a list's been scrolled to in its middle", () => {
+    const middle = LIST.y + LIST.height / 2;
+    const queue = { ...STATUS.queue, items: STATUS.queue?.items ?? [], offset: 4 * QUEUE_PITCH };
+    const tiles = tilesFor("queue", { ...STATUS, queue });
+    expect(tileAt(tiles, WIDTH / 2, middle)).toMatchObject({ label: "5. Video 5", selected: true });
+    expect(tileAt(tiles, WIDTH / 2, middle - QUEUE_PITCH)?.label).toBe("4. Video 4");
+    expect(rowsSeen(QUEUE_PITCH, 0).from).toBe(0);
+    const { from, to } = rowsSeen(CARD_PITCH, 50 * CARD_PITCH);
+    expect((50 - from) * CARD_PITCH).toBeGreaterThan(LIST.height / 2);
+    expect((to - 50) * CARD_PITCH).toBeGreaterThan(LIST.height / 2);
   });
 
   it("says which of the videos is playing, and can't choose what's yet to load", () => {

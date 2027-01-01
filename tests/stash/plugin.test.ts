@@ -294,7 +294,7 @@ test("goes to another video in the queue", async ({ page, stash }) => {
   const items = titles.map((title, i) => ({ number: i + 1, title, current: false }));
   await cardboard.wait(1000);
   await page.screenshot({ path: test.info().outputPath("queue.png") });
-  await cardboard.tapTile("right", "queue", `3. ${titles[2]}`, { queue: { items, offset: 0, up: false, down: false } });
+  await cardboard.tapTile("right", "queue", `3. ${titles[2]}`, { queue: { items, offset: 0 } });
   await cardboard.poll(() => sceneIn(page)).toBe(ids[2]);
   await cardboard.poll(() => cardboard.showingOwnCanvas()).toBe(true);
   await cardboard.poll(() => page.evaluate(() => window.player.paused())).toBe(false);
@@ -326,7 +326,7 @@ test("goes to a video found by browsing, with the rest as the queue", async ({ p
   const items = ["pattern.webm", "stereo.webm"].map((title) => ({ id: "", title, vr: true }));
   await cardboard.wait(1000);
   await page.screenshot({ path: test.info().outputPath("browse.png") });
-  const browse = { items, from: 0, offset: 0, up: false, down: false };
+  const browse = { items, from: 0, offset: 0 };
   await cardboard.tapTile("right", "browse", "stereo.webm", { browse });
   await cardboard.poll(() => sceneIn(page)).toBe(stash.stereoId);
   await cardboard.poll(() => cardboard.showingOwnCanvas()).toBe(true);

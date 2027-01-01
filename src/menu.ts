@@ -20,7 +20,7 @@ export type Action =
   /** The one with this number */
   | { do: "queued"; number: number }
   /** For as long as it's looked at, rather than after a while */
-  | { do: "scroll"; direction: 1 | -1 }
+  | { do: "level" }
   /** The video with this id */
   | { do: "watch"; id: string }
   /** What to browse */
@@ -94,13 +94,15 @@ export type Status = {
   screening?: Screening;
   /** How the picture's lined up with the lenses */
   fit?: Fit;
+  /** What the menus stay level with. Only for trying that out */
+  level?: "view" | "room";
   /** How far away the menu is. Only for trying that out */
   depth?: string;
   hasQueue?: boolean;
   /** What's on the queue's page */
-  queue?: { items: Queued[]; offset: number; up: boolean; down: boolean };
+  queue?: { items: Queued[]; offset: number };
   /** What's on the page for choosing from all videos, from the one at a place in them. Some may still be loading */
-  browse?: { items: (Found | undefined)[]; from: number; offset: number; up: boolean; down: boolean; current?: string };
+  browse?: { items: (Found | undefined)[]; from: number; offset: number; current?: string };
   /** What those are chosen by, and whether there's any telling which are VR */
   wanted?: Wanted;
   hasVrTag?: boolean;
@@ -126,7 +128,7 @@ export const HEIGHT = 976;
 const DEGREES_WIDE = 78;
 /** Below the tiles, for the timeline and the close button. There's as much above them, as the menu opens on its middle */
 const EDGE = 232;
-const GAP = 16;
+export const GAP = 16;
 const TILE_WIDTH = 236;
 const TILE_HEIGHT = 190;
 /** Between the rows, where nothing happens, so there's room for the time or a title. It's what's looked at as the menu opens */
@@ -140,11 +142,12 @@ export const TIMELINE: Box = { x: (WIDTH - 860) / 2, y: HEIGHT - 202, width: 860
 /** The timeline is easier to look at than its line is high */
 const TIMELINE_REACH = 45;
 
-/** Where lists are scrolled through. The ways out are at the sides, as looking past the buttons for scrolling goes faster */
-export const LIST: Box = { x: 190, y: 166, width: 900, height: 644 };
-const SCROLL_HEIGHT = 84;
+/** Lists go on up and down for as far as can be seen. The ways out are at the sides, as looking up and down scrolls */
+const LIST_HEIGHT = 2300;
+export const LIST: Box = { x: 190, y: 0, width: 900, height: LIST_HEIGHT };
+const LIST_MIDDLE = LIST_HEIGHT / 2;
 const SIDE = { width: 160, height: 160 };
-const ROW_HEIGHT = 86;
+const ROW_HEIGHT = 158;
 const ROW_GAP = 12;
 /** From one row of the queue to the next */
 export const QUEUE_PITCH = ROW_HEIGHT + ROW_GAP;
@@ -156,11 +159,15 @@ export const CARD_NAME = 48;
 const CARD_HEIGHT = Math.round((CARD_WIDTH * 9) / 16) + CARD_NAME;
 export const CARD_PITCH = CARD_HEIGHT + GAP;
 
-export const isList = (page: Page | undefined): boolean => page === "queue" || page === "browse";
+export const isList = (page: Page | undefined): page is "queue" | "browse" => page === "queue" || page === "browse";
 
-/** How far a list can be scrolled, for so many rows */
-export const lengthOf = (page: Page, rows: number): number =>
-  page === "queue" ? rows * QUEUE_PITCH - ROW_GAP : rows * CARD_PITCH - GAP;
+/** Which rows of a list can be seen, from 0, for how far it's been scrolled. At 0, the first is in the middle */
+export function rowsSeen(pitch: number, offset: number): { from: number; to: number } {
+  const from = Math.floor((offset - LIST_MIDDLE) / pitch);
+  return { from: Math.max(0, from), to: Math.ceil((offset + LIST_MIDDLE) / pitch) + 1 };
+}
+const rowTop = (index: number, pitch: number, height: number, offset: number): number =>
+  LIST_MIDDLE - height / 2 + index * pitch - offset;
 
 type Item = Omit<Tile, keyof Box> | undefined;
 
@@ -254,22 +261,6 @@ function besideList(page: Page): Tile[] {
   return [{ ...back, y: back.y - apart }, filter, close];
 }
 
-/** Above and below a list, if there's more of it than can be seen */
-function scrollButtons({ up, down }: { up: boolean; down: boolean }): Tile[] {
-  if (!up && !down) return [];
-  const button = (direction: 1 | -1, there: boolean): Tile => ({
-    label: direction === 1 ? "Down" : "Up",
-    icon: direction === 1 ? "down" : "up",
-    action: { do: "scroll", direction },
-    disabled: !there,
-    x: LIST.x,
-    y: direction === 1 ? LIST.y + LIST.height + GAP : LIST.y - GAP - SCROLL_HEIGHT,
-    width: LIST.width,
-    height: SCROLL_HEIGHT,
-  });
-  return [button(-1, up), button(1, down)];
-}
-
 const SHOWS: Record<Show, string> = { vr: "VR videos", flat: "Non-VR videos", all: "All videos" };
 /** Each way round */
 const SORTS: Record<Sort, [string, string]> = {
@@ -314,7 +305,7 @@ export const stareBoxOf = ({ preview, x, y, width, height }: Tile): Box =>
 export const sizeOf = (page: Page): { width: number; height: number; degrees: number } =>
   isKinds(page)
     ? { width: 4 * (KINDS.width + GAP) + GAP, height: KINDS.height, degrees: 102 }
-    : { width: WIDTH, height: HEIGHT, degrees: DEGREES_WIDE };
+    : { width: WIDTH, height: isList(page) ? LIST_HEIGHT : HEIGHT, degrees: DEGREES_WIDE };
 
 /** Whether it's for choosing the type of video */
 export const isKinds = (page: Page | undefined): boolean => page === "kind" || page === "unsure";
@@ -406,14 +397,21 @@ function choicesFor(page: Page, status: Status): Tile[] {
       ],
       [
         status.hasQueue ? { label: "Queue", icon: "list", action: { do: "open", page: "queue" } } : undefined,
+        status.level
+          ? {
+              label: status.level === "view" ? "Level with view" : "Level with room",
+              icon: "reset",
+              action: { do: "level" },
+            }
+          : undefined,
         { label: "Video type", icon: "kind", action: { do: "open", page: "kind" } },
         { label: status.addedO ? "Remove from O count" : "Add to O count", icon: "o", action: { do: "o" } },
       ],
     );
   }
   if (page === "queue") {
-    const { items, offset, ...more } = status.queue ?? { items: [], offset: 0, up: false, down: false };
-    const rows = items.map(
+    const { items, offset } = status.queue ?? { items: [], offset: 0 };
+    return items.map(
       ({ number, title, picture, current }): Tile => ({
         label: `${number}. ${title}`,
         picture,
@@ -422,18 +420,15 @@ function choicesFor(page: Page, status: Status): Tile[] {
         action: { do: "queued", number },
         within: LIST,
         x: LIST.x,
-        y: LIST.y + (number - 1) * QUEUE_PITCH - offset,
+        y: rowTop(number - 1, QUEUE_PITCH, ROW_HEIGHT, offset),
         width: LIST.width,
         height: ROW_HEIGHT,
       }),
     );
-    return [...rows, ...scrollButtons(more)];
   }
   if (page === "browse") {
-    const { items, from, offset, current, ...more } = status.browse ?? {
-      ...{ items: [], from: 0, offset: 0, up: false, down: false, current: undefined },
-    };
-    const cards = items.map((found, i): Tile => {
+    const { items, from, offset, current } = status.browse ?? { items: [], from: 0, offset: 0 };
+    return items.map((found, i): Tile => {
       const index = from + i;
       return {
         label: found?.title ?? "",
@@ -446,12 +441,11 @@ function choicesFor(page: Page, status: Status): Tile[] {
         action: { do: "watch", id: found?.id ?? "" },
         within: LIST,
         x: LIST.x + (index % ACROSS) * (CARD_WIDTH + GAP),
-        y: LIST.y + Math.floor(index / ACROSS) * CARD_PITCH - offset,
+        y: rowTop(Math.floor(index / ACROSS), CARD_PITCH, CARD_HEIGHT, offset),
         width: CARD_WIDTH,
         height: CARD_HEIGHT,
       };
     });
-    return [...cards, ...scrollButtons(more)];
   }
   if (page === "filter") {
     const { wanted, hasVrTag = true } = status;

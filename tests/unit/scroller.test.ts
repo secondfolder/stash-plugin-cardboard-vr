@@ -1,56 +1,45 @@
 import { describe, expect, it } from "vitest";
-import { type Push, Scroller, scrollSpeed } from "../../src/scroller.ts";
+import { beyondBand, Scroller, scrollSpeed, viewBeyond } from "../../src/scroller.ts";
 
 const RANGE = { from: 0, to: 5000 };
-/** @returns How far it goes in each tenth of a second */
-function run(scroller: Scroller, push: Push | undefined, from: number, ms: number, range = RANGE): number[] {
-  const steps: number[] = [];
-  let before = scroller.offset;
-  for (let at = from + 20; at <= from + ms; at += 20) {
-    scroller.frame(push, range, at);
-    if ((at - from) % 100) continue;
-    steps.push(scroller.offset - before);
-    before = scroller.offset;
-  }
-  return steps;
+function run(scroller: Scroller, beyond: number, from: number, ms: number, range = RANGE): void {
+  for (let at = from; at <= from + ms; at += 20) scroller.frame(beyond, range, at);
 }
 
 describe("scrolling", () => {
-  it("starts at once but very slowly, and levels off after about a second", () => {
-    const steps = run(new Scroller(), { direction: 1, beyond: 0 }, 0, 2000);
-    expect(steps[0]).toBeGreaterThan(0);
-    expect(steps[0]).toBeLessThan(2);
-    for (let i = 1; i < 11; i++) expect(steps[i]).toBeGreaterThan(steps[i - 1] ?? 0);
-    expect(steps[13]).toBeCloseTo(15);
-    expect(steps.at(-1)).toBeCloseTo(15);
+  it("leaves the middle of the list still", () => {
+    for (const up of [-9, -4, 0, 8]) expect(beyondBand(up)).toBeCloseTo(0);
+    expect(beyondBand(14)).toBe(5);
+    expect(beyondBand(-14)).toBe(-5);
+    expect(scrollSpeed(0)).toBeCloseTo(0);
   });
 
-  it("goes faster the further beyond the button it is, up to a point", () => {
-    const speeds = [0, 3, 6, 12, 18].map((beyond) => scrollSpeed(5000, beyond));
+  it("goes faster the further up or down is looked at, up to a point", () => {
+    const speeds = [1, 3, 6, 12, 20].map((down) => scrollSpeed(-down));
+    expect(speeds[0]).toBeGreaterThan(0);
     for (let i = 1; i < speeds.length; i++) expect(speeds[i]).toBeGreaterThan((speeds[i - 1] ?? 0) * 1.5);
-    expect(scrollSpeed(5000, 40)).toBe(speeds.at(-1));
+    expect(scrollSpeed(-40)).toBe(speeds.at(-1));
+    expect(scrollSpeed(6)).toBeCloseTo(-scrollSpeed(-6));
   });
 
-  it("stops when it's looked away from, starts slowly again, and goes no further than the ends", () => {
+  it("moves the view with the head at first, and then less and less", () => {
+    expect(viewBeyond(0.1)).toBeCloseTo(0.1, 2);
+    const moves = [0, 5, 10, 15, 20].map((beyond) => viewBeyond(beyond + 1) - viewBeyond(beyond));
+    for (let i = 1; i < moves.length; i++) expect(moves[i]).toBeLessThan(moves[i - 1] ?? 0);
+    expect(viewBeyond(-40)).toBeCloseTo(-7, 0);
+  });
+
+  it("stops at once, and goes no further than the ends", () => {
     const scroller = new Scroller();
     scroller.start(1000);
-    run(scroller, { direction: -1, beyond: 0 }, 0, 2000);
+    run(scroller, 8, 0, 1000);
     const at = scroller.offset;
     expect(at).toBeLessThan(1000);
-    run(scroller, undefined, 2000, 500);
+    run(scroller, 0, 1000, 500);
     expect(scroller.offset).toBe(at);
-    expect(run(scroller, { direction: 1, beyond: 0 }, 2500, 100)[0]).toBeLessThan(2);
-    run(scroller, { direction: -1, beyond: 18 }, 3000, 4000);
+    run(scroller, 20, 2000, 4000);
     expect(scroller.offset).toBe(0);
-    run(scroller, { direction: 1, beyond: 18 }, 8000, 4000, { from: 0, to: -50 });
+    run(scroller, -20, 7000, 4000, { from: 0, to: -50 });
     expect(scroller.offset).toBe(0);
-  });
-
-  it("goes a page smoothly for a tap", () => {
-    const scroller = new Scroller();
-    scroller.turn(600, 0);
-    const steps = run(scroller, undefined, 0, 600);
-    expect(Math.max(...steps)).toBeLessThan(300);
-    expect(scroller.offset).toBe(600);
   });
 });
