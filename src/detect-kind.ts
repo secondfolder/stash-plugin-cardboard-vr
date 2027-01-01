@@ -1,5 +1,6 @@
 import { doNothing } from "./do-nothing.ts";
 import { loadScene, loadSprites, type SceneInfo, type SpriteSheet, sceneOf } from "./scenes.ts";
+import { warnOnce } from "./vr-internals.ts";
 import { compareHalves, guessKind, type Likeness, likelyKind, type Picture, type Screening } from "./vr-kind.ts";
 
 /** Fewer than this many usable frames, and one odd one could decide it */
@@ -115,7 +116,13 @@ export class KindDetector {
     const giveUpAt = Date.now() + SAMPLE_FOR_MS;
     while (this.fromVideo.length < ENOUGH_FRAMES && this.stillPlaying) {
       if (Date.now() > giveUpAt && !moreToCome()) return;
-      const waiting = !this.sample();
+      let waiting: boolean;
+      try {
+        waiting = !this.sample();
+      } catch (error) {
+        // There's still what Stash knows to go by
+        return warnOnce(`Couldn't look at the video: ${error}`);
+      }
       // The first one matters most, to start with the right kind
       await wait(waiting && !this.fromVideo.length ? 30 : SAMPLE_EVERY_MS);
       if (this.fromSprites.length >= ENOUGH_FRAMES) return;
