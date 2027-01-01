@@ -9,6 +9,7 @@ import {
   DEGREES_WIDE,
   HEIGHT,
   hasTimeline,
+  isAside,
   type Page,
   Stare,
   type Tile,
@@ -49,7 +50,13 @@ const NOTE_MS = 1000;
 /** What's chosen from the menu may take some reading, such as markers' names */
 const RESULT_MS = 3000;
 /** These say what's just been done in their middle, where the title is, as a note would be over their buttons */
-const SAYS_ITSELF: (Page | undefined)[] = ["main", "more"];
+const SAYS_ITSELF: (Page | undefined)[] = ["main", "more", "skipped", "kept"];
+/** The timeline goes away by itself this long after skipping, unless it's looked at */
+const SKIPPED_MS = 3000;
+/** How much further down the timeline is then than in the menu, to be out of the way of the video */
+const SKIPPED_BELOW = 6;
+/** Looking down at the timeline and back up is much like a nod, and along it like a flick. So neither counts for so long */
+const GLANCED_MS = 700;
 const RESIZE_STEP = 1.1;
 /** Winding's Done button is this far down, and looking down at it plays normally */
 const DONE_BELOW = 24;
@@ -80,6 +87,10 @@ export class HeadControls {
   private stare = new Stare<string>(STARE_MS);
   private timeStare = new Stare<number>(TIMELINE_STARE_MS, (a, b) => Math.abs(a - b) < TIMELINE_WANDER);
   private awaySince?: number;
+  private head: Quaternion = [0, 0, 0, 1];
+  private skippedAt = 0;
+  /** When the timeline was last looked at, if it's there by itself */
+  private aimedAt = -Infinity;
   private winder?: Winder;
   /** Winding starts once the head is back to looking ahead, as the button for it is off to one side */
   private windReady = false;
@@ -134,6 +145,7 @@ export class HeadControls {
 
   /** Whether the head is being used for this, so looking around shouldn't also drag the video */
   get busy(): boolean {
+    if (this.page === "kept") return performance.now() - this.aimedAt < GLANCED_MS;
     return this.page !== undefined || this.view.active;
   }
 
@@ -146,6 +158,8 @@ export class HeadControls {
     this.winder?.stop();
     this.winder = undefined;
     this.view.release();
+    // What was skipped is part of it, rather than for after it's gone
+    if (isAside(this.page)) this.note = undefined;
     this.page = undefined;
     if (!this.panels) return;
     this.panels.menu.visible = false;
@@ -160,15 +174,21 @@ export class HeadControls {
    */
   frame(head: Quaternion, toCamera: (head: Quaternion) => Quaternion, now: number, flicks: boolean): Quaternion {
     if (!this.panels) return head;
+    this.head = head;
     const seen = this.view.look(head, now);
     const camera = toCamera(seen);
     const found = flicks ? this.flicks.add(head, now) : undefined;
-    if (found?.flick === "nod") {
-      if (!this.page) this.open("main", found.from, toCamera(found.from));
+    const watching = !this.page || isAside(this.page);
+    const glanced = isAside(this.page) && now - this.aimedAt < GLANCED_MS;
+    if (glanced) {
+      // It wasn't meant as one
+    } else if (found?.flick === "nod") {
+      if (watching) this.open("main", found.from, toCamera(found.from));
       else if (this.page === "wind") this.close();
-    } else if (found && !this.page) {
-      this.say(this.actions.skip(found.flick === "right" ? 1 : -1, now), now);
+    } else if (found && watching) {
+      this.skip(found.flick === "right" ? 1 : -1, toCamera(found.from), now);
     }
+    if (this.page === "skipped" && now - this.skippedAt > SKIPPED_MS) this.close();
     if (this.unsure) {
       this.unsure = false;
       if (this.page !== "kind") this.open("unsure", head, camera);
@@ -224,6 +244,14 @@ export class HeadControls {
     panel.drawn();
   }
 
+  /** Shows the timeline for a while too, to see where that is and to go on from there */
+  private skip(direction: 1 | -1, camera: Quaternion, now: number): void {
+    this.say(this.actions.skip(direction, now), now, undefined, undefined, SKIPPED_MS);
+    this.skippedAt = now;
+    this.panels?.menu.place(camera, SKIPPED_BELOW);
+    if (!isAside(this.page)) this.turnTo("skipped");
+  }
+
   private open(page: Page, from: Quaternion, camera: Quaternion): void {
     void this.actions.prepare();
     this.openedFrom = from;
@@ -245,7 +273,7 @@ export class HeadControls {
     this.drawn = "";
     if (!this.panels) return;
     this.panels.menu.visible = true;
-    this.panels.pointer.visible = true;
+    this.panels.pointer.visible = !isAside(page);
   }
 
   private wind(head: Quaternion, now: number): void {
@@ -275,7 +303,7 @@ export class HeadControls {
     const { player } = this.actions;
     const screening = this.showing.screening();
     const at = panels.menu.lookedAt(camera);
-    if (!tapped && page !== "wind" && this.lookedAway(at, now)) return this.close();
+    if (!tapped && page !== "wind" && !isAside(page) && this.lookedAway(at, now)) return this.close();
 
     const tiles = tilesFor(page, {
       paused: player.paused(),
@@ -290,10 +318,16 @@ export class HeadControls {
     });
     const pointedAt = at && tileAt(tiles, at.x, at.y);
     const tile = pointedAt?.disabled ? undefined : pointedAt;
-    const middle = this.note && now <= this.note.until ? this.note.words : this.actions.title;
+    const said = this.note && now <= this.note.until ? this.note.words : undefined;
+    const middle = said ?? (isAside(page) ? undefined : this.actions.title);
     if (tapped) return this.choose(panels.menu.lookedAt(tapped), tiles, tile, camera);
     const aim = at && hasTimeline(page) ? this.aimAt(at.x, at.y) : undefined;
     const part = aim?.part;
+    if (isAside(page)) {
+      if (aim || tile) this.aimedAt = now;
+      panels.pointer.visible = !!aim || !!tile;
+      if (aim && page === "skipped") return this.turnTo("kept");
+    }
     const names = aim?.marker?.names.join(", ");
     const markers = this.markerParts();
     const [time, duration] = [player.currentTime(), player.duration() || 0];
@@ -354,6 +388,8 @@ export class HeadControls {
     if (aim) return this.goTo(aim);
     if (tile?.disabled) return;
     if (tile) return this.act(tile.action, camera);
+    // It's as if there was no menu
+    if (isAside(this.page)) return this.open("main", this.head, camera);
     if (!at || at.x < 0 || at.x > WIDTH || at.y < 0 || at.y > HEIGHT) this.close();
   }
 
@@ -376,7 +412,7 @@ export class HeadControls {
   /** Goes to a place on the timeline, and leaves only that showing, so the video can be seen */
   private goTo({ part, marker }: Aim): void {
     this.actions.seek(marker?.seconds ?? part * (this.actions.player.duration() || 0));
-    if (this.page !== "timeline") this.turnTo("timeline");
+    if (this.page === "main") this.turnTo("timeline");
   }
 
   private lookedAway(at: { x: number; y: number } | undefined, now: number): boolean {

@@ -544,6 +544,56 @@ test("goes to the next and previous markers, and says what they are", async ({ c
   expect(cardboard.errors).toEqual([]);
 });
 
+/** A video long enough to skip in, 10 minutes into its hour */
+async function inLongVideo(cardboard: CardboardPage): Promise<() => Promise<number>> {
+  await cardboard.open();
+  await cardboard.chooseAndEnter("180_LR");
+  await cardboard.page.evaluate(() => {
+    let time = 600;
+    Object.assign(window.player, {
+      duration: () => 3600,
+      currentTime: (to?: number) => {
+        time = to ?? time;
+        return time;
+      },
+    });
+  });
+  await cardboard.wearHeadset();
+  return () => cardboard.page.evaluate(() => window.player.currentTime());
+}
+/** The timeline's this much lower than in the menu after skipping */
+const LOWER = -6;
+
+test("shows the timeline for a while after skipping", async ({ cardboard }, info) => {
+  const time = await inLongVideo(cardboard);
+  await cardboard.flick(-25);
+  await cardboard.page.screenshot({ path: info.outputPath("skipped.png") });
+  await cardboard.keepStill(3200);
+  await cardboard.stareAt("kept", "Timeline", {}, 1800, LOWER);
+  expect(await time()).toBe(660);
+  expect(cardboard.errors).toEqual([]);
+});
+
+test("keeps the timeline once it's been looked at, until it's hidden", async ({ cardboard }, info) => {
+  const time = await inLongVideo(cardboard);
+  await cardboard.flick(-25);
+  await cardboard.stareAt("kept", "Timeline", {}, 1500, LOWER);
+  expect(Math.abs((await time()) - 1800)).toBeLessThan(40);
+  await cardboard.page.screenshot({ path: info.outputPath("kept.png") });
+  // Looking back up isn't a nod, and it stays however long that is
+  await cardboard.moveHead({ to: [0, 0], ms: 250 }, { to: [0, 0], ms: 3200 });
+  await cardboard.page.screenshot({ path: info.outputPath("still-there.png") });
+  const before = await time();
+  await cardboard.flick(-25);
+  expect(await time()).toBe(before + 60);
+
+  await cardboard.stareAt("kept", "Hide timeline", {}, 1200, LOWER);
+  await cardboard.page.screenshot({ path: info.outputPath("hidden.png") });
+  await cardboard.stareAt("kept", "Timeline", {}, 1500, LOWER);
+  expect(await time()).toBe(before + 60);
+  expect(cardboard.errors).toEqual([]);
+});
+
 for (const [way, size] of [
   ["sideways", SIDEWAYS],
   ["upright", UPRIGHT],

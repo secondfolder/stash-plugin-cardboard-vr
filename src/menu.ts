@@ -10,8 +10,11 @@ export type Action =
   | { do: "close" }
   | { do: "show"; as: Screening };
 
-/** "unsure" is "kind", when it's the plugin that's asking */
-export type Page = "main" | "more" | "kind" | "unsure" | "timeline" | "wind";
+/**
+ * "unsure" is "kind", when it's the plugin that's asking. "skipped" is the timeline for a moment after skipping, and "kept"
+ * is the same once it's been looked at, when it stays
+ */
+export type Page = "main" | "more" | "kind" | "unsure" | "timeline" | "wind" | "skipped" | "kept";
 
 export type Box = { x: number; y: number; width: number; height: number };
 export type Tile = Box & {
@@ -104,7 +107,10 @@ const LOWEST = HEIGHT - 108;
 const BACK_TO: Partial<Record<Page, Page>> = { more: "main", timeline: "main", kind: "more" };
 
 /** "timeline" has nothing else, so the video can be seen while going through it */
-export const hasTimeline = (page: Page): boolean => page === "main" || page === "timeline";
+export const hasTimeline = (page: Page): boolean => page === "main" || page === "timeline" || isAside(page);
+
+/** Whether the video's still what's being watched, so that flicks and nods do what they do without a menu */
+export const isAside = (page: Page | undefined): boolean => page === "skipped" || page === "kept";
 
 export function titleOf(page: Page): string | undefined {
   if (page === "unsure") return "Couldn't recognise the type. What is it?";
@@ -114,7 +120,7 @@ export function titleOf(page: Page): string | undefined {
 /** What's on each page. Fast / rewind has a button of its own for leaving, and the rest can be closed */
 export function tilesFor(page: Page, status: Status): Tile[] {
   const choices = choicesFor(page, status);
-  if (page === "wind") return choices;
+  if (page === "wind" || page === "skipped") return choices;
   const to = BACK_TO[page];
   const back: Tile[] = to
     ? [{ ...LEAVING, y: EDGE - 120, label: "Back", icon: "back", action: { do: "open", page: to } }]
@@ -122,7 +128,7 @@ export function tilesFor(page: Page, status: Status): Tile[] {
   const close: Tile = {
     ...LEAVING,
     y: hasTimeline(page) ? LOWEST : HEIGHT - EDGE + 20,
-    label: "Close menu",
+    label: page === "kept" ? "Hide timeline" : "Close menu",
     icon: "close",
     action: { do: "close" },
   };
@@ -188,7 +194,7 @@ function choicesFor(page: Page, status: Status): Tile[] {
     });
     return place([show("180 LR"), show("360 TB")], [show("360 Mono"), show("Screen")]);
   }
-  if (page === "timeline") return [];
+  if (page === "timeline" || isAside(page)) return [];
   const done = { x: WIDTH / 2 - 180, y: HEIGHT - EDGE - GAP - 130, width: 360, height: 130 };
   return [{ ...done, label: "Done", action: { do: "close" } }];
 }

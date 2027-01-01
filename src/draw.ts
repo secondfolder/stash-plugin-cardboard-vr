@@ -4,6 +4,7 @@ import {
   clock,
   HEIGHT,
   hasTimeline,
+  isAside,
   MIDDLE,
   type Page,
   TIMELINE,
@@ -222,13 +223,17 @@ function shorten(context: CanvasRenderingContext2D, words: string, room: number)
 }
 
 /** In the middle of the menu, for a question, the video's title or what's just been done */
-function drawMiddle(context: CanvasRenderingContext2D, words: string, size: number): void {
+function drawMiddle(
+  context: CanvasRenderingContext2D,
+  words: string,
+  size: number,
+  y = MIDDLE.y + MIDDLE.height / 2,
+): void {
   context.font = `600 ${size}px ${FONT}`;
   const shown = shorten(context, words, (WIDTH - 130) / SMALLEST);
   const wide = context.measureText(shown).width;
   const scale = Math.min(1, (WIDTH - 130) / wide);
   const box = { width: Math.max(380, wide * scale + 90), height: size * 1.7 };
-  const y = MIDDLE.y + MIDDLE.height / 2;
   context.fillStyle = TILE;
   roundedBox(context, { x: (WIDTH - box.width) / 2, y: y - box.height / 2, ...box }, box.height / 2);
   context.fill();
@@ -275,6 +280,8 @@ export function drawMenu(
   if ((page === "main" || page === "more") && middle) {
     drawMiddle(context, middle, 36);
   }
+  // Just above it, where what's looked at on it goes
+  if (isAside(page) && middle && timeline.lookedAt === undefined) drawMiddle(context, middle, 44, TIMELINE.y - 86);
   if (hasTimeline(page)) drawTimeline(context, timeline);
 }
 

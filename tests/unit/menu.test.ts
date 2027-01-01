@@ -25,16 +25,19 @@ const STATUS: Status = {
 };
 
 describe("the menu", () => {
-  it.each<Page>(["main", "more", "kind", "timeline", "wind"])("keeps the tiles of %s apart, and in view", (page) => {
-    const tiles = tilesFor(page, STATUS);
-    for (const a of tiles) {
-      expect(a.x >= 0 && a.y >= 0 && a.x + a.width <= WIDTH && a.y + a.height <= HEIGHT).toBe(true);
-      const over = tiles.filter(
-        (b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height,
-      );
-      expect(over).toEqual([a]);
-    }
-  });
+  it.each<Page>(["main", "more", "kind", "timeline", "wind", "kept"])(
+    "keeps the tiles of %s apart, and in view",
+    (page) => {
+      const tiles = tilesFor(page, STATUS);
+      for (const a of tiles) {
+        expect(a.x >= 0 && a.y >= 0 && a.x + a.width <= WIDTH && a.y + a.height <= HEIGHT).toBe(true);
+        const over = tiles.filter(
+          (b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height,
+        );
+        expect(over).toEqual([a]);
+      }
+    },
+  );
 
   it("centres every row, whatever's left out of it", () => {
     const without = { hasNext: false, hasMarkers: false, screening: "180 LR" } as const;
@@ -108,7 +111,7 @@ describe("the menu", () => {
   });
 
   it("keeps the timeline clear of what else can be chosen", () => {
-    for (const page of ["main", "timeline"] as const) {
+    for (const page of ["main", "timeline", "kept"] as const) {
       const tiles = tilesFor(page, STATUS);
       for (let y = 0; y < HEIGHT; y++) {
         for (const x of [TIMELINE.x, WIDTH / 2 - 100, WIDTH / 2 + 100]) {
@@ -116,6 +119,11 @@ describe("the menu", () => {
         }
       }
     }
+  });
+
+  it("has only the timeline after skipping, and a way to hide it once it's been looked at", () => {
+    expect(tilesFor("skipped", STATUS)).toEqual([]);
+    expect(tilesFor("kept", STATUS).map(({ label }) => label)).toEqual(["Hide timeline"]);
   });
 
   it("finds the place on the timeline", () => {
