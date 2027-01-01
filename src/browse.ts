@@ -164,9 +164,9 @@ export class Browse {
       sort: by === "random" ? this.order : by,
       direction: reversed ? other : direction,
     };
-    const tags = { value: [this.vrTag], modifier: show === "vr" ? "INCLUDES" : "EXCLUDES", depth: 0 };
+    const tagged = { value: [this.vrTag], modifier: show === "vr" ? "INCLUDES" : "EXCLUDES", depth: 0 };
     const scenes = {
-      ...(show !== "all" && this.vrTag && { tags }),
+      ...(show !== "all" && this.vrTag && { tags: tagged }),
       ...(unwatched && { play_count: { value: 0, modifier: "EQUALS" } }),
       ...(favourites && { performer_favorite: true }),
     };

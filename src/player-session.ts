@@ -148,7 +148,7 @@ export class PlayerSession {
     player.on("loadstart", () => {
       this.detect();
       // Or it would never load in Chrome on Android, and then there'd be nothing to show
-      if (this.state !== "idle" && this.scene() !== this.chosenFor && player.paused()) player.play()?.catch(() => {});
+      if (this.state !== "idle" && this.scene() !== this.chosenFor && player.paused()) player.play()?.catch(doNothing);
     });
     player.on("loadedmetadata", () => {
       this.look();

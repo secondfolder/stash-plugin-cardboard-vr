@@ -344,7 +344,7 @@ export class HeadControls {
   /** What's in a list, where it's been scrolled to, and how far that can go */
   private list(page: "queue" | "browse", now: number): { shows: Partial<Status>; range: Range } {
     const { offset } = this.scrollers[page];
-    const canGo = ({ from, to }: Range) => ({ up: offset > from + 1, down: offset < to - 1 });
+    const canGo = (within: Range) => ({ up: offset > within.from + 1, down: offset < within.to - 1 });
     const bottom = offset + LIST.height;
     if (page === "queue") {
       const [top, end] = [Math.floor(offset / QUEUE_PITCH) + 1, Math.ceil(bottom / QUEUE_PITCH)];
@@ -494,7 +494,7 @@ export class HeadControls {
       !!this.actions.sprites,
       middle,
       // Each is drawn once it's loaded
-      list && tiles.map((tile) => !!coverOf(tile)),
+      list && tiles.map((each) => !!coverOf(each)),
     ]);
     if (drawing !== this.drawn) {
       this.drawn = drawing;

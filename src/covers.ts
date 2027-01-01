@@ -1,4 +1,5 @@
 import { readPicture } from "./detect-kind.ts";
+import { doNothing } from "./do-nothing.ts";
 import { here } from "./scenes.ts";
 import { compareHalves, guessKind } from "./vr-kind.ts";
 
@@ -60,7 +61,7 @@ export class Covers {
     if (!next) return;
     this.loading++;
     void this.load(next.address, next.tagged)
-      .catch(() => {})
+      .catch(doNothing)
       .finally(() => {
         this.loading--;
         this.loadNext();

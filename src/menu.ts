@@ -357,7 +357,7 @@ function choicesFor(page: Page, status: Status): Tile[] {
       ...{ items: [], from: 0, offset: 0, up: false, down: false, current: undefined },
     };
     const cards = items.map((found, i): Tile => {
-      const place = from + i;
+      const index = from + i;
       return {
         label: found?.title ?? "",
         picture: found?.picture,
@@ -368,8 +368,8 @@ function choicesFor(page: Page, status: Status): Tile[] {
         disabled: !found,
         action: { do: "watch", id: found?.id ?? "" },
         within: LIST,
-        x: LIST.x + (place % ACROSS) * (CARD_WIDTH + GAP),
-        y: LIST.y + Math.floor(place / ACROSS) * CARD_PITCH - offset,
+        x: LIST.x + (index % ACROSS) * (CARD_WIDTH + GAP),
+        y: LIST.y + Math.floor(index / ACROSS) * CARD_PITCH - offset,
         width: CARD_WIDTH,
         height: CARD_HEIGHT,
       };
