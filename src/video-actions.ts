@@ -41,7 +41,8 @@ export class VideoActions {
       if (this.asked !== id) return;
       this.sprites = sprites;
     } catch {
-      this.asked = undefined;
+      // Unless it's another video's turn by now
+      if (this.asked === id) this.asked = undefined;
     }
   }
 
