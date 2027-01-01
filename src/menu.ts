@@ -12,6 +12,8 @@ export type Action =
   | { do: "lenses"; by: number }
   /** So many times as far away, or back to what matches the video */
   | { do: "depth"; times: number | "match" }
+  /** How far away things in the video seem with the pointer */
+  | { do: "compare" }
   /** By so many percent, or back to what it was */
   | { do: "picture"; by: number | "normal" }
   | { do: "wind" }
@@ -291,8 +293,8 @@ export const headingsOf = (page: Page): { words: string; y: number }[] =>
 /** Above the rest, for trying out how far away the menu should be */
 function depthTiles(words: string): Tile[] {
   const box = { y: EDGE - 130, height: 110 };
-  const [side, middle] = [180, 560];
-  const left = (WIDTH - 2 * side - middle) / 2 - GAP;
+  const [side, middle] = [150, 470];
+  const left = (WIDTH - 3 * side - middle - 3 * GAP) / 2;
   return [
     { ...box, x: left, width: side, label: "Closer", action: { do: "depth", times: 1 / 1.1 }, repeats: true },
     { ...box, x: left + side + GAP, width: middle, label: words, action: { do: "depth", times: "match" } },
@@ -300,6 +302,7 @@ function depthTiles(words: string): Tile[] {
       ...{ ...box, x: left + side + middle + 2 * GAP, width: side },
       ...{ label: "Further", action: { do: "depth", times: 1.1 }, repeats: true },
     },
+    { ...box, x: left + 2 * side + middle + 3 * GAP, width: side, label: "Compare", action: { do: "compare" } },
   ];
 }
 

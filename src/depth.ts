@@ -188,7 +188,13 @@ export class MenuDepth {
   }
 
   move(times: number): void {
-    this.moved = (this.distance * times) / this.matched;
+    this.moveTo(this.distance * times);
+  }
+
+  /** To so many metres away */
+  moveTo(distance: number): void {
+    this.moved = distance / this.matched;
+    this.moved = this.distance / this.matched;
   }
 
   /** Back to what matches */
@@ -197,12 +203,13 @@ export class MenuDepth {
   }
 
   /** For trying it out */
-  get about(): string {
+  about(what: "Menu" | "Cursor"): string {
     const metres = (distance: number) => (distance > 20 ? "far off" : `${distance.toFixed(2)} m`);
     const { measured, nearest: near } = this;
     const video = near === undefined ? (measured ? "can't tell" : "not 3D") : metres(near);
     const by = Math.round((this.moved - 1) * 100);
     const moved = by ? ` (${by > 0 ? "+" : "−"}${Math.abs(by)}%)` : "";
-    return `Menu ${metres(this.distance)}${moved}, video ${video}${measured ? `, ${Math.round(measured.ms)} ms` : ""}`;
+    const took = measured && what === "Menu" ? `, ${Math.round(measured.ms)} ms` : "";
+    return `${what} ${metres(this.distance)}${moved}, video ${video}${took}`;
   }
 }

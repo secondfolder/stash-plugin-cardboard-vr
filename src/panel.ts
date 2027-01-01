@@ -79,6 +79,12 @@ export class Panel {
     this.mesh.visible = visible;
   }
 
+  /** How far away it is where the camera's looking. Its sides are further than its middle, as it's flat */
+  distanceAt(camera: Quaternion): number {
+    const [, , z] = forward(multiply(inverse(this.facing), camera));
+    return this.distance / Math.max(0.5, -z);
+  }
+
   /** Where on it the camera is looking, which may be off its edges. Undefined if it's looking away from it */
   lookedAt(camera: Quaternion): { x: number; y: number } | undefined {
     const [x, y, z] = forward(multiply(inverse(this.facing), camera));

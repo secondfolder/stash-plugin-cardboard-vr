@@ -946,6 +946,40 @@ test("has a control for the menu's distance in test builds", async ({ cardboard 
   expect(cardboard.errors).toEqual([]);
 });
 
+test("compares how far away things in the video seem with the pointer, in test builds", async ({ cardboard }, info) => {
+  const { page } = cardboard;
+  await cardboard.open({ version: "0.0.0-dev.1.a" });
+  await cardboard.chooseAndEnter("360");
+  await cardboard.wearHeadset();
+  await cardboard.tap(0.3, 0.3);
+  const panel = (order: number) =>
+    page.evaluate((wanted) => {
+      type Hung = { renderOrder: number; visible: boolean; position: { length(): number } };
+      const { scene } = window.player.vr() as unknown as { scene: { children: Hung[] } };
+      const found = scene.children.find(({ renderOrder }) => renderOrder === wanted);
+      return { visible: found?.visible, distance: found?.position.length() ?? 0 };
+    }, order);
+  await cardboard.tapTile("left", "main", "Compare", { depth: "" });
+  expect(await panel(10)).toMatchObject({ visible: false });
+  expect(await panel(12)).toMatchObject({ visible: true });
+  await cardboard.moveHead({ to: [20, 0], ms: 500 }, { to: [20, 0], ms: 2000 });
+  // Now the view's stopped, and turning moves the pointer
+  const before = await cardboard.coloursAt([0.1, 0.1], [0.4, 0.9]);
+  await cardboard.moveHead({ to: [10, 0], ms: 500 }, { to: [10, 0], ms: 2500 });
+  expect((await panel(12)).distance).toBeCloseTo(1.5 * 1.5, 1);
+  expect(await cardboard.coloursAt([0.1, 0.1], [0.4, 0.9])).toEqual(before);
+  await page.screenshot({ path: info.outputPath("further.png") });
+  await cardboard.moveHead({ to: [30, 0], ms: 500 }, { to: [30, 0], ms: 300 });
+  expect((await panel(12)).distance).toBeCloseTo(1, 1);
+  await cardboard.moveHead({ to: [30, 30], ms: 800 }, { to: [30, 0], ms: 600 }, { to: [30, 0], ms: 600 });
+  expect(await panel(10)).toMatchObject({ visible: false });
+  expect(await panel(12)).toMatchObject({ visible: false });
+  // The menu's then where the pointer was left
+  await cardboard.tap(0.3, 0.3);
+  expect((await panel(10)).distance).toBeCloseTo(1, 1);
+  expect(cardboard.errors).toEqual([]);
+});
+
 test("shows what's at each place on the timeline, and a marker's own picture if there is one", async ({
   cardboard,
 }, info) => {
