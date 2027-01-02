@@ -105,7 +105,7 @@ function setUp() {
     // Away from Done
     Object.assign(gaze, { x: 0, y: 0 });
   };
-  return { controls, state, look, startWinding };
+  return { controls, player, state, look, startWinding };
 }
 
 describe("winding from the menu", () => {
@@ -135,5 +135,43 @@ describe("winding from the menu", () => {
     const { time } = state;
     look(right(-34), 500);
     expect(state.time).toBe(time);
+  });
+});
+
+describe("playing", () => {
+  const openMenuOnPlay = (look: (head: Quaternion) => void, tap: () => void) => {
+    const tile = tilesFor("main", { ...STATUS, paused: true }).find(({ icon }) => icon === "play");
+    if (!tile) throw new Error("There's no button for it");
+    Object.assign(gaze, { x: tile.x + tile.width / 2, y: tile.y + tile.height / 2 });
+    tap();
+    look(AHEAD);
+  };
+
+  it("closes the menu once it's playing", () => {
+    const { controls, state, look } = setUp();
+    state.paused = true;
+    openMenuOnPlay(look, () => controls.tap(AHEAD));
+    expect(controls.busy).toBe(true);
+    controls.tap(AHEAD);
+    look(AHEAD, 50);
+    expect(state.paused).toBe(false);
+    expect(controls.busy).toBe(false);
+  });
+
+  it("has a tap only play, if the browser wouldn't without one", async () => {
+    const { controls, player, state, look } = setUp();
+    const play = vi.spyOn(player, "play");
+    play.mockRejectedValueOnce(Object.assign(new Error("No"), { name: "NotAllowedError" }));
+    state.paused = true;
+    openMenuOnPlay(look, () => controls.tap(AHEAD));
+    controls.tap(AHEAD);
+    look(AHEAD);
+    expect(play).toHaveBeenCalledTimes(1);
+    controls.close();
+    await new Promise((resolve) => setTimeout(resolve));
+    controls.tap(AHEAD);
+    look(AHEAD);
+    expect(state.paused).toBe(false);
+    expect(controls.busy).toBe(false);
   });
 });

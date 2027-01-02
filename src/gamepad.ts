@@ -68,6 +68,11 @@ export class GamepadControls {
     actions[to]();
   }
 
+  /** Whether it's winding */
+  get active(): boolean {
+    return !!this.winder;
+  }
+
   /** Goes back to how the video was playing */
   stop(): void {
     this.winder?.stop();

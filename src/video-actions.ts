@@ -1,5 +1,5 @@
-import { doNothing } from "./do-nothing.ts";
 import { groupMarkers, type MarkerGroup, markerFrom } from "./markers.ts";
+import { play } from "./play.ts";
 import { Queue } from "./queue.ts";
 import { loadScene, loadSprites, type SceneInfo, type SpriteSheet, sceneOf } from "./scenes.ts";
 import { graphql } from "./settings.ts";
@@ -85,7 +85,7 @@ export class VideoActions {
   }
 
   togglePlaying(): void {
-    if (this.player.paused()) this.player.play()?.catch(doNothing);
+    if (this.player.paused()) play(this.player);
     else this.player.pause();
   }
 

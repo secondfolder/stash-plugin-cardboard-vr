@@ -31,6 +31,9 @@ test("pauses, and closes the menu with its button or by looking away", { tag: "@
   expect(await played.evaluate((count) => count.times)).toBe(0);
   expect(await cardboard.page.evaluate(() => window.player.paused())).toBe(true);
   await cardboard.moveHead({ to: [70, 0], ms: 500 }, { to: [70, 0], ms: 900 }, { to: [0, 0], ms: 500 });
+  // There's something to tell that it's paused, now that there's no menu
+  await cardboard.keepStill(800);
+  await cardboard.picture("paused");
   // Were it still open, this would press Play
   await cardboard.stareAt("main", "Pause");
   expect(await cardboard.page.evaluate(() => window.player.paused())).toBe(true);
@@ -53,9 +56,13 @@ for (const [way, size] of [
     await cardboard.picture("menu");
     await cardboard.tapTile("left", "main", "Pause");
     expect(await paused()).toBe(true);
+    await cardboard.picture("paused-menu");
     await cardboard.tapTile("right", "main", "Play", { paused: true });
     expect(await paused()).toBe(false);
+    // So that it can be seen to have worked
+    await cardboard.poll(() => cardboard.menuIsShowing()).toBe(false);
 
+    await cardboard.tap(0.3, 0.3);
     await cardboard.tapTile("right", "main", "More");
     await cardboard.picture("more");
     await cardboard.tapTile("left", "more", "Back");

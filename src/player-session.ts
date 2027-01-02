@@ -22,6 +22,7 @@ import type { Quaternion } from "./quaternion.ts";
 import { addGetInverse, keepColours, showVideoNotPoster } from "./render-fixes.ts";
 import { labelOf, LENSES_MM } from "./menu.ts";
 import { throughLens } from "./optics.ts";
+import { play } from "./play.ts";
 import { type Resume, stayAt, takeResume, tapMessage } from "./resume.ts";
 import { sceneOf } from "./scenes.ts";
 import { ScreenTaps } from "./screen-taps.ts";
@@ -160,7 +161,7 @@ export class PlayerSession {
       // The player can be there before it has its video. In Chrome on Android, this may be all there is to go by
       if (this.unfinished && this.scene()) void this.resume();
       // Or it would never load in Chrome on Android, and then there'd be nothing to show
-      if (this.state !== "idle" && this.scene() !== this.chosenFor && player.paused()) player.play()?.catch(doNothing);
+      if (this.state !== "idle" && this.scene() !== this.chosenFor && player.paused()) play(player);
     });
     player.on("loadedmetadata", () => {
       this.look();
@@ -287,7 +288,7 @@ export class PlayerSession {
 
   /** Call from a tap. Unlike the VR button, it also goes on with a video that's been paused */
   startFromTap(): Promise<void> {
-    if (this.player.hasStarted?.() && this.player.paused()) this.player.play()?.catch(doNothing);
+    if (this.player.hasStarted?.() && this.player.paused()) play(this.player);
     return this.enterFromTap();
   }
 
@@ -414,7 +415,7 @@ export class PlayerSession {
     const scene = this.scene();
     if (this.state === "idle" || !scene || scene === this.chosenFor) return;
     this.chosenFor = scene;
-    if (this.player.paused()) this.player.play()?.catch(doNothing);
+    if (this.player.paused()) play(this.player);
     await this.showAsGuessed();
   }
 
@@ -452,7 +453,7 @@ export class PlayerSession {
 
   /** Only a tap can start a video, so this has to come before waiting for anything */
   private startPlaying(): void {
-    if (!this.player.hasStarted?.()) this.player.play()?.catch(doNothing);
+    if (!this.player.hasStarted?.()) play(this.player);
   }
 
   /** The VR player has started, or started again, with a new canvas */

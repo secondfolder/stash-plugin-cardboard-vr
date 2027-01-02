@@ -26,6 +26,8 @@ const TILE = "rgb(28 34 40 / 92%)";
 const TILE_LOOKED_AT = "rgb(56 104 168 / 96%)";
 /** It can be over the tiles */
 const BUTTON = "rgb(255 255 255 / 16%)";
+/** And this is over pictures */
+const CARD_BUTTON = "rgb(12 16 20 / 75%)";
 const PREVIEW = "rgb(12 16 20)";
 /** Unlike the line for where it is, and seen on both parts of the timeline */
 const MARKER = "#ffc73a";
@@ -191,24 +193,12 @@ const BAR = { height: 14, margin: 22 };
 
 /** Along the bottom of a tile */
 function drawProgress(context: CanvasRenderingContext2D, tile: Tile, progress: number): void {
-  // Rows have their words where it would be
-  const height = tile.row ? 8 : BAR.height;
+  const { height } = BAR;
   const round = tile.leaves && tile.width === tile.height;
-  const margin = tile.row
-    ? 8
-    : tile.preview
-      ? 14
-      : tile.card
-        ? CARD_NAME + 10
-        : round
-          ? 24
-          : tile.leaves
-            ? 12
-            : BAR.margin;
+  const margin = tile.preview ? 14 : round ? 24 : tile.leaves ? 12 : BAR.margin;
   const inset = tile.card ? 14 : tile.leaves ? 50 : margin;
-  const start = tile.row ? 155 : inset;
-  const width = tile.width - start - inset;
-  const bar = { x: tile.x + start, y: tile.y + tile.height - margin - height / 2, width, height };
+  const width = tile.width - 2 * inset;
+  const bar = { x: tile.x + inset, y: tile.y + tile.height - margin - height / 2, width, height };
   context.fillStyle = tile.leaves ? "rgb(20 26 32 / 20%)" : "rgb(255 255 255 / 30%)";
   roundedBox(context, bar, height / 2);
   context.fill();
@@ -380,7 +370,7 @@ function drawRow(context: CanvasRenderingContext2D, tile: Tile, picture: HTMLCan
   drawCover(context, box, 14, picture);
   const x = box.x + box.width + 24;
   context.font = `600 36px ${FONT}`;
-  const lines = inTwoLines(context, tile.label, tile.x + tile.width - 20 - x);
+  const lines = inTwoLines(context, tile.label, stareBoxOf(tile).x - 20 - x);
   context.fillStyle = "white";
   context.textAlign = "left";
   context.textBaseline = "middle";
@@ -448,8 +438,8 @@ export function drawMenu(
   tiles: Tile[],
   lookedAt: Tile | undefined,
   timeline: Timeline,
-  /** How much of the time it takes to choose it has passed */
-  progress: number,
+  /** How much of the time it takes to choose it has passed. Undefined if it isn't being chosen */
+  progress: number | undefined,
   /** What to say in the middle of it */
   middle?: string,
   coverOf?: (tile: Tile) => HTMLCanvasElement | undefined,
@@ -493,14 +483,29 @@ function heading(context: CanvasRenderingContext2D, words: string, x: number, y:
   text(context, words, x, y + 1, size);
 }
 
+/** What to stare at to play one of a list's videos, so that the rest of it can be looked at and read */
+function drawPlayButton(context: CanvasRenderingContext2D, tile: Tile, progress: number | undefined): void {
+  const box = stareBoxOf(tile);
+  context.fillStyle = progress === undefined ? (tile.card ? CARD_BUTTON : BUTTON) : TILE_LOOKED_AT;
+  roundedBox(context, box, 20);
+  context.fill();
+  icon(context, "play", box.x + box.width / 2, box.y + box.height / 2, 54);
+  if (!progress) return;
+  const bar = { x: box.x + 12, y: box.y + box.height - 18, width: (box.width - 24) * progress, height: 8 };
+  context.fillStyle = "white";
+  roundedBox(context, bar, 4);
+  context.fill();
+}
+
+/** @param progress Undefined if it's looked at, but not where it can be chosen */
 function drawTile(
   context: CanvasRenderingContext2D,
   tile: Tile,
   lookedAt: boolean,
-  progress: number,
+  progress: number | undefined,
   coverOf?: (tile: Tile) => HTMLCanvasElement | undefined,
 ): void {
-  if (tile.leaves) return drawLeaving(context, tile, lookedAt, progress);
+  if (tile.leaves) return drawLeaving(context, tile, lookedAt, progress ?? 0);
   context.fillStyle = lookedAt && !tile.preview ? TILE_LOOKED_AT : TILE;
   roundedBox(context, tile, 24);
   context.fill();
@@ -509,11 +514,12 @@ function drawTile(
     context.lineWidth = 6;
     context.stroke();
   }
-  if (tile.preview) return drawPreview(context, tile, lookedAt, progress, coverOf?.(tile));
+  if (tile.preview) return drawPreview(context, tile, lookedAt, progress ?? 0, coverOf?.(tile));
   const [x, y] = [tile.x + tile.width / 2, tile.y + tile.height / 2];
   const colour = tile.disabled ? DISABLED : "white";
   if (tile.row || tile.card) {
     (tile.row ? drawRow : drawCard)(context, tile, coverOf?.(tile));
+    if (!tile.disabled) drawPlayButton(context, tile, lookedAt ? progress : undefined);
   } else {
     if (typeof tile.icon === "string") icon(context, tile.icon, x, y - 36, 80, colour);
     else
@@ -522,8 +528,7 @@ function drawTile(
       });
     label(context, tile, colour);
   }
-  // There's no bar on a card until it's been looked at for a while, as there's a picture to look at first
-  if (lookedAt && (progress || !tile.card)) drawProgress(context, tile, progress);
+  if (lookedAt && !tile.row && !tile.card) drawProgress(context, tile, progress ?? 0);
 }
 
 /** What shows where the viewer's looking, filling up as they stare */

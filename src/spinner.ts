@@ -17,6 +17,8 @@ const isLoading = (video: HTMLVideoElement) =>
 export class Spinner {
   private readonly panel: Panel;
   private since?: number;
+  /** Whether it's taking a while, even if that isn't shown */
+  slow = false;
 
   constructor(parts: ThreeParts, vr: Vr, order: number) {
     this.panel = new Panel(parts, vr, PX, PX, DEGREES_WIDE, order);
@@ -43,7 +45,8 @@ export class Spinner {
   frame(video: HTMLVideoElement | null, hidden: boolean, camera: Quaternion, distance: number, now: number): void {
     if (video && isLoading(video)) this.since ??= now;
     else this.since = undefined;
-    this.panel.visible = !hidden && this.since !== undefined && now - this.since > AFTER_MS;
+    this.slow = this.since !== undefined && now - this.since > AFTER_MS;
+    this.panel.visible = !hidden && this.slow;
     if (!this.panel.visible) return;
     this.panel.distance = distance;
     this.panel.place(camera);
@@ -52,6 +55,7 @@ export class Spinner {
 
   stop(): void {
     this.since = undefined;
+    this.slow = false;
     this.panel.visible = false;
   }
 }

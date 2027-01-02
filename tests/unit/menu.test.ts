@@ -11,6 +11,7 @@ import {
   QUEUE_PITCH,
   rowsSeen,
   Stare,
+  stareBoxOf,
   type Status,
   TIMELINE,
   tileAt,
@@ -138,6 +139,26 @@ describe("the menu", () => {
       false,
       "Detected",
     ]);
+  });
+
+  it("only takes staring at part of a list's videos, clear of their names and of the ways out", () => {
+    for (const page of ["queue", "browse"] as const) {
+      const tiles = tilesFor(page, STATUS);
+      const close = tiles.find(({ label }) => label === "Close");
+      for (const tile of tiles.filter(({ within }) => within)) {
+        const box = stareBoxOf(tile);
+        expect(box.width * box.height).toBeLessThan((tile.width * tile.height) / 5);
+        expect(box.x).toBeGreaterThan(tile.x);
+        expect(box.x + box.width).toBeLessThan((close?.x ?? 0) - 25);
+        expect(tileAt(tiles, box.x + box.width / 2, tile.y + tile.height / 2)?.label ?? tile.label).toBe(tile.label);
+      }
+    }
+  });
+
+  it("says that the button for playing has to be looked away from, after pausing with it", () => {
+    const play = (playWaits: boolean) =>
+      tilesFor("main", { ...STATUS, paused: true, playWaits }).find(({ icon }) => icon === "play")?.label;
+    expect([play(false), play(true)]).toEqual(["Play", "Look away, then back, to play"]);
   });
 
   it("says what the video seems to be, and why", () => {

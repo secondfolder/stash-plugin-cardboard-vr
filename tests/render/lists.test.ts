@@ -43,17 +43,21 @@ test("scrolls the queue by looking below its middle, which the view follows only
   await cardboard.moveHead({ to: [0, 0], ms: 500 }, { to: [0, 0], ms: 400 });
   expect((await cardboard.cameraFacing()).up).toBe(0);
   await cardboard.picture("after");
-  await cardboard.keepStill(1000);
+  await cardboard.keepStill(1500);
   const numberChosen = () => cardboard.page.evaluate(() => Number(location.hash.slice(1)));
+  // That's their names, which can be read for as long as it takes
+  expect(await numberChosen()).toBe(0);
+  const button = -21;
+  await cardboard.moveHead({ to: [button, 0], ms: 300 }, { to: [button, 0], ms: 1300 });
   // It may have stopped with the gap between two of them in the middle
-  if (!(await numberChosen())) await cardboard.moveHead({ to: [0, 2], ms: 200 }, { to: [0, 2], ms: 1300 });
+  if (!(await numberChosen())) await cardboard.moveHead({ to: [button, 3], ms: 200 }, { to: [button, 3], ms: 1300 });
   const chosen = await numberChosen();
   expect(chosen).toBeGreaterThan(5);
   expect(chosen).toBeLessThan(30);
   expect(cardboard.errors).toEqual([]);
 });
 
-test("browses videos, and chooses one by staring at it for longer", { tag: "@once" }, async ({ cardboard }) => {
+test("browses videos, and chooses one by staring at its play button", { tag: "@once" }, async ({ cardboard }) => {
   await cardboard.open();
   const { page } = cardboard;
   await page.route("**/graphql", (route) => {
@@ -97,10 +101,10 @@ test("browses videos, and chooses one by staring at it for longer", { tag: "@onc
 
   const items = [1, 2, 3, 4].map((id) => ({ id: `${id}`, title: `Video ${id}`, vr: true }));
   const browse = { items, from: 0, offset: 0 };
-  await cardboard.stareAt("browse", "Video 2", { browse }, 1400);
+  await cardboard.stareAt("browse", "Video 2", { browse }, 700);
   expect(new URL(page.url()).pathname).toBe("/");
   await cardboard.picture("staring");
-  await cardboard.keepStill(1000);
+  await cardboard.keepStill(600);
   expect(new URL(page.url()).pathname).toBe("/scenes/2");
   expect(cardboard.errors).toEqual([]);
 });

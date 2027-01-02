@@ -12,6 +12,7 @@ import {
   type Action,
   CARD_PITCH,
   clock,
+  contains,
   type Fit,
   isKinds,
   reasonsFor,
@@ -37,6 +38,8 @@ import { Previews } from "./previews.ts";
 import { aboutX, angleBetween, DEGREES, multiply, type Quaternion, rollBetween } from "./quaternion.ts";
 import { isOurPageOpen } from "./scene-links.ts";
 import { beyondBand, type Range, Scroller, viewBeyond } from "./scroller.ts";
+import { PausedSign } from "./paused-sign.ts";
+import { needsTap, play } from "./play.ts";
 import { Spinner } from "./spinner.ts";
 import { StillView, turnFrom } from "./still-view.ts";
 import { findParts } from "./three-parts.ts";
@@ -71,9 +74,6 @@ const TIMELINE_STARE_MS = 1300;
 const TIMELINE_WANDER = 0.02;
 /** Looking this close to a marker on it is looking at the marker */
 const MARKER_REACH = 0.015;
-/** Videos' pictures are there to be looked at, so choosing one takes longer, and doesn't seem to have begun for a while */
-const CARD_STARE_MS = 2200;
-const CARD_SEEMS_FROM = 0.3;
 /** How many of the queue are loaded beyond those that are seen */
 const QUEUE_AHEAD = 6;
 const LOOKED_AWAY_MS = 700;
@@ -82,6 +82,7 @@ const AWAY = 200;
 const NOTE_MS = 1000;
 /** How quickly the view goes back to where the head is after a list */
 const BACK_MS = 120;
+const NEEDS_TAP = "Tap the screen to play";
 /** What's chosen from the menu may take some reading, such as markers' names */
 const RESULT_MS = 3000;
 /** These say what's just been done in their middle, where the title is, as a note would be over their buttons */
@@ -136,6 +137,7 @@ type Panels = {
   note: Panel;
   dimmer: Dimmer;
   spinner: Spinner;
+  pausedSign: PausedSign;
 };
 
 /** Controls the video by moving the head: flicks to skip, and a menu worked by staring */
@@ -146,6 +148,8 @@ export class HeadControls {
   /** Where the head was when the menu opened */
   private openedFrom: Quaternion = [0, 0, 0, 1];
   private stare = new Stare<string>(STARE_MS);
+  /** What the tile that's being stared at does */
+  private staredAt?: Action["do"];
   private timeStare = new Stare<number>(TIMELINE_STARE_MS, (a, b) => Math.abs(a - b) < TIMELINE_WANDER);
   private awaySince?: number;
   private head: Quaternion = [0, 0, 0, 1];
@@ -188,6 +192,8 @@ export class HeadControls {
   /** What's drawn, to draw only what's changed */
   private drawn = "";
   private pointerStep = -1;
+  /** Whether the menu's to close once the video plays, as that's been chosen */
+  private closesOnPlay = false;
 
   constructor(
     private readonly actions: VideoActions,
@@ -227,6 +233,7 @@ export class HeadControls {
       pointer: new Panel(parts, vr, POINTER_PX, POINTER_PX, 3.5, 12),
       dimmer: new Dimmer(parts, vr, 9),
       spinner: new Spinner(parts, vr, 8),
+      pausedSign: new PausedSign(parts, vr, 7),
     };
     if (vr.camera) vr.camera.near = NEAR;
     this.drawn = "";
@@ -244,6 +251,9 @@ export class HeadControls {
 
   /** The screen's been tapped. Opens the menu, or chooses what's there */
   tap(toward: Quaternion): void {
+    const { player } = this.actions;
+    // Now, as it has to be during the tap. The viewer's been asked for one, so it's for nothing else
+    if (needsTap(player)) return play(player);
     if (this.panels) this.tapped = toward;
   }
 
@@ -302,6 +312,9 @@ export class HeadControls {
     else if (this.page) this.look(camera, now, tapped && multiply(camera, tapped));
     this.gamepad.frame(now);
     this.showNote(camera, now);
+    const { player } = this.actions;
+    const isTold = !!this.page || this.panels.note.visible || this.gamepad.active || this.panels.spinner.slow;
+    this.panels.pausedSign.frame(player.paused() && !this.actions.video?.ended, isTold, camera, this.depth.now, now);
     this.panels.dimmer.frame(DIMMED.includes(this.page), camera, now);
     return seen;
   }
@@ -316,6 +329,7 @@ export class HeadControls {
     this.close();
     this.panels?.dimmer.stop();
     this.panels?.spinner.stop();
+    this.panels?.pausedSign.stop();
     this.gamepad.stop();
     this.status = undefined;
     this.note = undefined;
@@ -338,8 +352,9 @@ export class HeadControls {
     const { note: panel } = this.panels ?? {};
     if (!panel) return;
     if (this.note && now > this.note.until) this.note = undefined;
-    const note: Note | undefined = this.note ?? (this.status ? { words: this.status } : undefined);
-    panel.visible = !!note && !(this.note && SAYS_ITSELF.includes(this.page));
+    const asks = needsTap(this.actions.player) ? { words: NEEDS_TAP } : undefined;
+    const note: Note | undefined = asks ?? this.note ?? (this.status ? { words: this.status } : undefined);
+    panel.visible = !!note && !((asks || this.note) && SAYS_ITSELF.includes(this.page));
     if (!note || !panel.visible) return;
     panel.place(camera, NOTE_BELOW);
     const drawing = `${note.icon} ${note.words} ${note.played} ${note.markers}`;
@@ -400,6 +415,7 @@ export class HeadControls {
 
   private turnTo(page: Page): void {
     this.page = page;
+    this.closesOnPlay = false;
     // Whatever's now under the pointer wasn't what was chosen
     this.stareAfresh();
     this.drawn = "";
@@ -501,6 +517,9 @@ export class HeadControls {
     const { panels, page } = this;
     if (!panels || !page) return;
     const { player } = this.actions;
+    const isSlow = panels.spinner.slow;
+    // So that it can be seen to have worked
+    if (this.closesOnPlay && !player.paused() && !isSlow && this.canPlay()) return this.close();
     const screening = this.showing.screening();
     // The view doesn't turn with the head while winding, so it's the right way up already
     if (page !== "wind") panels.menu.spin(this.tilt(camera));
@@ -520,6 +539,7 @@ export class HeadControls {
       cantExit: isOurPageOpen(),
       fit,
       paused: player.paused(),
+      playWaits: this.stare.waits && this.staredAt === "pause",
       muted: player.muted(),
       hasNext: this.actions.hasNext,
       hasPrevious: this.actions.hasPrevious,
@@ -536,11 +556,14 @@ export class HeadControls {
     if (list && isList(page)) this.scrollers[page].frame(isOnList ? this.beyond : 0, list.range, now);
     // Nothing that's going past can be stared at
     const isPassing = isOnList && this.beyond !== 0;
-    const tile = at && !isPassing && aimedAt && at.y >= stareBoxOf(aimedAt).y ? aimedAt : undefined;
+    const lookedAt = isPassing ? undefined : aimedAt;
+    const tile = at && lookedAt && contains(stareBoxOf(lookedAt), at.x, at.y) ? lookedAt : undefined;
     const said = this.note && now <= this.note.until ? this.note.words : undefined;
     const fitted = fit && `Lenses ${fit.lensesMm} mm apart, picture ${fit.picturePercent}%`;
     const title = page === "browse" ? this.browseSays : isAside(page) ? undefined : this.actions.title;
-    const middle = said ?? fitted ?? title;
+    const isWaiting = needsTap(player) ? NEEDS_TAP : isSlow ? "Loading..." : undefined;
+    // On a list's page it's about the list
+    const middle = (list ? undefined : isWaiting) ?? said ?? fitted ?? title;
     if (tapped) return this.choose(panels.menu.lookedAt(tapped), tiles, aimedAt, camera);
     const aim = at && hasTimeline(page) ? this.aimAt(at.x, at.y) : undefined;
     const part = aim?.part;
@@ -560,26 +583,22 @@ export class HeadControls {
     const [time, duration] = [player.currentTime(), player.duration() || 0];
 
     // Not by its label: Pause becomes Play once chosen, and staring on would choose that too
-    const isBrowsed = tile?.card && !tile.preview;
-    const onTile = this.stare.look(
-      tile && JSON.stringify(tile.action),
-      now,
-      tile?.repeats,
-      isBrowsed ? CARD_STARE_MS : STARE_MS,
-    );
-    const stared = isBrowsed ? Math.max(0, onTile.progress - CARD_SEEMS_FROM) / (1 - CARD_SEEMS_FROM) : onTile.progress;
+    const onTile = this.stare.look(tile && JSON.stringify(tile.action), now, tile?.repeats);
+    this.staredAt = tile?.action.do;
     if (isKinds(page)) this.previews.frame(this.actions.video, now);
     const coverOf = ({ picture, vr, preview }: Tile) => {
       if (preview) return this.previews.get(preview);
       return picture ? this.covers.get(picture, vr) : undefined;
     };
     const onTime = this.timeStare.look(part, now);
-    const progress = Math.round(stared * PROGRESS_STEPS) / PROGRESS_STEPS;
+    const progress = Math.round(onTile.progress * PROGRESS_STEPS) / PROGRESS_STEPS;
     const drawing = JSON.stringify([
       page,
       progress,
       tiles,
       tile?.action,
+      // All of one of a list's lights up, though it can't all be stared at
+      list && lookedAt?.action,
       part?.toFixed(3),
       names,
       markers,
@@ -600,9 +619,9 @@ export class HeadControls {
         panels.menu.context,
         page,
         tiles,
-        tile,
+        list ? lookedAt : tile,
         { time, duration, lookedAt: part, markers, names, sprites, picture: markerFrame, screening },
-        progress,
+        tile && progress,
         middle,
         coverOf,
         list && this.scrolled(page, list.range),
@@ -617,6 +636,12 @@ export class HeadControls {
     this.point(camera, onTime.progress);
     if (onTime.chosen && aim) this.goTo(aim);
     if (onTile.chosen && tile) this.act(tile.action, camera);
+  }
+
+  /** Whether there's enough of the video to play */
+  private canPlay(): boolean {
+    const { video } = this.actions;
+    return !video || (!video.seeking && video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA);
   }
 
   /**
@@ -711,6 +736,7 @@ export class HeadControls {
       case "close":
         return this.close();
       case "pause":
+        this.closesOnPlay = actions.player.paused();
         return actions.togglePlaying();
       case "mute":
         return actions.toggleMuted();

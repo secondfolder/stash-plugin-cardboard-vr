@@ -81,6 +81,8 @@ export type Preview = "original" | Screening;
 /** What the menu shows depends on */
 export type Status = {
   paused: boolean;
+  /** Whether the button for playing has to be looked away from first, having just been the one for pausing */
+  playWaits?: boolean;
   muted: boolean;
   /** Whether the queue goes on from here, either way */
   hasNext: boolean;
@@ -338,9 +340,17 @@ const KINDS = { original: 6, shapes: 510, layouts: 1014, leaving: 1440, height: 
 /** How high the name under a preview is */
 const PREVIEW_NAME = 110;
 
-/** What to stare at to choose a tile. A preview can be looked at for as long as it takes, so it's only the name of it */
-export const stareBoxOf = ({ preview, x, y, width, height }: Tile): Box =>
-  preview ? { x, y: y + height - PREVIEW_NAME, width, height: PREVIEW_NAME } : { x, y, width, height };
+/**
+ * What to stare at to choose a tile. What's there to be looked at or read can be for as long as it takes, so it's only
+ * part of it: a preview's name, and the play button on a list's videos
+ */
+export function stareBoxOf({ preview, row: isRow, card, x, y, width, height }: Tile): Box {
+  if (preview) return { x, y: y + height - PREVIEW_NAME, width, height: PREVIEW_NAME };
+  // At the end furthest from its picture
+  if (isRow) return { x: x + width - 136, y: y + 14, width: 120, height: height - 28 };
+  // In a corner of its picture, as far as it can be from its name and how long it is
+  return card ? { x: x + 18, y: y + 18, width: 120, height: 96 } : { x, y, width, height };
+}
 
 /** Beside the video as it is, for what it seems to be */
 export const REASONS: Box = {
@@ -419,7 +429,11 @@ function choicesFor(page: Page, status: Status): Tile[] {
           ? { label: "Previous", icon: "previous", action: { do: "previous" }, disabled: !status.hasPrevious }
           : undefined,
         status.paused
-          ? { label: "Play", icon: "play", action: { do: "pause" } }
+          ? {
+              label: status.playWaits ? "Look away, then back, to play" : "Play",
+              icon: "play",
+              action: { do: "pause" },
+            }
           : { label: "Pause", icon: "pause", action: { do: "pause" } },
         status.hasQueue
           ? { label: "Next", icon: "next", action: { do: "next" }, disabled: !status.hasNext }
@@ -552,7 +566,7 @@ function choicesFor(page: Page, status: Status): Tile[] {
   return [{ ...done, label: "Done", action: { do: "close" } }];
 }
 
-const contains = (box: Box, x: number, y: number) =>
+export const contains = (box: Box, x: number, y: number) =>
   x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
 
 export const tileAt = (tiles: Tile[], x: number, y: number) =>
@@ -598,6 +612,11 @@ export class Stare<T> {
     this.since = now;
     this.done = !repeats;
     return { progress: 1, chosen: true };
+  }
+
+  /** Whether what's being looked at has to be looked away from before it can be chosen again */
+  get waits(): boolean {
+    return this.done;
   }
 
   /** Whatever's looked at next has to be looked away from before it can be chosen */
