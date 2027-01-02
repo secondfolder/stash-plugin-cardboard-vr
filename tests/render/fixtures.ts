@@ -650,10 +650,17 @@ const browsers: WorkerFixture<Browsers, PlaywrightWorkerArgs & PlaywrightWorkerO
   await browser?.close();
 };
 
-export const test = base.extend<
-  { cardboard: CardboardPage },
-  { libraries: Libraries; site: string; browsers: Browsers }
->({
+/** For every test in a browser to be built on */
+export const inFreshBrowsers = base.extend<object, { browsers: Browsers }>({
+  browsers: [browsers, { scope: "worker" }],
+  context: async ({ browsers }, use) => {
+    const context = await browsers.newContext();
+    await use(context);
+    await context.close();
+  },
+});
+
+export const test = inFreshBrowsers.extend<{ cardboard: CardboardPage }, { libraries: Libraries; site: string }>({
   libraries: [
     { videoJs: "", videoJsVr: "" },
     { option: true, scope: "worker" },
@@ -668,12 +675,6 @@ export const test = base.extend<
     },
     { scope: "worker" },
   ],
-  browsers: [browsers, { scope: "worker" }],
-  context: async ({ browsers }, use) => {
-    const context = await browsers.newContext();
-    await use(context);
-    await context.close();
-  },
   cardboard: async ({ page, site, libraries }, use) => {
     await use(new CardboardPage(page, site, libraries));
   },

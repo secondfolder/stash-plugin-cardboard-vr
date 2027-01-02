@@ -26,6 +26,8 @@ export default defineConfig<object, StashOptions>({
     screen: { width: 393, height: 852 },
     deviceScaleFactor: 3,
     screenshot: "only-on-failure",
+    // What the page said and asked for, which is often what tells why
+    trace: { mode: "retain-on-failure", screenshots: false, snapshots: false, sources: false },
   },
   projects: Object.entries(IMAGES).flatMap(([name, tag]) => {
     const image = `stashapp/stash:${tag}`;

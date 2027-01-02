@@ -3,7 +3,8 @@ import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import { test as base, expect, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { inFreshBrowsers } from "../render/fixtures.ts";
 
 const run = promisify(execFile);
 const ROOT = path.resolve(import.meta.dirname, "../..");
@@ -11,10 +12,7 @@ const VR_TAG = "VR";
 
 export type StashOptions = {
   image: string;
-  /**
-   * Different in each file of tests, which gets each its own browser and Stash. After about ten of these, WebKit stops
-   * opening pages at all, whatever they are
-   */
+  /** Different in each file of tests, which gets each its own Stash */
   file: string;
 };
 export type Stash = {
@@ -69,7 +67,7 @@ async function prepare(gql: Gql): Promise<{ sceneId: string; stereoId: string; o
   return { sceneId: idOf("pattern.webm"), stereoId: idOf("stereo.webm"), ordinaryId: idOf("ordinary.webm") };
 }
 
-export const test = base.extend<object, StashOptions & { stash: Stash }>({
+export const test = inFreshBrowsers.extend<object, StashOptions & { stash: Stash }>({
   image: ["", { option: true, scope: "worker" }],
   file: ["", { option: true, scope: "worker" }],
   stash: [
