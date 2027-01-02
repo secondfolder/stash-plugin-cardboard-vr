@@ -144,7 +144,8 @@ test("has the menu in front of the viewer after the view's been moved in the pag
 
   const box = await page.locator(".video-js canvas").first().boundingBox();
   if (!box) throw new Error("There's no picture to drag");
-  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  // Not from the middle, where video.js's loading ring is if the computer's slow
+  const [x, y] = [box.x + box.width / 4, box.y + box.height / 4];
   await page.mouse.move(x, y);
   await page.mouse.down();
   for (const part of [0.1, 0.2, 0.3]) await page.mouse.move(x + box.width * part, y + box.height * part);
@@ -159,8 +160,9 @@ test("has the menu in front of the viewer after the view's been moved in the pag
   await cardboard.wait(300);
   expect((await camera()).at).toEqual([0, 0, 0]);
   await cardboard.picture("menu");
-  await cardboard.stareAt("main", "Pause");
-  expect(await page.evaluate(() => window.player.paused())).toBe(true);
+  // Not Pause, as a slow browser can have got to the end of the video and be paused already
+  await cardboard.stareAt("main", "Unmute");
+  expect(await page.evaluate(() => window.player.muted())).toBe(false);
 
   await cardboard.pressCardboardButton();
   await cardboard.poll(() => cardboard.presenting()).toBe(false);
