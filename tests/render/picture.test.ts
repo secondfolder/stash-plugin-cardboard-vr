@@ -259,7 +259,8 @@ test("offers the start while it's stuck getting to another part", async ({ cardb
   await cardboard.tapTile("right", "stuck", "Play from the start");
   await cardboard.wait(50);
   expect(await page.evaluate(() => document.querySelector("video")?.currentTime)).toBe(0);
-  expect(await cardboard.menuIsShowing()).toBe(false);
+  // Once it's playing, having been loaded again
+  await cardboard.poll(() => cardboard.menuIsShowing()).toBe(false);
 
   // And from the menu
   await page.evaluate(() => {
@@ -272,7 +273,7 @@ test("offers the start while it's stuck getting to another part", async ({ cardb
   await cardboard.tapTile("left", "main", "Play from the start", { stuck: true });
   await cardboard.wait(50);
   expect(await page.evaluate(() => document.querySelector("video")?.currentTime)).toBe(0);
-  expect(await cardboard.menuIsShowing()).toBe(false);
+  await cardboard.poll(() => cardboard.menuIsShowing()).toBe(false);
 
   // And once a place on the timeline's been chosen, which leaves only that
   // It's not known for a moment, having been loaded again
@@ -285,7 +286,7 @@ test("offers the start while it's stuck getting to another part", async ({ cardb
   await cardboard.tapTile("right", "timeline", "Play from the start", { stuck: true });
   await cardboard.wait(50);
   expect(await page.evaluate(() => document.querySelector("video")?.currentTime)).toBe(0);
-  expect(await cardboard.menuIsShowing()).toBe(false);
+  await cardboard.poll(() => cardboard.menuIsShowing()).toBe(false);
   expect(cardboard.errors).toEqual([]);
 });
 
