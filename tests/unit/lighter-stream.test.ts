@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { isConverted, lighterStream, slowerServerStream } from "../../src/lighter-stream.ts";
+import { isConverted, lighterStream, qualitiesOf, slowerServerStream } from "../../src/lighter-stream.ts";
 
 const SIZES = ["ORIGINAL", "FOUR_K", "FULL_HD", "STANDARD_HD", "STANDARD", "LOW"];
 const as = (kind: string, sizes = SIZES) =>
@@ -85,4 +85,24 @@ it("only offers what the server's been seen to manage, if anything", () => {
   // Normally sure at 720p
   expect(offered(1, "hevc", 1920, 1080, 60)).toEqual(["STANDARD_HD", true]);
   expect(offered(0.6, "hevc", 1920, 1080, 60)).toEqual(["STANDARD", true]);
+});
+
+it("has one format's sizes to choose from, and the original", () => {
+  const listed = (now: string) =>
+    qualitiesOf(STREAMS, now).map(({ stream, size, isNow }) => [
+      new URL(stream.src).pathname.split("/").at(-1),
+      size,
+      isNow,
+    ]);
+  const asMp4 = listed("http://x/scene/1/stream");
+  expect(asMp4[0]).toEqual(["stream", undefined, true]);
+  expect(asMp4.slice(1).every(([name]) => name === "stream.mp4")).toBe(true);
+  const sizes = asMp4.map(([, size]) => size).filter(Boolean);
+  expect(sizes).toEqual(["2160p", "1080p", "720p", "480p", "240p"].filter((size) => sizes.includes(size)));
+  expect(sizes).toContain("720p");
+  // Stash adds where it starts from
+  const asWebm = listed("http://x/scene/1/stream.webm?resolution=STANDARD_HD&start=540");
+  expect(asWebm.filter(([, , isNow]) => isNow)).toEqual([["stream.webm", "720p", true]]);
+  expect(asWebm.some(([name]) => name === "stream.mp4")).toBe(false);
+  expect(qualitiesOf([], undefined)).toEqual([]);
 });

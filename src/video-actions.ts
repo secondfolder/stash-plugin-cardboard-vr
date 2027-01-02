@@ -1,5 +1,15 @@
 import { KeepingUp } from "./keeping-up.ts";
-import { isConverted, isOriginal, lighterStream, managedWith, sizeOf, slowerServerStream } from "./lighter-stream.ts";
+import {
+  isConverted,
+  isOriginal,
+  lighterStream,
+  managedWith,
+  type Quality,
+  qualitiesOf,
+  sizeIn,
+  sizeOf,
+  slowerServerStream,
+} from "./lighter-stream.ts";
 import { groupMarkers, type MarkerGroup, markerFrom } from "./markers.ts";
 import { play } from "./play.ts";
 import { Queue } from "./queue.ts";
@@ -11,12 +21,6 @@ import type { Player, Stream } from "./vr-internals.ts";
 /** Flicks closer together than this are shown added up */
 const SAME_SKIP_MS = 1500;
 const SKIP_MINUTES = 1;
-
-/** Which size and kind of stream it is, whatever part of the video it starts from */
-function sizeIn(src: string): string {
-  const { pathname, searchParams } = new URL(src, location.href);
-  return `${pathname} ${searchParams.get("resolution")}`;
-}
 
 /** What there is to do about a server that can't convert the video as fast as it plays */
 export type TooSlow = "lower the quality" | "play the original" | "nothing";
@@ -37,6 +41,8 @@ export class VideoActions {
 
   /** Which of Stash's streams this changed to, as the viewer may also have chosen one */
   private changedTo?: Stream;
+  /** Whether it was the viewer who chose the quality from the menu, which is then only changed if they ask */
+  hasChosen = false;
   private readonly keepingUp = new KeepingUp();
   /** Set while the server can't convert the video as fast as it plays */
   tooSlow?: TooSlow;
@@ -58,6 +64,7 @@ export class VideoActions {
     this.sprites = undefined;
     this.markers = [];
     this.addedO = false;
+    this.hasChosen = false;
     try {
       const scene = await loadScene(id);
       if (this.asked !== id) return;
@@ -137,6 +144,24 @@ export class VideoActions {
   }
   private get file(): SceneInfo["files"][number] | undefined {
     return this.scene?.files[0];
+  }
+
+  get qualities(): Quality[] {
+    return qualitiesOf(this.streams, this.player.currentSource?.().src);
+  }
+  /** What the original is, such as "3840 × 1920", if that's known */
+  get originalSize(): string | undefined {
+    return this.file && `${this.file.width} × ${this.file.height}`;
+  }
+
+  /** Goes on from the same place in one of `qualities` */
+  chooseQuality(src: string): void {
+    const quality = this.qualities.find(({ stream }) => stream.src === src);
+    if (!quality || quality.isNow) return;
+    this.hasMoved = true;
+    this.hasChosen = true;
+    this.changeStream(quality.stream, this.player.currentTime());
+    this.changedTo = undefined;
   }
 
   /**

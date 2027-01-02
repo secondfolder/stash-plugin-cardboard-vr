@@ -505,7 +505,10 @@ export function drawMenu(
   if (reasons) drawReasons(context, reasons);
   if (isList(page)) fadeEnds(context);
   if (scrolled) drawScrolled(context, scrolled);
-  if ((page === "main" || page === "more" || page === "display" || page === "browse") && middle.length) {
+  if (
+    (page === "main" || page === "more" || page === "display" || page === "quality" || page === "browse") &&
+    middle.length
+  ) {
     drawMiddle(context, middle, 36, isList(page) ? LIST.y + LIST.height / 2 : undefined);
   }
   if (status) drawStatus(context, status, tiles);

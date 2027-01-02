@@ -15,6 +15,7 @@ import {
   contains,
   type Fit,
   isKinds,
+  qualityWords,
   reasonsFor,
   isList,
   rowsSeen,
@@ -98,14 +99,23 @@ const NOTE_MS = 1000;
 /** How quickly the view goes back to where the head is after a list */
 const BACK_MS = 120;
 const NEEDS_TAP = "Tap the screen to play";
-/** What's chosen from the menu may take some reading, such as markers' names */
 /** Which way from straight ahead it was, and in which eye's picture: the left's, the right's, or neither */
 type Tapped = { toward: Quaternion; eye: -1 | 1 | 0 };
+/** What's chosen from the menu may take some reading, such as markers' names */
 const RESULT_MS = 3000;
 /** These say what's just been done in their middle, where the title is, as a note would be over their buttons */
-const SAYS_ITSELF: (Page | undefined)[] = ["main", "more", "display", "timeline", "skipped", "kept", "stuck"];
+const SAYS_ITSELF: (Page | undefined)[] = [
+  "main",
+  "more",
+  "display",
+  "quality",
+  "timeline",
+  "skipped",
+  "kept",
+  "stuck",
+];
 /** These say above their buttons what the video's waiting for */
-const HAS_STATUS: (Page | undefined)[] = ["main", "more", "display", "timeline"];
+const HAS_STATUS: (Page | undefined)[] = ["main", "more", "display", "quality", "timeline"];
 /** The rest are for changing what the video looks like or where it's up to, so that has to be seen */
 const DIMMED: (Page | undefined)[] = ["main", "more", "queue", "browse", "filter"];
 /** The timeline goes away by itself this long after skipping, unless it's looked at */
@@ -311,7 +321,7 @@ export class HeadControls {
     const camera = toCamera(seen);
     const isCovered = !!this.page && !isAside(this.page) && this.page !== "wind";
     this.waiting.frame(this.actions.video, now, this.actions.player.currentTime(), this.actions.isConverted);
-    if (this.waiting.isSlowSeek && this.actions.lighter?.isQuick) this.keepPlace(now);
+    if (this.waiting.isSlowSeek && !this.actions.hasChosen && this.actions.lighter?.isQuick) this.keepPlace(now);
     const lowered = this.actions.keepUp(now);
     if (lowered) {
       const words = `Your server can't keep up, so lowering the quality${lowered.size ? ` to ${lowered.size}` : ""}`;
@@ -641,6 +651,8 @@ export class HeadControls {
     if (!tapped && page !== "wind" && !isAside(page) && this.lookedAway(at, now)) return this.close();
 
     const fit = page === "display" ? this.showing.fit() : undefined;
+    const qualities = page === "more" || page === "quality" ? this.actions.qualities : undefined;
+    const quality = page === "quality" && qualities ? qualityWords(qualities, this.actions.originalSize) : undefined;
     const detected = isKinds(page) ? this.showing.detected() : undefined;
     const list = isList(page) ? this.list(page, now) : undefined;
     const { isStuck } = this.waiting;
@@ -660,6 +672,7 @@ export class HeadControls {
       drifts: this.showing.drifts(),
       zoom: this.showing.zoom(),
       fit,
+      qualities,
       stuck: isStuck,
       canKeepPlace: (page === "stuck" || isOnlyTimeline) && this.waiting.isSlowSeek && !!this.actions.lighter,
       paused: player.paused(),
@@ -693,7 +706,7 @@ export class HeadControls {
     // That page has no middle to say what's just been done in
     const status = page === "timeline" && said ? { words: said, isIssue: false } : waitStatus;
     // Those over the video have no title or other place for it
-    const middle = (isAside(page) && !isAbove ? waits : undefined) ?? said ?? fitted ?? title;
+    const middle = (isAside(page) && !isAbove ? waits : undefined) ?? said ?? fitted ?? quality ?? title;
     if (tapped) {
       const right = (tapped.eye * this.showing.fit().lensesMm) / 2000;
       const on = panels.menu.lookedAt(multiply(camera, tapped.toward), { right, head: camera });
@@ -881,6 +894,10 @@ export class HeadControls {
         // As playing from the start does
         this.closesOnPlay = true;
         return this.keepPlace(performance.now());
+      case "quality":
+        // So that it can be seen to have worked
+        this.closesOnPlay = true;
+        return actions.chooseQuality(action.src);
       case "mute":
         return actions.toggleMuted();
       case "marker":

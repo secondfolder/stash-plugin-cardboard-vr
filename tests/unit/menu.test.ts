@@ -7,6 +7,7 @@ import {
   sizeOf,
   LIST,
   type Page,
+  qualityWords,
   reasonsFor,
   QUEUE_PITCH,
   rowsSeen,
@@ -32,6 +33,9 @@ const STATUS: Status = {
   addedO: false,
   screening: "Screen",
   hasQueue: true,
+  qualities: [undefined, undefined, "1080p", "720p", "480p", "240p"].map((size, i) => ({
+    ...{ stream: { src: `http://x/${i}` }, isConverted: i > 0, size, isNow: i === 3 },
+  })),
   queue: {
     items: [3, 4, 5, 6, 7].map((number) => ({ number, title: `Video ${number}`, current: number === 5 })),
     offset: 2 * QUEUE_PITCH + 30,
@@ -50,6 +54,7 @@ describe("the menu", () => {
     "main",
     "more",
     "display",
+    "quality",
     "queue",
     "browse",
     "filter",
@@ -79,7 +84,7 @@ describe("the menu", () => {
 
   it("centres every row, whatever's left out of it", () => {
     const without = { hasQueue: false, cantExit: true, hasMarkers: false, screening: "180 LR" } as const;
-    for (const page of ["main", "more", "display", "kind", "moreKinds", "unsure", "filter"] as const) {
+    for (const page of ["main", "more", "display", "quality", "kind", "moreKinds", "unsure", "filter"] as const) {
       for (const status of [STATUS, { ...STATUS, ...without }]) {
         const all = tilesFor(page, status);
         for (const top of new Set(all.map(({ y }) => y))) {
@@ -92,7 +97,7 @@ describe("the menu", () => {
   });
 
   it("has nothing in the middle, where it's looked at as it opens", () => {
-    for (const page of ["main", "more", "display", "kind", "moreKinds"] as const) {
+    for (const page of ["main", "more", "display", "quality", "kind", "moreKinds"] as const) {
       const { width, height } = sizeOf(page);
       expect(tileAt(tilesFor(page, STATUS), width / 2, height / 2)).toBeUndefined();
     }
@@ -204,7 +209,7 @@ describe("the menu", () => {
     expect(leaving("main")).toEqual(["Close menu"]);
     expect(leaving("unsure")).toEqual(["More types", "Close menu"]);
     expect(leaving("kind")).toEqual(["Back", "More types", "Close menu"]);
-    for (const page of ["more", "display", "moreKinds", "timeline"] as const)
+    for (const page of ["more", "display", "quality", "moreKinds", "timeline"] as const)
       expect(leaving(page)).toEqual(["Back", "Close menu"]);
   });
 
@@ -221,9 +226,16 @@ describe("the menu", () => {
     expect(rows("main", { hasMarkers: false })[0]).toEqual(["Previous", "Pause", "Next"]);
     expect(rows("more")).toEqual([
       ["Browse", "Zoom out", "Normal size", "Zoom in", "Display settings"],
-      ["Queue", "Video type", "Add to O count", "Centre what I watch"],
+      ["Queue", "Video type", "Quality", "Add to O count", "Centre what I watch"],
     ]);
-    expect(rows("more", { hasQueue: false, noMotion: true })[1]).toEqual(["Video type", "Add to O count"]);
+    // There's nothing to choose between with only one
+    const qualities = STATUS.qualities?.slice(0, 1);
+    expect(rows("more", { hasQueue: false, noMotion: true, qualities })[1]).toEqual(["Video type", "Add to O count"]);
+    expect(rows("quality")).toEqual([
+      ["Original file", "Original size, converted"],
+      ["1080p", "720p", "480p", "240p"],
+    ]);
+    expect(tilesFor("quality", STATUS).filter(({ selected }) => selected)).toMatchObject([{ label: "720p" }]);
     expect(rows("queue").map(([label]) => label)).toEqual([3, 4, 5, 6, 7].map((n) => `${n}. Video ${n}`));
     expect(rows("browse")).toEqual([["Video 3", "Video 4"], ["Video 5"], ["Filter & sort"]]);
     expect(rows("filter")).toEqual([
@@ -352,4 +364,14 @@ describe("staring", () => {
     expect(stare.look("b", 1999, true).chosen).toBe(true);
     expect(stare.look("b", 2999, true).chosen).toBe(true);
   });
+});
+
+it("says how the video's being played", () => {
+  const words = (now: number, original?: string) =>
+    qualityWords(STATUS.qualities?.map((each, i) => ({ ...each, isNow: i === now })) ?? [], original);
+  expect(words(0, "3840 × 1920")).toBe("Playing the original file, 3840 × 1920");
+  expect(words(0)).toBe("Playing the original file");
+  expect(words(1)).toBe("Your server is converting this video at its original size");
+  expect(words(3)).toBe("Your server is converting this video to 720p");
+  expect(words(-1)).toBeUndefined();
 });

@@ -32,6 +32,12 @@ function linesOf({ src }: Stream, file: File | undefined): number {
 }
 const endsWith = ({ src }: Stream, end: string): boolean => new URL(src, location.href).pathname.endsWith(end);
 
+/** Which size and kind of stream it is, whatever part of the video it starts from */
+export function sizeIn(src: string): string {
+  const { pathname, searchParams } = new URL(src, location.href);
+  return `${pathname} ${searchParams.get("resolution")}`;
+}
+
 /** Whether it's the file as it is */
 export const isOriginal = (stream: Stream): boolean => endsWith(stream, "/stream");
 
@@ -126,4 +132,29 @@ export function slowerServerStream(
   const end = new URL(now.src, location.href).pathname.replace(/.*(?=\/)/, "");
   const lower = convertedTo(streams, file, end).filter((each) => each.lines < lines && each.lines >= FEWEST_LINES);
   return lower.find((each) => !file || shareOf(file, each.lines) <= managedWith(now, file, speed) * SPARE)?.stream;
+}
+
+/** One of the ways to play the video. Without a size it's the original's */
+export type Quality = { stream: Stream; isConverted: boolean; size?: string; isNow: boolean };
+
+/**
+ * What there is to choose from: the file as it is, and each size that Stash converts to, sharpest first. Stash has those
+ * in several formats, so it's only the one that's playing, or else the one this would choose
+ */
+export function qualitiesOf(streams: readonly Stream[], now: string | undefined): Quality[] {
+  const ends = ["/stream.mp4", "/stream.m3u8"];
+  if (now && isConverted({ src: now })) ends.unshift(new URL(now, location.href).pathname.replace(/.*(?=\/)/, ""));
+  const end = ends.find((each) => streams.some((stream) => endsWith(stream, each)));
+  const as = (stream: Stream): Quality => {
+    const lines = linesOf(stream, undefined);
+    return {
+      ...{ stream, isConverted: isConverted(stream), isNow: !!now && sizeIn(now) === sizeIn(stream.src) },
+      size: Number.isFinite(lines) ? `${lines}p` : undefined,
+    };
+  };
+  const converted = end ? streams.filter((stream) => endsWith(stream, end)) : [];
+  return [
+    ...streams.filter(isOriginal),
+    ...converted.sort((a, b) => linesOf(b, undefined) - linesOf(a, undefined)),
+  ].map(as);
 }

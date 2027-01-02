@@ -113,7 +113,7 @@ export class Waiting {
   }
 
   get words(): string {
-    if (this.tooSlow === "lower the quality") return "Your server can't keep up. Try a lower quality in Stash's menu";
+    if (this.tooSlow === "lower the quality") return "Your server can't keep up. Try a lower quality, under More";
     if (this.tooSlow) return "Your server can't convert this video fast enough to play it";
     if (!this.isLong) return "Loading...";
     const soFar = `(${howLong(this.ms)} so far)`;

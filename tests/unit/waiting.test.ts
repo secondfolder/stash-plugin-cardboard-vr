@@ -52,7 +52,7 @@ describe("Waiting", () => {
     expect([waiting.isLong, waiting.isStuck]).toEqual([true, false]);
     waiting.tooSlow = "lower the quality";
     expect(waiting.isStuck).toBe(false);
-    expect(waiting.words).toBe("Your server can't keep up. Try a lower quality in Stash's menu");
+    expect(waiting.words).toBe("Your server can't keep up. Try a lower quality, under More");
   });
 
   it("offers the start after a while, unless that's where it is", () => {

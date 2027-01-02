@@ -1,6 +1,7 @@
 import type { Found, Show, Sort, Wanted } from "./browse.ts";
 import type { Because, Guess } from "./guess-kind.ts";
 import type { IconName } from "./icons.ts";
+import type { Quality } from "./lighter-stream.ts";
 import type { Queued } from "./queue.ts";
 import type { Headset } from "./viewers.ts";
 import { type Layout, partsOf, type Screening, type Shape, screeningOf } from "./vr-kind.ts";
@@ -27,6 +28,8 @@ export type Action =
   | { do: "find"; show: Show }
   | { do: "only"; the: "unwatched" | "favourites" }
   | { do: "sort"; by: Sort }
+  /** By the address of its stream */
+  | { do: "quality"; src: string }
   | { do: "close" }
   | { do: "show"; as: Screening };
 
@@ -38,6 +41,7 @@ export type Page =
   | "main"
   | "more"
   | "display"
+  | "quality"
   | "queue"
   | "browse"
   | "filter"
@@ -114,6 +118,8 @@ export type Status = {
   noMotion?: boolean;
   /** Whether what's looked at for a while comes round to the front */
   drifts?: boolean;
+  /** The ways there are to play the video */
+  qualities?: Quality[];
   /** What's on the queue's page */
   queue?: { items: Queued[]; offset: number };
   /** What's on the page for choosing from all videos, from the one at a place in them. Some may still be loading */
@@ -144,6 +150,14 @@ const LAYOUTS: Record<Layout, string> = { Mono: "Same for both", LR: "Side by si
 export function labelOf(screening: Screening): string {
   const { shape, layout } = partsOf(screening);
   return SHAPES[shape] + (layout === "Mono" ? "" : " 3D");
+}
+
+/** What's playing now, out of the ways there are */
+export function qualityWords(qualities: Quality[], original: string | undefined): string | undefined {
+  const now = qualities.find(({ isNow }) => isNow);
+  if (!now) return undefined;
+  if (!now.isConverted) return `Playing the original file${original ? `, ${original}` : ""}`;
+  return `Your server is converting this video ${now.size ? `to ${now.size}` : "at its original size"}`;
 }
 
 /** What the video seems to be, with the reason for each part of that */
@@ -242,6 +256,7 @@ const BACK_TO: Partial<Record<Page, Page>> = {
   kind: "more",
   moreKinds: "kind",
   display: "more",
+  quality: "more",
   queue: "more",
   browse: "more",
   filter: "browse",
@@ -490,6 +505,9 @@ function choicesFor(page: Page, status: Status): Tile[] {
       [
         status.hasQueue ? { label: "Queue", icon: "list", action: { do: "open", page: "queue" } } : undefined,
         { label: "Video type", icon: "kind", action: { do: "open", page: "kind" } },
+        status.qualities && status.qualities.length > 1
+          ? { label: "Quality", icon: "quality", action: { do: "open", page: "quality" } }
+          : undefined,
         { label: status.addedO ? "Remove from O count" : "Add to O count", icon: "o", action: { do: "o" } },
         status.noMotion
           ? undefined
@@ -588,6 +606,18 @@ function choicesFor(page: Page, status: Status): Tile[] {
         },
         picture("Lens fit: bigger", "plus", PICTURE_PERCENT.step, picturePercent >= PICTURE_PERCENT.most),
       ],
+    );
+  }
+  if (page === "quality") {
+    const items = (status.qualities ?? []).map(
+      ({ stream: { src }, isConverted, size, isNow }): { size?: string; item: Item } => {
+        const label = size ?? (isConverted ? "Original size, converted" : "Original file");
+        return { size, item: { label, selected: isNow, action: { do: "quality", src } } };
+      },
+    );
+    return place(
+      items.filter(({ size }) => !size).map(({ item }) => item),
+      items.filter(({ size }) => size).map(({ item }) => item),
     );
   }
   if (isKinds(page)) return kindTiles(page, screening ?? "180 LR", status.detected);

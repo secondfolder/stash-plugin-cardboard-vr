@@ -420,10 +420,35 @@ export class CardboardPage {
    * @param up Where the head was facing when the menu was opened, in degrees above straight ahead
    */
   async stareAt(menu: MenuPage, label: string, status: Partial<Status> = {}, ms = 1300, up = 0): Promise<void> {
-    const [x, y] = this.placeOf(menu, label, status);
+    const [x, y] = this.placeOf(menu, label, { qualities: await this.qualities(), ...status });
     const degrees = (angle: number) => (angle * 180) / Math.PI;
     const to: [number, number] = [degrees(Math.atan(-x)), up + degrees(Math.atan(y / Math.hypot(x, 1)))];
     await this.moveHead({ to: [0, up], ms: 400 }, { to, ms: 500 }, { to, ms });
+  }
+
+  /** What Stash has the video in, which only its own pages have */
+  private qualities(): Promise<Status["qualities"]> {
+    return this.page.evaluate(() => {
+      type Source = { src: string };
+      const { player } = window as unknown as {
+        player: {
+          usingPlugin?(name: string): boolean;
+          sourceSelector?(): { sources?: Source[] };
+          currentSource(): Partial<Source>;
+        };
+      };
+      const sources = (player.usingPlugin?.("sourceSelector") && player.sourceSelector?.().sources) || [];
+      const LINES: Record<string, number> = { FOUR_K: 2160, FULL_HD: 1080, STANDARD_HD: 720, STANDARD: 480, LOW: 240 };
+      // Stash leaves MP4s out for Safari
+      const end = sources.some(({ src }) => src.includes(".mp4")) ? "mp4" : "m3u8";
+      return sources
+        .filter(({ src }) => new RegExp(`/stream(\\.${end})?(\\?|$)`).test(src))
+        .map((stream) => {
+          const lines = LINES[new URL(stream.src, location.href).searchParams.get("resolution") ?? ""];
+          const isNow = stream.src === player.currentSource().src;
+          return { stream, isConverted: stream.src.includes(`.${end}`), size: lines ? `${lines}p` : undefined, isNow };
+        });
+    });
   }
 
   /** How far right of the menu's middle a tile's own middle is, and how far above it, for each metre it's away */
@@ -456,7 +481,7 @@ export class CardboardPage {
 
   /** Taps one of the menu's tiles where an eye sees it, with the head facing the menu's middle */
   async tapTile(eye: "left" | "right", menu: MenuPage, label: string, status: Partial<Status> = {}): Promise<void> {
-    const [right, up] = this.placeOf(menu, label, status);
+    const [right, up] = this.placeOf(menu, label, { qualities: await this.qualities(), ...status });
     const place = await this.page.evaluate(
       ({ right, up, side, flat }) => {
         const { device, viewer, distortion } = window.player.vr().vrDisplay.deviceInfo_;

@@ -344,6 +344,14 @@ describe("while it takes long to get to a part of the video", () => {
     expect(said()).toBe("Lowering the quality to 1080p to get to 9:00 sooner");
   });
 
+  it("only offers that if it's the viewer who chose the original", () => {
+    const { look, keepPlace, actions } = stuckWith(true);
+    actions.hasChosen = true;
+    look(AHEAD, 4500);
+    expect(keepPlace).not.toHaveBeenCalled();
+    expect(vi.mocked(drawMenu).mock.lastCall?.[2]).toEqual(tilesFor("stuck", { ...STATUS, canKeepPlace: true }));
+  });
+
   it("asks first if it might not be", () => {
     const { look, keepPlace, controls } = stuckWith(false);
     look(AHEAD, 4500);

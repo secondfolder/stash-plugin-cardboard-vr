@@ -157,3 +157,17 @@ it("leaves the quality to the viewer if they chose it, and says what would help"
   other.play(0.5);
   expect(other.actions.tooSlow).toBe("nothing");
 });
+
+it("keeps to the quality that's chosen", async () => {
+  const { actions, play, size } = await converting(["FULL_HD", "STANDARD"]);
+  const choose = (at: number) => actions.chooseQuality(actions.qualities[at]?.stream.src ?? "");
+  expect(actions.originalSize).toBe("3840 × 1920");
+  choose(0);
+  expect(actions.hasChosen).toBe(false);
+  choose(1);
+  expect([size(), actions.hasChosen]).toEqual(["FULL_HD", true]);
+  expect(play(0.75)).toEqual([]);
+  expect([size(), actions.tooSlow]).toEqual(["FULL_HD", "lower the quality"]);
+  choose(0);
+  expect([size(), actions.isConverted]).toEqual([undefined, false]);
+});

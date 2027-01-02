@@ -519,3 +519,25 @@ test("adds to the O count, and takes it back", async ({ page, stash }) => {
   await picture(page, "removed");
   expect(cardboard.errors).toEqual([]);
 });
+
+test("plays it in the quality that's chosen from the menu", async ({ page, stash }) => {
+  await poseAsPhone(page);
+  const cardboard = new CardboardPage(page, stash.url, { videoJs: "", videoJsVr: "" });
+  await page.goto(`${stash.url}/scenes/${stash.sceneId}`);
+  await findPlayer(page);
+  await page.evaluate(() => window.player.loop(true));
+  await tapVrButton(page);
+  await cardboard.poll(() => cardboard.presenting()).toBe(true);
+  await cardboard.wearHeadset();
+  await cardboard.tap(0.3, 0.3);
+  await cardboard.tapTile("left", "main", "More");
+  await picture(page, "more");
+  await cardboard.tapTile("left", "more", "Quality");
+  await cardboard.wait(300);
+  await picture(page, "quality");
+  // Not every browser here can play it, so it's only whether it's asked for
+  const asked = page.waitForRequest(/\/stream\.(mp4|m3u8)/);
+  await cardboard.tapTile("left", "quality", "Original size, converted");
+  await asked;
+  expect(await cardboard.presenting()).toBe(true);
+});
