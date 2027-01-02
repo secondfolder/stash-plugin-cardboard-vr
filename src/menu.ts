@@ -1,4 +1,5 @@
 import type { Found, Show, Sort, Wanted } from "./browse.ts";
+import type { Because, Guess } from "./guess-kind.ts";
 import type { IconName } from "./icons.ts";
 import type { Queued } from "./queue.ts";
 import type { Headset } from "./viewers.ts";
@@ -28,7 +29,7 @@ export type Action =
   | { do: "show"; as: Screening };
 
 /**
- * "unsure" is "kind", when it's the plugin that's asking. "skipped" is the timeline for a moment after skipping, and "kept"
+ * "unsure" is "kind", when it's the plugin that's asking, and "moreKinds" has the types that aren't on it. "skipped" is the timeline for a moment after skipping, and "kept"
  * is the same once it's been looked at, when it stays
  */
 export type Page =
@@ -39,6 +40,7 @@ export type Page =
   | "browse"
   | "filter"
   | "kind"
+  | "moreKinds"
   | "unsure"
   | "timeline"
   | "wind"
@@ -90,6 +92,8 @@ export type Status = {
   /** Whether the O count has been added to from here */
   addedO: boolean;
   screening?: Screening;
+  /** What the video seems to be, and why */
+  detected?: Guess;
   /** How the picture's lined up with the lenses */
   fit?: Fit;
   hasQueue?: boolean;
@@ -110,12 +114,33 @@ export type Fit = { lensesMm: number; picturePercent: number; headset?: Headset 
 export const LENSES_MM = { least: 45, most: 80, step: 1 };
 export const PICTURE_PERCENT = { least: 70, most: 130, step: 2 };
 
-const SHAPES: Record<Shape, string> = { "180": "180°", Fisheye: "Fisheye", "360": "360°", Screen: "Big screen" };
+const SHAPES: Record<Shape, string> = {
+  "150": "150°",
+  "180": "180°",
+  Fisheye180: "Fisheye 180°",
+  Fisheye190: "Fisheye 190°",
+  Fisheye200: "Fisheye 200°",
+  Fisheye220: "Fisheye 220°",
+  "360": "360°",
+  Screen: "Big screen",
+};
 const LAYOUTS: Record<Layout, string> = { Mono: "Same for both", LR: "Side by side", TB: "Top and bottom" };
 
 export function labelOf(screening: Screening): string {
   const { shape, layout } = partsOf(screening);
   return SHAPES[shape] + (layout === "Mono" ? "" : " 3D");
+}
+
+/** What the video seems to be, with the reason for each part of that */
+export function reasonsFor({ screening, ...because }: Guess): { title: string; lines: string[] } {
+  const { shape, layout } = partsOf(screening);
+  const line = (what: string, { reason, against }: Because) => `${what}: ${reason}${against ? `. ${against}` : ""}`;
+  const aboutShape = line(SHAPES[shape], because.shape);
+  if (shape === "Screen") return { title: `Detected: ${SHAPES[shape]}`, lines: [aboutShape] };
+  return {
+    title: `Detected: ${SHAPES[shape]}, ${LAYOUTS[layout].toLowerCase()}`,
+    lines: [aboutShape, line(LAYOUTS[layout], because.layout)],
+  };
 }
 
 export const WIDTH = 1280;
@@ -193,6 +218,7 @@ const BACK_TO: Partial<Record<Page, Page>> = {
   more: "main",
   timeline: "main",
   kind: "more",
+  moreKinds: "kind",
   display: "more",
   queue: "more",
   browse: "more",
@@ -225,7 +251,11 @@ export function tilesFor(page: Page, status: Status): Tile[] {
   // Side by side, out of the way of the video or the pictures. Those are on a page whose pixels look smaller
   const scale = isKinds(page) ? 1.2 : 1;
   const [width, height] = [LEAVING.width * scale, LEAVING.height * scale];
-  const leaving = [...back, close];
+  const more: Tile[] =
+    page === "kind" || page === "unsure"
+      ? [{ ...LEAVING, y: 0, label: "More types", icon: "more", action: { do: "open", page: "moreKinds" } }]
+      : [];
+  const leaving = [...back, ...more, close];
   const left = (sizeOf(page).width - leaving.length * (width + GAP) + GAP) / 2;
   const y = isKinds(page) ? KINDS.leaving : LOWEST;
   return [...choices, ...leaving.map((tile, i) => ({ ...tile, x: left + i * (width + GAP), y, width, height }))];
@@ -286,8 +316,23 @@ export function headingsOf(page: Page): { words: string; y: number }[] {
     : [];
 }
 
-/** An object's keys that are numbers would come first */
-const ORDER: Shape[] = ["180", "Fisheye", "360", "Screen"];
+/** The order they go in, as an object's keys that are numbers would come first */
+const ORDER: Shape[] = ["150", "180", "Fisheye180", "Fisheye190", "Fisheye200", "Fisheye220", "360", "Screen"];
+/** As many as go side by side. The rest are on a page of their own */
+const USUAL: Shape[] = ["180", "Fisheye190", "360", "Screen"];
+
+/** Which shapes to show first. Any that matter here take the place of the one they're most like, so they're never hidden */
+function shapesFirst(matter: Shape[]): Shape[] {
+  const shown = new Set(USUAL);
+  for (const shape of matter) {
+    if (shown.has(shape)) continue;
+    const alike: Shape[] = shape === "150" ? ["180", "Fisheye190"] : ["Fisheye190", "180"];
+    const instead = [...alike, "360" as const].find((each) => shown.has(each) && !matter.includes(each));
+    if (instead) shown.delete(instead);
+    shown.add(shape);
+  }
+  return ORDER.filter((shape) => shown.has(shape));
+}
 
 const KINDS = { original: 6, shapes: 510, layouts: 1014, leaving: 1440, height: 1566, width: 524, picture: 294 };
 /** How high the name under a preview is */
@@ -297,6 +342,14 @@ const PREVIEW_NAME = 110;
 export const stareBoxOf = ({ preview, x, y, width, height }: Tile): Box =>
   preview ? { x, y: y + height - PREVIEW_NAME, width, height: PREVIEW_NAME } : { x, y, width, height };
 
+/** Beside the video as it is, for what it seems to be */
+export const REASONS: Box = {
+  x: KINDS.width + 2 * GAP,
+  y: KINDS.original,
+  width: 3 * (KINDS.width + GAP) - GAP,
+  height: KINDS.picture + PREVIEW_NAME + 6,
+};
+
 /** How big a page is, and how wide it looks if it curves around the viewer. Lists are flat, to keep their rows straight. Previews need more room, and the head turned a little */
 export const sizeOf = (page: Page): { width: number; height: number; degrees: number; flat?: boolean } =>
   isKinds(page)
@@ -304,29 +357,44 @@ export const sizeOf = (page: Page): { width: number; height: number; degrees: nu
     : { width: WIDTH, height: isList(page) ? LIST_HEIGHT : HEIGHT, degrees: DEGREES_WIDE, flat: isList(page) };
 
 /** Whether it's for choosing the type of video */
-export const isKinds = (page: Page | undefined): boolean => page === "kind" || page === "unsure";
+export const isKinds = (page: Page | undefined): boolean =>
+  page === "kind" || page === "moreKinds" || page === "unsure";
 
 /** The video as it is, what it'd look like in each shape, and then with each way of there being a picture for each eye */
-function kindTiles(now: Screening): Tile[] {
+function kindTiles(page: Page, now: Screening, detected: Guess | undefined): Tile[] {
   const { shape, layout } = partsOf(now);
+  const seems = detected && partsOf(detected.screening);
+  const first = shapesFirst(seems ? [shape, seems.shape] : [shape]);
+  const shapes = page === "moreKinds" ? ORDER.filter((each) => !first.includes(each)) : first;
+  const original = { label: "Unchanged", disabled: true, action: { do: "show", as: now }, card: true } as const;
   const box = (i: number, across: number, y: number): Box => {
     const { width, picture } = KINDS;
     const left = (sizeOf("kind").width - across * (width + GAP) + GAP) / 2;
     return { x: left + i * (width + GAP), y, width, height: picture + PREVIEW_NAME + 6 };
   };
-  const show = (as: Screening, label: string, selected: boolean) => {
-    return { label, selected, action: { do: "show", as }, card: true, preview: as } as const;
+  const show = (as: Screening, label: string, selected: boolean, isDetected: boolean) => {
+    const corner = isDetected ? "Detected" : undefined;
+    return { label, selected, corner, action: { do: "show", as }, card: true, preview: as } as const;
   };
   return [
-    { ...box(0, 1, KINDS.original), ...show(now, "Unchanged", false), disabled: true, preview: "original" },
-    ...ORDER.map((each, i) => {
+    { ...box(0, 1, KINDS.original), ...(detected && { x: GAP }), ...original, preview: "original" },
+    ...shapes.map((each, i) => {
       // Few films that aren't VR are 3D
       const as = screeningOf(each, each === "Screen" && shape !== "Screen" ? "Mono" : layout);
-      return { ...box(i, ORDER.length, KINDS.shapes), ...show(as, SHAPES[each], each === shape) };
+      return {
+        ...box(i, shapes.length, KINDS.shapes),
+        ...show(as, SHAPES[each], each === shape, each === seems?.shape),
+      };
     }),
     ...(Object.keys(LAYOUTS) as Layout[]).map((each, i, { length }) => ({
       ...box(i, length, KINDS.layouts),
-      ...show(screeningOf(shape, each), LAYOUTS[each], each === layout),
+      // There's no telling how a big screen's laid out, as it's only what's left
+      ...show(
+        screeningOf(shape, each),
+        LAYOUTS[each],
+        each === layout,
+        seems?.shape !== "Screen" && each === seems?.layout,
+      ),
     })),
   ];
 }
@@ -478,7 +546,7 @@ function choicesFor(page: Page, status: Status): Tile[] {
       ],
     );
   }
-  if (isKinds(page)) return kindTiles(screening ?? "180 LR");
+  if (isKinds(page)) return kindTiles(page, screening ?? "180 LR", status.detected);
   if (page === "timeline" || isAside(page)) return [];
   const done = { x: WIDTH / 2 - 180, y: HEIGHT - EDGE - GAP - 130, width: 360, height: 130 };
   return [{ ...done, label: "Done", action: { do: "close" } }];

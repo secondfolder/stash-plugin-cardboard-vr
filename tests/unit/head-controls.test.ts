@@ -75,6 +75,7 @@ function setUp() {
   vi.spyOn(actions, "prepare").mockResolvedValue();
   const controls = new HeadControls(actions, {
     screening: () => undefined,
+    detected: () => undefined,
     show: vi.fn(),
     resize: vi.fn(),
     recentre: vi.fn(),

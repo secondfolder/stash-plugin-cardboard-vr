@@ -1,7 +1,7 @@
 import { BOTH_SIDES } from "./three-parts.ts";
 import { DEGREES } from "./quaternion.ts";
 import type { Mesh, Vr } from "./vr-internals.ts";
-import { eyesOf, type Layout, partsOf, type Screening } from "./vr-kind.ts";
+import { degreesOf, eyesOf, type Layout, partsOf, type Screening } from "./vr-kind.ts";
 
 /** How far away it is, in metres. Close enough to feel like a room, and far enough for easy looking */
 const DISTANCE = 8;
@@ -25,9 +25,6 @@ function screenEdges(aspect: number, size: number): { side: number; top: number 
   return { side: angle / 2 / DEGREES, top: Math.atan(halfHeight / DISTANCE) / DEGREES };
 }
 
-/** How far around the viewer one picture goes. Fisheye lenses for VR see a little behind themselves */
-const HALF_WIDE = 180;
-const FISHEYE_WIDE = 190;
 /** Any wider than this, and its top and bottom have been cut off, rather than it having been squeezed */
 const SQUARE = 1.2;
 /** For those that are all around the viewer, so it doesn't show. Beyond anything that's put in front of them */
@@ -55,19 +52,19 @@ function ball(wide: number, high: number): Form {
   };
 }
 
-/** Where how far something is from the middle of the picture is how far it is from straight ahead */
-function fisheye(aspect: number): Form {
+/** Where how far something is from the middle of the picture is how far it is from straight ahead, up to half of `wide` */
+function fisheye(wide: number, aspect: number): Form {
   return {
     place(across, up) {
       const y = up / aspect;
       const out = Math.hypot(across, y);
-      const angle = Math.min(Math.PI, out * FISHEYE_WIDE * DEGREES);
+      const angle = Math.min(Math.PI, out * wide * DEGREES);
       const aside = out ? (FAR * Math.sin(angle)) / out : 0;
       return [across * aside, y * aside, -FAR * Math.cos(angle)];
     },
     find([x, y, z]) {
       const aside = Math.hypot(x, y);
-      const out = aside ? Math.atan2(aside, -z) / DEGREES / FISHEYE_WIDE / aside : 0;
+      const out = aside ? Math.atan2(aside, -z) / DEGREES / wide / aside : 0;
       return [x * out, y * out * aspect];
     },
   };
@@ -93,9 +90,12 @@ function screenAspect(aspect: number, layout: Layout): number {
   return layout === "TB" && aspect < SQUARE ? aspect * 2 : aspect;
 }
 
-/** How many degrees high half a sphere is. With both eyes' pictures in it, the whole of one is there, however squeezed */
-const halfHigh = (aspect: number, layout: Layout): number =>
-  layout === "Mono" && aspect > SQUARE ? HALF_WIDE / aspect : HALF_WIDE;
+/**
+ * How many degrees high it is, for one that's so many wide but not all the way round. With both eyes' pictures in it, the
+ * whole of each is there, however squeezed
+ */
+const highOf = (wide: number, aspect: number, layout: Layout): number =>
+  layout === "Mono" && aspect > SQUARE ? wide / aspect : wide;
 
 /**
  * @param aspect How many times as wide as high the whole video is
@@ -103,16 +103,19 @@ const halfHigh = (aspect: number, layout: Layout): number =>
  */
 export function formOf(screening: Screening, aspect: number, size = 1): Form {
   const { shape, layout } = partsOf(screening);
-  if (shape === "Screen") return bigScreen(screenAspect(aspect, layout), size);
-  if (shape === "Fisheye") return fisheye(layout === "Mono" ? aspect : 1);
-  return shape === "360" ? ball(360, 180) : ball(HALF_WIDE, halfHigh(aspect, layout));
+  const wide = degreesOf(shape);
+  if (!wide) return bigScreen(screenAspect(aspect, layout), size);
+  if (shape.startsWith("Fisheye")) return fisheye(wide, layout === "Mono" ? aspect : 1);
+  return shape === "360" ? ball(360, 180) : ball(wide, highOf(wide, aspect, layout));
 }
 
 /** How far the edges are from the middle, in degrees */
 export function edgesOf(screening: Screening, aspect: number, size: number): { side: number; top: number } {
   const { shape, layout } = partsOf(screening);
-  if (shape === "Screen") return screenEdges(screenAspect(aspect, layout), size);
-  return shape === "360" ? { side: 180, top: 90 } : { side: HALF_WIDE / 2, top: halfHigh(aspect, layout) / 2 };
+  const wide = degreesOf(shape);
+  if (!wide) return screenEdges(screenAspect(aspect, layout), size);
+  // Nothing's further up than straight up
+  return { side: wide / 2, top: shape === "360" ? 90 : Math.min(90, highOf(wide, aspect, layout) / 2) };
 }
 
 /** What the right eye sees, for each that the left eye has been given */

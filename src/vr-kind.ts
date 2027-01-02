@@ -1,5 +1,10 @@
-/** What the picture goes around: half or all of a sphere, half of one by way of a fisheye lens, or a big flat screen */
-export type Shape = "180" | "Fisheye" | "360" | "Screen";
+/** How many degrees fisheye lenses for VR see */
+export const FISHEYES = [180, 190, 200, 220] as const;
+/**
+ * What the picture goes around: so many degrees of a sphere, half of one or a little more by way of a fisheye lens, or a
+ * big flat screen
+ */
+export type Shape = "150" | "180" | `Fisheye${(typeof FISHEYES)[number]}` | "360" | "Screen";
 /** Whether both eyes see all of it, or the left one sees its left half, or its top */
 export type Layout = "Mono" | "LR" | "TB";
 /** How to show a video as VR. "180 LR", "360 TB" and "360 Mono" are what Stash calls the ones its menu offers */
@@ -11,6 +16,21 @@ export function partsOf(screening: Screening): { shape: Shape; layout: Layout } 
   const [shape, layout = "Mono"] = screening.split(" ") as [Shape, Layout?];
   return { shape, layout };
 }
+
+const SHAPES: Shape[] = ["150", "180", ...FISHEYES.map((wide): Shape => `Fisheye${wide}`), "360", "Screen"];
+
+/** A type that was saved, maybe by another version of this. Undefined if there's no longer any such type */
+export function readScreening(saved: string | undefined): Screening | undefined {
+  const [name, layout = "Mono", ...rest] = saved?.split(" ") ?? [];
+  // There used to be one width
+  const shape = SHAPES.find((each) => each === (name === "Fisheye" ? "Fisheye190" : name));
+  const isLayout = layout === "Mono" || layout === "LR" || layout === "TB";
+  return shape && isLayout && !rest.length ? screeningOf(shape, layout) : undefined;
+}
+
+/** How many degrees around the viewer one picture goes. Undefined for a screen, which goes by its size */
+export const degreesOf = (shape: Shape): number | undefined =>
+  shape === "Screen" ? undefined : Number(shape.replace("Fisheye", ""));
 
 export const screeningOf = (shape: Shape, layout: Layout): Screening =>
   shape === "Screen" ? (layout === "Mono" ? "Screen" : `Screen ${layout}`) : `${shape} ${layout}`;
@@ -25,13 +45,15 @@ export function eyesOf(layout: Layout): { part: { x: number; y: number }; right:
 export type Picture = { pixels: ArrayLike<number>; width: number; height: number };
 /** How alike two halves are, from -1 to 1 */
 export type Likeness = { leftRight: number; topBottom: number };
+/** What's been found out from one frame */
+export type Frame = Likeness & { rim?: Rim };
+/** How bright it is just inside the biggest circle that fits in an eye's picture, and just outside it */
+export type Rim = { inside: number; outside: number };
 
 /** Halves whose shades vary less than this, out of 255, are too plain to compare */
 const PLAIN = 6;
-/** A stereo video's halves come out at 0.7 or more, and other halves at 0.4 or less */
-const ALIKE = 0.6;
+/** Any less alike than this overall, and the details make no difference */
 const UNLIKE = 0.5;
-const CLEARLY = 0.2;
 /** Alike enough that there's no need to look at the details */
 const VERY_ALIKE = 0.7;
 /** A stereo video's halves have details in common, at 0.2 or more. Others come out at 0.1 or less */
@@ -84,6 +106,27 @@ function likeness(a: number[], b: number[], width: number): number | undefined {
   return inDetail === undefined || inDetail >= SAME_DETAILS ? overall : inDetail;
 }
 
+/** How far from the middle to look, as parts of the way to the nearest edge. Only the corners go any further */
+const INSIDE = [0.75, 0.85];
+const OUTSIDE = [1.15, 1.25, 1.35];
+/** In how many directions. It's a few for each corner, as there are many frames to look at */
+const DIRECTIONS = 64;
+
+/** @param shadeAt What's at a place, each from 0 to 1 */
+function rimOf(shadeAt: (x: number, y: number) => number): Rim {
+  const average = (distances: number[]) => {
+    const shades = distances.flatMap((out) =>
+      Array.from({ length: DIRECTIONS }, (_, i) => {
+        const turn = ((i + 0.5) / DIRECTIONS) * 2 * Math.PI;
+        const [x, y] = [0.5 + (out / 2) * Math.cos(turn), 0.5 + (out / 2) * Math.sin(turn)];
+        return x >= 0 && x < 1 && y >= 0 && y < 1 ? [shadeAt(x, y)] : [];
+      }).flat(),
+    );
+    return shades.reduce((sum, shade) => sum + shade, 0) / shades.length;
+  };
+  return { inside: average(INSIDE), outside: average(OUTSIDE) };
+}
+
 /** Compares a frame's halves, for one at (left, top) in the picture. Undefined if it's too plain, as when faded out */
 export function compareHalves(
   { pixels, width: rowLength }: Picture,
@@ -91,7 +134,7 @@ export function compareHalves(
   top: number,
   width: number,
   height: number,
-): Likeness | undefined {
+): Frame | undefined {
   const [halfWidth, halfHeight] = [Math.floor(width / 2), Math.floor(height / 2)];
   const part = (x: number, y: number, w: number, h: number) => {
     const shades: number[] = [];
@@ -100,62 +143,15 @@ export function compareHalves(
     }
     return shades;
   };
+  // Whichever's nearest to being square, as a fisheye lens's picture is
+  const eye: [number, number] =
+    width > height ? [halfWidth, height] : height > width ? [width, halfHeight] : [width, height];
   const leftRight = likeness(part(0, 0, halfWidth, height), part(width - halfWidth, 0, halfWidth, height), halfWidth);
   const topBottom = likeness(part(0, 0, width, halfHeight), part(0, height - halfHeight, width, halfHeight), width);
-  return leftRight === undefined || topBottom === undefined ? undefined : { leftRight, topBottom };
-}
-
-const median = (values: number[]) => values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
-
-/** What the file's name says, going by the usual endings */
-function kindFromName(name: string, allRound: boolean): Kind | undefined {
-  const says = (words: string, flags = "i") =>
-    new RegExp(`(^|[^a-zA-Z0-9])(${words})([^a-zA-Z0-9]|$)`, flags).test(name);
-  const sideBySide = says("lr|sbs|3dh|mkx\\d+|vrca\\d+|fisheye\\d*");
-  // In small letters it's a word in French
-  const topBottom = says("tb|3dv") || says("OU", "");
-  if (!sideBySide && !topBottom && says("360") && (allRound || says("mono"))) return "360 Mono";
-  if (!sideBySide && !topBottom && says("180") && says("mono")) return "180 Mono";
-  if (!topBottom && says("fisheye\\d*") && says("mono")) return "Fisheye Mono";
-  if (sideBySide === topBottom) return undefined;
-  return sideBySide ? "180 LR" : "360 TB";
-}
-
-/** What to show a VR video as when there's nothing to go by but its shape. Most are 180° */
-export function likelyKind({ width, height }: { width: number; height: number }): Screening {
-  return width && height && width / height < 1.1 ? "360 TB" : "180 LR";
-}
-
-/**
- * Works out the kind of VR. Stereo video has a nearly identical picture for each eye, and Stash has only one kind with
- * them side by side and one with them stacked. The picture counts for more than the name, which people get wrong.
- *
- * @param tagged Whether Stash has it down as VR. If not, it takes more to believe that it is: 4 in 150 ordinary videos
- * have halves that are alike, though none of those are the shape of a VR one
- * @returns Undefined if it can't tell
- */
-export function guessKind(
-  frames: Likeness[],
-  video: { name: string; width: number; height: number },
-  tagged = true,
-): Screening | undefined {
-  const shape = video.width / video.height;
-  const allRound = shape > 1.9 && shape < 2.1;
-  const square = shape > 0.9 && shape < 1.1;
-  if (!tagged) {
-    const guess = frames.length ? guessKind(frames, { ...video, name: "" }) : undefined;
-    return (guess === "180 LR" && allRound) || (guess === "360 TB" && square) ? guess : "Screen";
-  }
-  const named = kindFromName(video.name, allRound);
-  if (!frames.length) return named;
-  const leftRight = median(frames.map((frame) => frame.leftRight));
-  const topBottom = median(frames.map((frame) => frame.topBottom));
-  if (leftRight >= ALIKE && leftRight > topBottom + CLEARLY) return "180 LR";
-  if (topBottom >= ALIKE && topBottom > leftRight + CLEARLY) return "360 TB";
-  if (named) return named;
-  // A place that looks the same all round has halves that are alike both ways
-  if (leftRight >= ALIKE && topBottom >= ALIKE && square) return "360 TB";
-  if (leftRight >= UNLIKE || topBottom >= UNLIKE) return undefined;
-  // All the way round is twice as wide as it's high. It's VR of some sort, as it's tagged
-  return allRound ? "360 Mono" : "180 Mono";
+  if (leftRight === undefined || topBottom === undefined) return undefined;
+  const rim = rimOf((x, y) => {
+    const [column, row] = [left + Math.floor(x * eye[0]), top + Math.floor(y * eye[1])];
+    return pixels[row * rowLength + column] ?? 0;
+  });
+  return { leftRight, topBottom, rim };
 }

@@ -14,6 +14,7 @@ import {
   clock,
   type Fit,
   isKinds,
+  reasonsFor,
   isList,
   rowsSeen,
   GAP,
@@ -41,12 +42,15 @@ import { StillView, turnFrom } from "./still-view.ts";
 import { findParts } from "./three-parts.ts";
 import type { VideoActions } from "./video-actions.ts";
 import { type Vr, warnOnce } from "./vr-internals.ts";
+import type { Guess } from "./guess-kind.ts";
 import type { Screening } from "./vr-kind.ts";
 import { fastestFor, speedFor, Winder } from "./winder.ts";
 
 /** What it asks of whatever's showing the video */
 export interface Showing {
   screening(): Screening | undefined;
+  /** What it seems to be, which may not be what it's shown as */
+  detected(): Guess | undefined;
   show(as: Screening): void;
   resize(by: number): void;
   recentre(head: Quaternion): void;
@@ -284,7 +288,7 @@ export class HeadControls {
     if (this.page === "skipped" && now - this.skippedAt > SKIPPED_MS) this.close();
     if (this.unsure) {
       this.unsure = false;
-      if (this.page !== "kind") {
+      if (!isKinds(this.page)) {
         // Or whatever it was doing, such as winding, would carry on behind this
         this.close();
         // The view may have been stopped, and now goes back to where the head is
@@ -506,6 +510,7 @@ export class HeadControls {
     if (!tapped && page !== "wind" && !isAside(page) && this.lookedAway(at, now)) return this.close();
 
     const fit = page === "display" ? this.showing.fit() : undefined;
+    const detected = isKinds(page) ? this.showing.detected() : undefined;
     const list = isList(page) ? this.list(page, now) : undefined;
     const tiles = tilesFor(page, {
       ...list?.shows,
@@ -523,6 +528,7 @@ export class HeadControls {
       previousMarker: this.actions.hasMarker(-1),
       addedO: this.actions.addedO,
       screening,
+      detected,
     });
     const pointedAt = at && tileAt(tiles, at.x, at.y);
     const aimedAt = pointedAt?.disabled ? undefined : pointedAt;
@@ -583,6 +589,7 @@ export class HeadControls {
       !!markerFrame,
       middle,
       isKinds(page) && this.previews.version,
+      detected,
       // Each is drawn once it's loaded
       list && tiles.map((each) => !!coverOf(each)),
     ]);
@@ -599,6 +606,7 @@ export class HeadControls {
         middle,
         coverOf,
         list && this.scrolled(page, list.range),
+        detected && reasonsFor(detected),
       );
       panels.menu.drawn();
     }

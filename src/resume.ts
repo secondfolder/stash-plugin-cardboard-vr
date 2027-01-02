@@ -1,4 +1,4 @@
-import type { Screening } from "./vr-kind.ts";
+import { readScreening, type Screening } from "./vr-kind.ts";
 import type { Player } from "./vr-internals.ts";
 
 /** What was being watched when the page was reloaded, to go on with it */
@@ -7,8 +7,8 @@ export type Resume = {
   time: number;
   paused: boolean;
   muted: boolean;
-  /** Set if it was in Cardboard mode */
-  as?: Screening;
+  /** Set if it was in Cardboard mode. "unknown" is a type from another version of this, to be worked out again */
+  as?: Screening | "unknown";
   /** The link to it, if that was in our own page and so isn't the page's address */
   link?: string;
 };
@@ -35,8 +35,10 @@ export function leaveToResume(resume: Resume): void {
 
 function left(): Resume | undefined {
   try {
-    const { at, ...resume } = JSON.parse(sessionStorage.getItem(KEY) ?? "{}");
-    return Date.now() - at < WITHIN_MS ? resume : undefined;
+    const { at, as, ...resume } = JSON.parse(sessionStorage.getItem(KEY) ?? "{}");
+    // Nor if there's no time there at all
+    if (!(Date.now() - at < WITHIN_MS)) return undefined;
+    return as === undefined ? resume : { ...resume, as: readScreening(as) ?? "unknown" };
   } catch {
     return undefined;
   }

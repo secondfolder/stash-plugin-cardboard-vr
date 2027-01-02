@@ -103,9 +103,21 @@ In Stash, under Settings > Plugins:
 
 ### How it works out the kind of VR
 
-Stash offers three kinds, and the menu in Cardboard mode has more: 180°, 190° fisheye, 360° and a big screen, each with one picture for both eyes or one for each. It can't recognise fisheye, so choose that from the menu (More, then Video type) if straight lines look bent. In 180 LR video the left half of the picture looks like the right, and in 360 TB the top looks like the bottom. It compares them in the small frames Stash generates for the progress bar (sprites), or in the video itself if there are none. It starts within 0.2 seconds with its best guess so far, which is 180 LR if there's nothing to go by. If that turns out wrong once the rest has loaded, it changes. If it can't tell, it asks.
+Stash offers three kinds, and the menu in Cardboard mode has more (More, then Video type). There's 150°, 180°, 360°, fisheye at 180°, 190°, 200° and 220°, and a big screen, each with one picture for both eyes or one for each. The menu says what it thinks the video is, and why, so you can judge. If straight lines look bent, try another.
 
-After the pictures it goes by words in the file's name, such as `LR`, `TB` or `360`. The VR button only shows on videos with the VR tag that's set in Stash's settings, unless it's set to show on all of them. A video without the tag is only taken for VR if it's the right shape too.
+How each eye's picture is laid out comes from the video itself. In 180 LR video the left half of the picture looks like the right, and in 360 TB the top looks like the bottom. It compares them in the small frames Stash generates for the progress bar (sprites), or in the video itself if there are none. It starts within 0.2 seconds with its best guess so far, which is 180 LR if there's nothing to go by. If that turns out wrong once the rest has loaded, it changes. If it can't tell, it asks.
+
+If the picture doesn't tell, it goes by words in the file's name, such as `LR` or `TB`.
+
+How far around you it goes comes from the first of these that says:
+
+1. **The scene's tags:** `150°`, `180°`, `190°`, `200°`, `220°`, `360°` and `Fisheye`. 190°, 200° and 220° mean fisheye even without that tag.
+2. **The file's name**, such as `180`, `360`, `FISHEYE190`, `MKX200`, `VRCA220` or `RF52`. These names of fisheye lenses count for more than a `180°` tag.
+3. **The picture**, if it's a circle with black around it. That's fisheye, but not all fisheye videos have it.
+
+Otherwise it guesses 180° for side by side, and 360° for top and bottom.
+
+The VR button only shows on videos with the VR tag that's set in Stash's settings, unless it's set to show on all of them. A video without the VR tag, or any of those above, is only taken for VR if it's the right shape too.
 
 ### Known problems
 

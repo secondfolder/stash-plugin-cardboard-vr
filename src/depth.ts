@@ -1,5 +1,5 @@
 import { DEGREES, forward, type Quaternion } from "./quaternion.ts";
-import { eyesOf, partsOf, type Screening, type Shape } from "./vr-kind.ts";
+import { degreesOf, eyesOf, partsOf, type Screening } from "./vr-kind.ts";
 
 const PX_PER_DEGREE = 4;
 /** What's within this far of the middle of the view is what it's about, in degrees */
@@ -127,13 +127,10 @@ export type Measured = {
   ms: number;
 };
 
-/** How many degrees of the view each eye's picture covers. In the middle, a fisheye lens's is much like any other */
-const DEGREES_ACROSS: Partial<Record<Shape, number>> = { "180": 180, Fisheye: 190, "360": 360 };
-
-/** Undefined if the video isn't 3D, or is on a screen, which is somewhere else */
+/** Undefined if the video isn't 3D, or is on a screen, which is somewhere else. In the middle, a fisheye lens's is much like any other */
 function eyesIn(screening: Screening | undefined) {
   const { shape, layout } = partsOf(screening ?? "Screen");
-  const wide = DEGREES_ACROSS[shape];
+  const wide = degreesOf(shape);
   return wide && layout !== "Mono" ? { wide, ...eyesOf(layout) } : undefined;
 }
 

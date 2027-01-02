@@ -31,8 +31,8 @@ test("shows an ordinary video on a big screen, chosen by staring at the menu", a
   await cardboard.stareAt("kind", "Big screen");
   await cardboard.poll(() => cardboard.showingOwnCanvas()).toBe(true);
   // It stays, in case that wasn't the right one
-  await cardboard.stareAt("kind", "Close menu");
   await cardboard.moveHead({ to: [0, 0], ms: 300 });
+  await cardboard.tapTile("left", "kind", "Close menu");
   // Both halves of the video, in each eye
   await cardboard.poll(() => cardboard.colours(0.2, 0.3, 0.7, 0.8)).toEqual(["red", "blue", "red", "blue"]);
   await cardboard.picture("screen");
@@ -76,14 +76,14 @@ test("shows half a sphere with one picture, when that's chosen", async ({ cardbo
   await cardboard.tap(0.3, 0.3);
   await cardboard.tapTile("left", "main", "More");
   await cardboard.tapTile("left", "more", "Video type");
-  await cardboard.tapTile("left", "kind", "Fisheye");
+  await cardboard.tapTile("left", "kind", "Fisheye 190°");
   await cardboard.wait(300);
   await cardboard.tapTile("left", "kind", "Close menu");
   await cardboard.poll(acrossBothEyes).toEqual(["red", "blue", "red", "blue"]);
   await cardboard.picture("fisheye");
 
   // And with a picture for each eye, which the library has no fisheye or big screen for. Its left half is red
-  for (const shape of ["Fisheye", "Big screen"]) {
+  for (const shape of ["Fisheye 190°", "Big screen"]) {
     await cardboard.tap(0.3, 0.3);
     await cardboard.tapTile("left", "main", "More");
     await cardboard.tapTile("left", "more", "Video type");

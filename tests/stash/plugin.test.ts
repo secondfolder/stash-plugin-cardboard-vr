@@ -149,6 +149,46 @@ test("one tap goes in, and asks for the kind of VR if there's no telling", async
   await tap();
   await cardboard.poll(() => cardboard.presenting()).toBe(true);
   expect(await projection()).toBe("360");
+
+  // Its tags can say, and then there's nothing to ask
+  type Tags = { findScene: { tags: { id: string }[] } };
+  const before = (await stash.gql<Tags>(`{ findScene(id: ${stash.sceneId}) { tags { id } } }`)).findScene.tags;
+  const tagWith = (ids: string[]) =>
+    stash.gql("mutation ($input: SceneUpdateInput!) { sceneUpdate(input: $input) { id } }", {
+      input: { id: stash.sceneId, tag_ids: ids },
+    });
+  const old = before.map(({ id }) => id);
+  const added: string[] = [];
+  for (const name of ["Fisheye", "200°"]) {
+    const { tagCreate } = await stash.gql<{ tagCreate: { id: string } }>(
+      "mutation ($name: String!) { tagCreate(input: { name: $name }) { id } }",
+      { name },
+    );
+    added.push(tagCreate.id);
+  }
+  await tagWith([...old, ...added]);
+  try {
+    await tapDetect(stash.sceneId);
+    await Promise.all([cardboard.turnHead(0), cardboard.poll(() => cardboard.presenting()).toBe(true)]);
+    await cardboard.wearHeadset();
+    await cardboard.wait(6000);
+    expect(await cardboard.menuIsShowing()).toBe(false);
+    const because = { reason: "" };
+    const detected = { screening: "Fisheye200 LR", shape: because, layout: because } as const;
+    const status = { screening: detected.screening, detected };
+    await cardboard.flick(0, 20);
+    await cardboard.stareAt("main", "More");
+    await cardboard.stareAt("more", "Video type");
+    await picture(page, "detected");
+    await cardboard.stareAt("kind", "More types", status);
+    await picture(page, "more types");
+    await cardboard.stareAt("moreKinds", "Fisheye 220°", status);
+    await cardboard.wait(500);
+    await picture(page, "chosen");
+  } finally {
+    await tagWith(old);
+    for (const id of added) await stash.gql("mutation ($id: ID!) { tagDestroy(input: { id: $id }) }", { id });
+  }
   expect(cardboard.errors).toEqual([]);
 });
 

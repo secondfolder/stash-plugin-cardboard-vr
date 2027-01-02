@@ -102,6 +102,14 @@ describe("what's left to go on with", () => {
     vi.advanceTimersByTime(60_000);
     expect(takeResume()).toBeUndefined();
   });
+
+  it("knows the types an older version left, or that there was one", () => {
+    const leave = (as: string) => leaveToResume({ ...left, as } as Parameters<typeof leaveToResume>[0]);
+    leave("Fisheye LR");
+    expect(takeResume()?.as).toBe("Fisheye190 LR");
+    leave("Something LR");
+    expect(takeResume()?.as).toBe("unknown");
+  });
 });
 
 describe("saying what a tap is for", () => {

@@ -23,15 +23,31 @@ describe("the shapes a video can be shown in", () => {
   });
 
   it("goes by how far from the middle it is, through a fisheye lens", () => {
-    expect(directionOf("Fisheye Mono", 2, 0, 0)).toEqual([0, 0]);
-    expect(directionOf("Fisheye Mono", 2, 0.25, 0)[0]).toBeCloseTo(47.5, -1);
-    expect(directionOf("Fisheye Mono", 2, -0.5, 0)).toEqual([-95, 0]);
-    expect(directionOf("Fisheye Mono", 2, 0, 0.5)[1]).toBeCloseTo(47.5, -1);
-    expect(directionOf("Fisheye LR", 2, 0, 0.45)[1]).toBeCloseTo(85.5, -1);
+    expect(directionOf("Fisheye190 Mono", 2, 0, 0)).toEqual([0, 0]);
+    expect(directionOf("Fisheye190 Mono", 2, 0.25, 0)[0]).toBeCloseTo(47.5, -1);
+    expect(directionOf("Fisheye190 Mono", 2, -0.5, 0)).toEqual([-95, 0]);
+    expect(directionOf("Fisheye190 Mono", 2, 0, 0.5)[1]).toBeCloseTo(47.5, -1);
+    expect(directionOf("Fisheye190 LR", 2, 0, 0.45)[1]).toBeCloseTo(85.5, -1);
+  });
+
+  it("goes as far round as each type does", () => {
+    expect(directionOf("150 LR", 2, 0.5, 0)).toEqual([75, 0]);
+    expect(directionOf("150 LR", 2, 0, 0.5)[1]).toBe(75);
+    expect(directionOf("Fisheye200 Mono", 1, 0.5, 0)).toEqual([100, 0]);
+    expect(directionOf("Fisheye220 LR", 2, -0.5, 0)).toEqual([-110, 0]);
+    expect(edgesOf("Fisheye200 LR", 2, 1)).toEqual({ side: 100, top: 90 });
   });
 
   it("finds the part of the picture that's in a direction", () => {
-    const all: Screening[] = ["180 Mono", "180 LR", "Fisheye Mono", "Fisheye TB", "360 LR", "Screen", "Screen LR"];
+    const all: Screening[] = [
+      "180 Mono",
+      "180 LR",
+      "Fisheye190 Mono",
+      "Fisheye190 TB",
+      "360 LR",
+      "Screen",
+      "Screen LR",
+    ];
     for (const screening of all) {
       const form = formOf(screening, 1.9);
       for (const [across, up] of [
@@ -92,7 +108,7 @@ describe("putting a shape around the viewer", () => {
   };
 
   it("shows both eyes all of it, or each its own part", () => {
-    const mono = make("Fisheye Mono");
+    const mono = make("Fisheye190 Mono");
     expect(mono.again()).toBe(true);
     expect([mono.movieScreen.layer, mono.movieScreen.part, mono.added]).toEqual([
       0,
@@ -103,7 +119,7 @@ describe("putting a shape around the viewer", () => {
       [],
     ]);
 
-    const beside = make("Fisheye LR");
+    const beside = make("Fisheye190 LR");
     beside.again();
     expect([beside.movieScreen.layer, beside.movieScreen.part]).toEqual([
       1,

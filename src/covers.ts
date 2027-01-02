@@ -1,7 +1,8 @@
 import { readPicture } from "./detect-kind.ts";
 import { doNothing } from "./do-nothing.ts";
+import { guessKind } from "./guess-kind.ts";
 import { here } from "./scenes.ts";
-import { compareHalves, eyesOf, guessKind, partsOf, type Screening } from "./vr-kind.ts";
+import { compareHalves, eyesOf, partsOf, type Screening } from "./vr-kind.ts";
 
 /** They can be as big as the video, so only small copies are kept */
 const WIDTH = 440;
@@ -25,7 +26,9 @@ function oneEye(image: HTMLImageElement, of: Of): { width: number; height: numbe
   if (typeof of === "string") return half(of);
   const sample = { width: SAMPLE_WIDTH, height: Math.max(2, Math.round((SAMPLE_WIDTH * height) / width)) };
   const likeness = compareHalves(readPicture(image, sample.width, sample.height), 0, 0, sample.width, sample.height);
-  return half(likeness && guessKind([likeness], { name: "", width, height }, of.tagged));
+  if (!likeness) return half(undefined);
+  const { screening, unsure } = guessKind({ frames: [likeness], name: "", tags: [], width, height, tagged: of.tagged });
+  return half(unsure ? undefined : screening);
 }
 
 async function isPhoto(href: string): Promise<boolean> {

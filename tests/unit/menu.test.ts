@@ -7,6 +7,7 @@ import {
   sizeOf,
   LIST,
   type Page,
+  reasonsFor,
   QUEUE_PITCH,
   rowsSeen,
   Stare,
@@ -17,6 +18,7 @@ import {
   timelineAt,
   WIDTH,
 } from "../../src/menu.ts";
+import type { Screening } from "../../src/vr-kind.ts";
 
 const STATUS: Status = {
   paused: false,
@@ -43,30 +45,39 @@ const STATUS: Status = {
 };
 
 describe("the menu", () => {
-  it.each<Page>(["main", "more", "display", "queue", "browse", "filter", "kind", "timeline", "wind", "kept"])(
-    "keeps the tiles of %s apart, and in view",
-    (page) => {
-      // Only what can be seen of them
-      const tiles = tilesFor(page, STATUS).map(({ within, ...tile }) => {
-        if (!within) return tile;
-        const y = Math.max(tile.y, within.y);
-        return { ...tile, y, height: Math.min(tile.y + tile.height, within.y + within.height) - y };
-      });
-      for (const a of tiles) {
-        expect(
-          a.x >= 0 && a.y >= 0 && a.x + a.width <= sizeOf(page).width && a.y + a.height <= sizeOf(page).height,
-        ).toBe(true);
-        const over = tiles.filter(
-          (b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height,
-        );
-        expect(over).toEqual([a]);
-      }
-    },
-  );
+  it.each<Page>([
+    "main",
+    "more",
+    "display",
+    "queue",
+    "browse",
+    "filter",
+    "kind",
+    "moreKinds",
+    "timeline",
+    "wind",
+    "kept",
+  ])("keeps the tiles of %s apart, and in view", (page) => {
+    // Only what can be seen of them
+    const tiles = tilesFor(page, STATUS).map(({ within, ...tile }) => {
+      if (!within) return tile;
+      const y = Math.max(tile.y, within.y);
+      return { ...tile, y, height: Math.min(tile.y + tile.height, within.y + within.height) - y };
+    });
+    for (const a of tiles) {
+      expect(a.x >= 0 && a.y >= 0 && a.x + a.width <= sizeOf(page).width && a.y + a.height <= sizeOf(page).height).toBe(
+        true,
+      );
+      const over = tiles.filter(
+        (b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height,
+      );
+      expect(over).toEqual([a]);
+    }
+  });
 
   it("centres every row, whatever's left out of it", () => {
     const without = { hasQueue: false, cantExit: true, hasMarkers: false, screening: "180 LR" } as const;
-    for (const page of ["main", "more", "display", "kind", "unsure", "filter"] as const) {
+    for (const page of ["main", "more", "display", "kind", "moreKinds", "unsure", "filter"] as const) {
       for (const status of [STATUS, { ...STATUS, ...without }]) {
         const all = tilesFor(page, status);
         for (const top of new Set(all.map(({ y }) => y))) {
@@ -79,7 +90,7 @@ describe("the menu", () => {
   });
 
   it("has nothing in the middle, where it's looked at as it opens", () => {
-    for (const page of ["main", "more", "display", "kind"] as const) {
+    for (const page of ["main", "more", "display", "kind", "moreKinds"] as const) {
       const { width, height } = sizeOf(page);
       expect(tileAt(tilesFor(page, STATUS), width / 2, height / 2)).toBeUndefined();
     }
@@ -102,13 +113,54 @@ describe("the menu", () => {
     expect(greyed({ hasPrevious: false })).toEqual(["Previous"]);
   });
 
+  it("shows the usual types first, with any that matter here in the place of those they're most like", () => {
+    const because = { reason: "the file name has it" };
+    const seems = (screening: Screening) => ({ screening, shape: because, layout: because });
+    const types = (page: "kind" | "moreKinds", screening: Screening, detected?: Screening) =>
+      tilesFor(page, { ...STATUS, screening, detected: detected && seems(detected) })
+        .filter(({ leaves }) => !leaves)
+        .slice(1, -3);
+    const labels = (...args: Parameters<typeof types>) => types(...args).map(({ label }) => label);
+    expect(labels("kind", "180 LR")).toEqual(["180°", "Fisheye 190°", "360°", "Big screen"]);
+    expect(labels("moreKinds", "180 LR")).toEqual(["150°", "Fisheye 180°", "Fisheye 200°", "Fisheye 220°"]);
+    expect(labels("kind", "Fisheye200 LR")).toEqual(["180°", "Fisheye 200°", "360°", "Big screen"]);
+    expect(labels("kind", "150 LR", "Fisheye190 LR")).toEqual(["150°", "Fisheye 190°", "360°", "Big screen"]);
+    expect(labels("kind", "Fisheye200 LR", "Fisheye190 LR")).toEqual([
+      "Fisheye 190°",
+      "Fisheye 200°",
+      "360°",
+      "Big screen",
+    ]);
+    const [half, fisheye] = types("kind", "180 LR", "Fisheye190 LR");
+    expect([half?.selected, half?.corner, fisheye?.selected, fisheye?.corner]).toEqual([
+      true,
+      undefined,
+      false,
+      "Detected",
+    ]);
+  });
+
+  it("says what the video seems to be, and why", () => {
+    const shape = { reason: 'the file name has "MKX200"', against: 'The tag "180°" says otherwise' };
+    const layout = { reason: "the left and right halves look alike" };
+    expect(reasonsFor({ screening: "Fisheye200 LR", shape, layout })).toEqual({
+      title: "Detected: Fisheye 200°, side by side",
+      lines: [
+        'Fisheye 200°: the file name has "MKX200". The tag "180°" says otherwise',
+        "Side by side: the left and right halves look alike",
+      ],
+    });
+  });
+
   it("can be closed from every page, and goes back from all but the first", () => {
     const leaving = (page: Page) =>
       tilesFor(page, STATUS)
         .filter(({ leaves }) => leaves)
         .map(({ label }) => label);
-    for (const page of ["main", "unsure"] as const) expect(leaving(page)).toEqual(["Close menu"]);
-    for (const page of ["more", "display", "kind", "timeline"] as const)
+    expect(leaving("main")).toEqual(["Close menu"]);
+    expect(leaving("unsure")).toEqual(["More types", "Close menu"]);
+    expect(leaving("kind")).toEqual(["Back", "More types", "Close menu"]);
+    for (const page of ["more", "display", "moreKinds", "timeline"] as const)
       expect(leaving(page)).toEqual(["Back", "Close menu"]);
   });
 

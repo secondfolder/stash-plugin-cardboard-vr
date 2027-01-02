@@ -1,6 +1,7 @@
 import { isTagged } from "./all-videos.ts";
 import { fillScreen, giveDisplay } from "./android.ts";
 import { KindDetector } from "./detect-kind.ts";
+import type { Guess } from "./guess-kind.ts";
 import { hasMotion, picturePercent, readyDisplay, setPicturePercent } from "./display.ts";
 import { doNothing } from "./do-nothing.ts";
 import { HeadControls } from "./head-controls.ts";
@@ -137,6 +138,7 @@ export class PlayerSession {
     vr.on("initialized", () => this.started());
     this.headControls = new HeadControls(new VideoActions(player), {
       screening: () => this.screening(),
+      detected: () => this.detected(),
       show: (as) => {
         const scene = this.scene();
         if (scene) this.picked.set(scene, as);
@@ -203,7 +205,9 @@ export class PlayerSession {
     if (!left || this.scene() !== left.scene) return;
     player.muted(left.muted);
     player.currentTime(left.time);
-    if (left.as) {
+    if (left.as === "unknown") {
+      void this.showAsGuessed().then((shown) => (shown ? this.enter() : undefined));
+    } else if (left.as) {
       this.picked.set(left.scene, left.as);
       this.chosenByViewer();
       this.show(left.as);
@@ -300,7 +304,7 @@ export class PlayerSession {
     const scene = this.scene();
     const picked = this.picked.get(scene ?? "");
     const detector = this.detect();
-    const kind = picked ?? (await detector?.guessWithin(GUESS_WITHIN_MS));
+    const kind = picked ?? (await detector?.guessWithin(GUESS_WITHIN_MS))?.screening;
     // A video that hasn't started may not have had its address yet
     if (!kind || this.disposed || this.choice !== choice || (scene && this.scene() !== scene)) return false;
     this.show(kind);
@@ -322,10 +326,10 @@ export class PlayerSession {
     // Having left, it's looked at again the next time
     if (!this.isInCardboardMode()) return;
     this.guessed = false;
-    if (kind === guess) return;
-    if (kind) {
-      this.show(kind);
-      this.headControls.say(`Changed to ${labelOf(kind)}`, performance.now() + CHANGED_EXTRA_MS);
+    if (kind && !kind.unsure) {
+      if (kind.screening === guess) return;
+      this.show(kind.screening);
+      this.headControls.say(`Changed to ${labelOf(kind.screening)}`, performance.now() + CHANGED_EXTRA_MS);
     } else if (hasMotion()) {
       this.headControls.askForKind();
     } else {
@@ -349,6 +353,15 @@ export class PlayerSession {
       this.detector = new KindDetector(video, () => isTagged(this.player));
     }
     return this.detector;
+  }
+
+  /** What the video seems to be and why, even if the viewer's chosen something else. Undefined if it isn't one of Stash's */
+  private detected(): Guess | undefined {
+    const detector = this.detect();
+    if (!detector?.scene) return undefined;
+    // So that there's more to say soon, if it was chosen before it'd been looked at
+    void detector.finish().catch(doNothing);
+    return detector.guess();
   }
 
   private video(): HTMLVideoElement | null {

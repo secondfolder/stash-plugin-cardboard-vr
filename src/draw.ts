@@ -13,6 +13,7 @@ import {
   LIST,
   MIDDLE,
   type Page,
+  REASONS,
   TIMELINE,
   type Tile,
   WIDTH,
@@ -287,6 +288,18 @@ function drawCover(
   context.restore();
 }
 
+/** A few words at the top right of a picture */
+function drawCorner(context: CanvasRenderingContext2D, picture: Box, words: string, size: number): void {
+  context.font = `600 ${size}px ${FONT}`;
+  const width = context.measureText(words).width + size * 0.9;
+  const height = Math.round(size * 1.45);
+  const corner = { x: picture.x + picture.width - width - 10, y: picture.y + 10, width, height };
+  context.fillStyle = "rgb(12 16 20 / 75%)";
+  roundedBox(context, corner, 12);
+  context.fill();
+  text(context, words, corner.x + width / 2, corner.y + height / 2 + 1, size);
+}
+
 /** One of many: a big picture, with how long it is in the corner, and its name below */
 function drawCard(context: CanvasRenderingContext2D, tile: Tile, picture: HTMLCanvasElement | undefined): void {
   const inset = 6;
@@ -297,15 +310,7 @@ function drawCard(context: CanvasRenderingContext2D, tile: Tile, picture: HTMLCa
     height: tile.height - CARD_NAME - inset,
   };
   drawCover(context, box, 18, picture);
-  if (tile.corner) {
-    context.font = `600 26px ${FONT}`;
-    const width = context.measureText(tile.corner).width + 24;
-    const corner = { x: box.x + box.width - width - 10, y: box.y + 10, width, height: 38 };
-    context.fillStyle = "rgb(12 16 20 / 75%)";
-    roundedBox(context, corner, 12);
-    context.fill();
-    text(context, tile.corner, corner.x + width / 2, corner.y + 20, 26);
-  }
+  if (tile.corner) drawCorner(context, box, tile.corner, 26);
   context.font = `600 32px ${FONT}`;
   const name = shorten(context, tile.label, tile.width - 30);
   text(context, name, tile.x + tile.width / 2, tile.y + tile.height - CARD_NAME / 2 + 1, 32);
@@ -324,6 +329,7 @@ function drawPreview(
   const inside = { x: tile.x + inset, width: tile.width - 2 * inset };
   const box = { ...inside, y: tile.y + inset, height: button.y - tile.y - inset };
   drawCover(context, box, 18, picture, tile.preview === "original");
+  if (tile.corner) drawCorner(context, box, tile.corner, 44);
   const name = { ...inside, y: button.y + inset, height: button.height - 2 * inset };
   if (!tile.disabled) {
     context.fillStyle = lookedAt ? TILE_LOOKED_AT : BUTTON;
@@ -411,6 +417,28 @@ function drawMiddle(
   text(context, shown, WIDTH / 2, y, size * scale);
 }
 
+/** What the video seems to be, and why, for the viewer to judge */
+function drawReasons(context: CanvasRenderingContext2D, { title, lines }: { title: string; lines: string[] }): void {
+  context.fillStyle = TILE;
+  roundedBox(context, REASONS, 24);
+  context.fill();
+  const [x, room] = [REASONS.x + 44, REASONS.width - 88];
+  context.textAlign = "left";
+  context.textBaseline = "middle";
+  context.fillStyle = "white";
+  context.font = `600 60px ${FONT}`;
+  context.fillText(shorten(context, title, room), x, REASONS.y + 64);
+  context.font = `500 46px ${FONT}`;
+  let y = REASONS.y + 148;
+  for (const line of lines) {
+    for (const part of inTwoLines(context, line, room)) {
+      context.fillText(part, x, y);
+      y += 54;
+    }
+    y += 16;
+  }
+}
+
 /** How far down a list starts being seen, and how much of it is, both as parts of the whole list */
 export type Scrolled = { from: number; shown: number };
 
@@ -426,6 +454,7 @@ export function drawMenu(
   middle?: string,
   coverOf?: (tile: Tile) => HTMLCanvasElement | undefined,
   scrolled?: Scrolled,
+  reasons?: { title: string; lines: string[] },
 ): void {
   const { width: pageWidth, height: pageHeight } = sizeOf(page);
   context.clearRect(0, 0, pageWidth, pageHeight);
@@ -442,6 +471,7 @@ export function drawMenu(
     drawTile(context, tile, tile === lookedAt, progress, coverOf);
     context.restore();
   }
+  if (reasons) drawReasons(context, reasons);
   if (isList(page)) fadeEnds(context);
   if (scrolled) drawScrolled(context, scrolled);
   if ((page === "main" || page === "more" || page === "display" || page === "browse") && middle) {

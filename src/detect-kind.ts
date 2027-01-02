@@ -1,7 +1,8 @@
 import { doNothing } from "./do-nothing.ts";
+import { type Clues, type Guess, guessKind } from "./guess-kind.ts";
 import { loadScene, loadSprites, type SceneInfo, type SpriteSheet, sceneOf } from "./scenes.ts";
 import { warnOnce } from "./vr-internals.ts";
-import { compareHalves, guessKind, type Likeness, likelyKind, type Picture, type Screening } from "./vr-kind.ts";
+import { compareHalves, type Frame, type Picture } from "./vr-kind.ts";
 
 /** Fewer than this many usable frames, and one odd one could decide it */
 const ENOUGH_FRAMES = 3;
@@ -29,7 +30,7 @@ export function readPicture(source: CanvasImageSource, width: number, height: nu
   return { pixels, width, height };
 }
 
-function framesFromSheet({ image, frames }: SpriteSheet): Likeness[] {
+function framesFromSheet({ image, frames }: SpriteSheet): Frame[] {
   const sheet = readPicture(image, image.naturalWidth, image.naturalHeight);
   return frames.flatMap(({ x, y, width, height }) => compareHalves(sheet, x, y, width, height) ?? []);
 }
@@ -42,10 +43,10 @@ export class KindDetector {
   /** Undefined for a video that isn't one of Stash's scenes */
   readonly scene: string | undefined;
   private info?: SceneInfo;
-  private fromSprites: Likeness[] = [];
-  private fromVideo: Likeness[] = [];
+  private fromSprites: Frame[] = [];
+  private fromVideo: Frame[] = [];
   private readonly loaded: Promise<void>;
-  private finished?: Promise<Screening | undefined>;
+  private finished?: Promise<Guess>;
   /** Whether everything there is to go by has been looked at */
   done = false;
 
@@ -69,46 +70,49 @@ export class KindDetector {
     return sceneOf(this.video) === this.scene;
   }
 
-  private get about() {
+  private get clues(): Clues {
     // Stash plays a scene's first file
     const file = this.info?.files[0];
     return {
+      frames: this.frames,
       name: file?.basename ?? "",
       width: file?.width ?? this.video.videoWidth,
       height: file?.height ?? this.video.videoHeight,
+      tags: this.info?.tags?.map(({ name }) => name) ?? [],
+      tagged: this.isTagged(),
     };
   }
 
-  private get frames(): Likeness[] {
+  private get frames(): Frame[] {
     return this.fromSprites.length >= ENOUGH_FRAMES ? this.fromSprites : [...this.fromSprites, ...this.fromVideo];
   }
 
   /** The best there is to say so far */
-  guess(): Screening {
-    return guessKind(this.frames, this.about, this.isTagged()) ?? likelyKind(this.about);
+  guess(): Guess {
+    return guessKind(this.clues);
   }
 
   /** The best there is to say within so long */
-  async guessWithin(ms: number): Promise<Screening> {
+  async guessWithin(ms: number): Promise<Guess> {
     await Promise.race([this.finish(), wait(ms)]);
     return this.guess();
   }
 
-  /** The answer, once everything's been looked at. Undefined if it can't tell */
-  finish(): Promise<Screening | undefined> {
+  /** The best there is to say once everything's been looked at */
+  finish(): Promise<Guess> {
     this.finished ??= this.lookAtAll().finally(() => {
       this.done = true;
     });
     return this.finished;
   }
 
-  private async lookAtAll(): Promise<Screening | undefined> {
+  private async lookAtAll(): Promise<Guess> {
     let loading = true;
     const watched = this.watchVideo(() => loading);
     await Promise.race([this.loaded, wait(SPRITES_MS)]);
     loading = false;
     if (this.fromSprites.length < ENOUGH_FRAMES) await watched;
-    return guessKind(this.frames, this.about, this.isTagged());
+    return this.guess();
   }
 
   /** Takes frames of the video as it plays, until there are enough, or it's taken too long and there's nothing else to wait for */

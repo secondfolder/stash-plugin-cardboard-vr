@@ -23,6 +23,7 @@ const TESTS_FOR: Record<string, string[]> = {
   "find-scenes.ts": ["render/lists", "stash/plugin", "stash/vr-page"],
   "flick.ts": ["render/menu", "render/timeline"],
   "gamepad.ts": ["render/winding", "stash/plugin"],
+  "guess-kind.ts": ["render/lists", "render/picture", "stash/plugin"],
   "head-tracking.ts": ["render/head", "render/menu"],
   "icons.ts": ["render/menu"],
   "markers.ts": ["render/timeline"],
