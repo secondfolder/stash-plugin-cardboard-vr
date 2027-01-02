@@ -114,7 +114,7 @@ test("exits from the menu, and has no head controls when they're turned off", { 
   await cardboard.flick(0, 20);
   await cardboard.stareAt("main", "Exit VR", {}, 300);
   await cardboard.picture("exit");
-  await cardboard.keepStill(900);
+  await cardboard.keepStill(1300);
   expect(await cardboard.presenting()).toBe(false);
 
   cardboard.settings = { noHeadControls: true };

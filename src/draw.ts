@@ -201,6 +201,7 @@ const BAR = { height: 14, margin: 22 };
 
 /** Along the bottom of a tile */
 function drawProgress(context: CanvasRenderingContext2D, tile: Tile, progress: number): void {
+  if (!progress) return;
   const { height } = BAR;
   const round = tile.leaves && tile.width === tile.height;
   const margin = tile.preview ? 14 : round ? 24 : tile.leaves ? 12 : BAR.margin;
@@ -210,7 +211,6 @@ function drawProgress(context: CanvasRenderingContext2D, tile: Tile, progress: n
   context.fillStyle = tile.leaves ? "rgb(20 26 32 / 20%)" : "rgb(255 255 255 / 30%)";
   roundedBox(context, bar, height / 2);
   context.fill();
-  if (!progress) return;
   context.fillStyle = tile.leaves ? DARK : "white";
   roundedBox(context, { ...bar, width: Math.max(height, width * progress) }, height / 2);
   context.fill();

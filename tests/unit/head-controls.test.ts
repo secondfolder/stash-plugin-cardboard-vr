@@ -222,6 +222,37 @@ describe("playing", () => {
   });
 });
 
+describe("staring at a button", () => {
+  it("goes on, with it still lit up, if the head slips off it for a moment", () => {
+    const { controls, state, look } = setUp();
+    const pause = tilesFor("main", STATUS).find(({ action }) => action.do === "pause");
+    if (!pause) throw new Error("There's no button for it");
+    const on = { x: pause.x + pause.width / 2, y: pause.y + pause.height / 2 };
+    const off = { x: on.x, y: pause.y - 5 };
+    const lit = () =>
+      vi
+        .mocked(drawMenu)
+        .mock.lastCall?.slice(3, 6)
+        .filter((_, i) => i !== 1);
+    Object.assign(gaze, off);
+    controls.tap(AHEAD);
+    look(AHEAD, 200);
+    Object.assign(gaze, on);
+    look(AHEAD, 600);
+    const before = lit();
+    expect(before).toEqual([expect.objectContaining({ label: "Pause" }), expect.any(Number)]);
+    Object.assign(gaze, off);
+    look(AHEAD, 64);
+    expect(lit()).toEqual(before);
+    Object.assign(gaze, on);
+    look(AHEAD, 320);
+    expect(state.paused).toBe(true);
+    Object.assign(gaze, off);
+    look(AHEAD, 200);
+    expect(lit()).toEqual([undefined, undefined]);
+  });
+});
+
 describe("while it takes long to get to a part of the video", () => {
   // The tests' page has no such numbers
   beforeEach(() => void vi.stubGlobal("HTMLMediaElement", { HAVE_FUTURE_DATA: 3, NETWORK_IDLE: 1 }));
@@ -288,7 +319,7 @@ describe("while it takes long to get to a part of the video", () => {
       look(AHEAD, 500);
       expect(state.time).toBe(540);
       if (way === "tap") controls.tap(AHEAD);
-      look(AHEAD, way === "tap" ? 16 : 700);
+      look(AHEAD, way === "tap" ? 16 : 1200);
       expect(state.time).toBe(0);
     }
   });
@@ -345,7 +376,7 @@ describe("while it takes long to get to a part of the video", () => {
     Object.assign(gaze, { x: 0, y: 0 });
     look(AHEAD, 200);
     Object.assign(gaze, button);
-    look(AHEAD, 1500);
+    look(AHEAD, 1700);
     expect(state.time).toBe(0);
   });
 

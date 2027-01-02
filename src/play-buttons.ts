@@ -11,7 +11,6 @@ const DEGREES_WIDE = 9;
 /** Out of the way of what's being looked at, as it may have been paused to look at something. In degrees */
 const BELOW = 20;
 const DIM = 0.6;
-const STARE_MS = 1000;
 /** Working out how far away one should seem takes a while, so they're done one at a time. All of them fit in AFTER_MS */
 const MEASURE_EVERY_MS = 50;
 /** Looking this near to a button shows where that is exactly, as a part of the button's width from its middle */
@@ -63,7 +62,7 @@ export class PlayButtons {
   private readonly panels: Panel[];
   private places: Quaternion[] = [];
   private since?: number;
-  private stare = new Stare<number>(STARE_MS);
+  private stare = new Stare<number>();
   private nearest = 0;
   /** How many have been put as far away as what they're over */
   private measured = 0;
@@ -131,8 +130,8 @@ export class PlayButtons {
     const off = Math.min(...offs);
     this.nearest = offs.indexOf(off);
     const isOn = off < 0.5;
-    for (const [i, panel] of this.panels.entries()) panel.opacity = isOn && i === this.nearest ? 1 : DIM;
     const { progress, chosen } = this.stare.look(isOn ? this.nearest : undefined, now);
+    for (const [i, panel] of this.panels.entries()) panel.opacity = i === this.stare.on ? 1 : DIM;
     return { progress: off < NEAR ? progress : undefined, chosen };
   }
 

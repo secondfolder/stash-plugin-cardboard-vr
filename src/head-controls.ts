@@ -25,6 +25,7 @@ import {
   GAP,
   sizeOf,
   stareBoxOf,
+  stareMsFor,
   hasTimeline,
   isAfterSkip,
   isAside,
@@ -90,7 +91,6 @@ export interface Showing {
   exit(): void;
 }
 
-const STARE_MS = 1000;
 /** Choosing a time takes more care */
 const TIMELINE_STARE_MS = 1300;
 /** Eyes and heads wander by this much of the timeline */
@@ -186,9 +186,9 @@ export class HeadControls {
   private page?: Page;
   /** Where the head was when the menu opened */
   private openedFrom: Quaternion = [0, 0, 0, 1];
-  private stare = new Stare<string>(STARE_MS);
-  /** What the tile that's being stared at does */
-  private staredAt?: Action["do"];
+  private stare = new Stare<string>();
+  /** The tile that's being stared at, even if the head's just slipped off it */
+  private staredAt?: Tile;
   private timeStare = new Stare<number>(TIMELINE_STARE_MS, (a, b) => Math.abs(a - b) < TIMELINE_WANDER);
   private awaySince?: number;
   private head: Quaternion = [0, 0, 0, 1];
@@ -543,7 +543,7 @@ export class HeadControls {
 
   /** Whatever's being looked at has to be looked away from before it can be chosen */
   private stareAfresh(): void {
-    this.stare = new Stare(STARE_MS);
+    this.stare = new Stare();
     this.stare.hold();
   }
 
@@ -715,8 +715,8 @@ export class HeadControls {
     const { isStuck } = this.waiting;
     // Whoever's staring at the one that was there didn't choose the one that's taking its place
     const isOnlyTimeline = page === "timeline" || page === "kept";
-    const swapped =
-      isStuck !== this.offersStart && (isOnlyTimeline || this.staredAt === "wind" || this.staredAt === "restart");
+    const staredAt = this.staredAt?.action.do;
+    const swapped = isStuck !== this.offersStart && (isOnlyTimeline || staredAt === "wind" || staredAt === "restart");
     if (swapped) this.stareAfresh();
     this.offersStart = isStuck;
     const tiles = tilesFor(page, {
@@ -733,7 +733,7 @@ export class HeadControls {
       stuck: isStuck,
       canKeepPlace: (page === "stuck" || isOnlyTimeline) && this.waiting.isSlowSeek && !!this.actions.lighter,
       paused: player.paused(),
-      playWaits: this.stare.waits && this.staredAt === "pause",
+      playWaits: this.stare.waits && staredAt === "pause",
       muted: player.muted(),
       hasNext: this.actions.hasNext,
       hasPrevious: this.actions.hasPrevious,
@@ -798,22 +798,29 @@ export class HeadControls {
     const [time, duration] = [player.currentTime(), player.duration() || 0];
 
     // Not by its label: Pause becomes Play once chosen, and staring on would choose that too
-    const onTile = this.stare.look(tile && JSON.stringify(tile.action), now, tile?.repeats);
-    this.staredAt = tile?.action.do;
+    const keyOf = ({ action }: Tile) => JSON.stringify(action);
+    const onTile = this.stare.look(tile && keyOf(tile), now, tile?.repeats, tile && stareMsFor(tile.action));
+    const before = this.staredAt?.label;
+    // Two can do the same, such as a star and the button for one more
+    const isStaredAt = (each: Tile) => !each.disabled && each.label === before && keyOf(each) === this.stare.on;
+    const stared = tile ?? (this.stare.on === undefined ? undefined : tiles.find(isStaredAt));
+    this.staredAt = stared;
+    // All of one of a list's lights up, though it can't all be stared at
+    const lit = list ? (lookedAt ?? stared) : stared;
     if (isKinds(page)) this.previews.frame(this.actions.video, now);
     const coverOf = ({ picture, vr, preview }: Tile) => {
       if (preview) return this.previews.get(preview);
       return picture ? this.covers.get(picture, vr) : undefined;
     };
     const onTime = this.timeStare.look(part, now);
-    const progress = Math.round(onTile.progress * PROGRESS_STEPS) / PROGRESS_STEPS;
+    // Up, so that it's there from the start, and doesn't go between one time and the next if it repeats
+    const progress = Math.ceil(onTile.progress * PROGRESS_STEPS) / PROGRESS_STEPS;
     const drawing = JSON.stringify([
       page,
       progress,
       tiles,
-      tile?.action,
-      // All of one of a list's lights up, though it can't all be stared at
-      list && lookedAt?.action,
+      stared && tiles.indexOf(stared),
+      lit && tiles.indexOf(lit),
       part?.toFixed(3),
       names,
       markers,
@@ -835,9 +842,9 @@ export class HeadControls {
         panels.menu.context,
         page,
         tiles,
-        list ? lookedAt : tile,
+        lit,
         { time, duration, lookedAt: part, markers, names, sprites, picture: markerFrame, screening },
-        tile && progress,
+        lit && lit === stared ? progress : undefined,
         middle === undefined ? [] : [middle],
         coverOf,
         list && this.scrolled(page, list.range),

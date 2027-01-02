@@ -741,37 +741,91 @@ export function timelineAt(x: number, y: number): number | undefined {
   return Math.max(0, Math.min(1, (x - left) / width));
 }
 
+const STARE_MS = 1000;
+/** For what does no harm and is as quick to undo, such as going to another page */
+const QUICK_MS = 800;
+/** For what would take a while to get back from */
+const CAREFUL_MS = 1500;
+
+/** How long it takes to choose something by staring at it */
+export function stareMsFor(action: Action): number {
+  switch (action.do) {
+    case "open":
+    case "close":
+    case "pause":
+    case "mute":
+    case "find":
+    case "only":
+    case "sort":
+      return QUICK_MS;
+    case "exit":
+    case "restart":
+      return CAREFUL_MS;
+    default:
+      return STARE_MS;
+  }
+}
+
+/** Nothing shows until something's been looked at for this long, or it'd flicker as the viewer looks past it */
+const SHOWS_AFTER_MS = 200;
+/** Looking at nothing for less than this is only the head wandering over an edge */
+const SLIP_MS = 100;
+
 /** Counts how long the same thing has been looked at, up to when it's done */
 export class Stare<T> {
   private at?: T;
   private since = 0;
   private done = false;
   private holding = false;
+  private showsAfter = SHOWS_AFTER_MS;
+  private progress = 0;
+  /** When the viewer looked off it, if that may only be a slip */
+  private slippedAt?: number;
 
   constructor(
-    private readonly longMs: number,
+    private readonly longMs = STARE_MS,
     private readonly same: (a: T, b: T) => boolean = (a, b) => a === b,
   ) {}
 
-  /** @returns How much of the time has passed, and whether this is the moment it has */
+  /** @returns How much of the time to show as having passed, and whether this is the moment it all has */
   look(at: T | undefined, now: number, repeats = false, longMs = this.longMs): { progress: number; chosen: boolean } {
     if (this.holding) {
       this.holding = false;
       this.at = at;
       this.done = true;
+      this.progress = 0;
+      this.slippedAt = undefined;
     }
-    if (at === undefined || this.at === undefined || !this.same(this.at, at)) {
+    if (this.at !== undefined && at === undefined) this.slippedAt ??= now;
+    const slipMs = this.slippedAt === undefined ? 0 : now - this.slippedAt;
+    if (at === undefined && this.at !== undefined && slipMs < SLIP_MS)
+      return { progress: this.progress, chosen: false };
+    this.slippedAt = undefined;
+    if (at === undefined || this.at === undefined || slipMs >= SLIP_MS || !this.same(this.at, at)) {
       this.at = at;
       this.since = now;
       this.done = false;
+      this.showsAfter = SHOWS_AFTER_MS;
+      this.progress = 0;
       return { progress: 0, chosen: false };
     }
+    // The time off it doesn't count
+    this.since += slipMs;
     if (this.done) return { progress: 0, chosen: false };
-    const progress = Math.min(1, (now - this.since) / longMs);
-    if (progress < 1) return { progress, chosen: false };
+    const passed = now - this.since;
+    this.progress = Math.max(0, Math.min(1, (passed - this.showsAfter) / (longMs - this.showsAfter)));
+    if (passed < longMs) return { progress: this.progress, chosen: false };
     this.since = now;
     this.done = !repeats;
+    // The viewer's clearly not just looking past it
+    this.showsAfter = 0;
+    this.progress = 0;
     return { progress: 1, chosen: true };
+  }
+
+  /** What's being stared at, even if the head's just slipped off it */
+  get on(): T | undefined {
+    return this.at;
   }
 
   /** Whether what's being looked at has to be looked away from before it can be chosen again */

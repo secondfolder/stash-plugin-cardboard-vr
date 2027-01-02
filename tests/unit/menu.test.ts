@@ -13,6 +13,7 @@ import {
   rowsSeen,
   Stare,
   stareBoxOf,
+  stareMsFor,
   type Status,
   type Tile,
   TIMELINE,
@@ -377,10 +378,67 @@ describe("the menu", () => {
 });
 
 describe("staring", () => {
+  it("shows nothing at first, as the viewer may only be looking past it", () => {
+    const stare = new Stare<string>(1000);
+    stare.look("a", 0);
+    expect(stare.look("a", 200).progress).toBe(0);
+    expect(stare.look("a", 240).progress).toBeCloseTo(0.05);
+  });
+
+  it("shows it at once when it's choosing the same thing again", () => {
+    const stare = new Stare<string>(1000);
+    stare.look("a", 0, true);
+    expect(stare.look("a", 1000, true)).toEqual({ progress: 1, chosen: true });
+    expect(stare.look("a", 1100, true).progress).toBeCloseTo(0.1);
+  });
+
+  it("goes on from where it was after slipping off for a moment, without counting that", () => {
+    const stare = new Stare<string>(1000);
+    stare.look("a", 0);
+    stare.look("a", 600);
+    expect(stare.look(undefined, 610)).toEqual({ progress: 0.5, chosen: false });
+    expect(stare.on).toBe("a");
+    expect(stare.look(undefined, 700).progress).toBe(0.5);
+    expect(stare.look("a", 705).chosen).toBe(false);
+    expect(stare.look("a", 1094).chosen).toBe(false);
+    expect(stare.look("a", 1095).chosen).toBe(true);
+  });
+
+  it("starts again after looking off it for longer, or at something else", () => {
+    const stare = new Stare<string>(1000);
+    stare.look("a", 0);
+    stare.look("a", 900);
+    stare.look(undefined, 910);
+    stare.look(undefined, 1010);
+    expect(stare.on).toBeUndefined();
+    stare.look("a", 1020);
+    expect(stare.look("a", 1900)).toMatchObject({ chosen: false });
+    stare.look("b", 1910);
+    stare.look("a", 1920);
+    expect(stare.look("a", 2910).chosen).toBe(false);
+    expect(stare.look("a", 2920).chosen).toBe(true);
+  });
+
+  it("doesn't take slipping off what's just been chosen for looking away", () => {
+    const stare = new Stare<string>(1000);
+    stare.look("a", 0);
+    stare.look("a", 1000);
+    stare.look(undefined, 1010);
+    stare.look("a", 1060);
+    expect(stare.waits).toBe(true);
+    expect(stare.look("a", 3000).chosen).toBe(false);
+  });
+
+  it("is quicker for what's easily undone, and slower for what isn't", () => {
+    const [mute, next, exit] = (["mute", "next", "exit"] as const).map((each) => stareMsFor({ do: each }));
+    expect(mute).toBeLessThan(next as number);
+    expect(next).toBeLessThan(exit as number);
+  });
+
   it("chooses once, until looking away", () => {
     const stare = new Stare<string>(1000);
     expect(stare.look("a", 0).chosen).toBe(false);
-    expect(stare.look("a", 500)).toEqual({ progress: 0.5, chosen: false });
+    expect(stare.look("a", 600)).toEqual({ progress: 0.5, chosen: false });
     expect(stare.look("a", 1000).chosen).toBe(true);
     expect(stare.look("a", 2500).chosen).toBe(false);
     stare.look(undefined, 2600);
