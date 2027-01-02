@@ -29,8 +29,16 @@ async function gql<T>(query: string, variables: object = {}): Promise<T> {
 }
 
 const commit = execFileSync("git", ["rev-parse", "--short", "HEAD"], { encoding: "utf8" }).trim();
+/** Whether there's more in the build than is in that commit */
+const isChanged = !!execFileSync(
+  "git",
+  ["status", "--porcelain", "--", "src", "public", "package.json", "vite.config.ts"],
+  {
+    encoding: "utf8",
+  },
+).trim();
 const now = new Date().toISOString();
-const version = `0.0.0-dev.${now.replace(/\D/g, "").slice(0, 14)}.${commit}`;
+const version = `0.0.0-dev.${now.replace(/\D/g, "").slice(0, 14)}.${commit}${isChanged ? ".uncommitted" : ""}`;
 
 const folder = mkdtempSync(path.join(tmpdir(), "cardboard-vr-push-"));
 execFileSync("cp", ["-R", "dist/", folder]);
