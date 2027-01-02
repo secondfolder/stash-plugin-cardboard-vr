@@ -4,7 +4,7 @@ import { graphql } from "./settings.ts";
 export type SceneInfo = {
   id: string;
   title?: string;
-  files: { basename: string; width: number; height: number }[];
+  files: { basename: string; width: number; height: number; video_codec?: string; frame_rate?: number }[];
   tags?: { name: string }[];
   paths: { sprite?: string; vtt?: string };
   scene_markers: { seconds: number; title: string; primary_tag?: { name: string }; screenshot?: string }[];
@@ -23,7 +23,7 @@ export const sceneOf = (video: HTMLVideoElement): string | undefined =>
 export async function loadScene(id: string): Promise<SceneInfo | undefined> {
   const query = `query ($id: ID!) {
     findScene(id: $id) {
-      id title files { basename width height } tags { name } paths { sprite vtt }
+      id title files { basename width height video_codec frame_rate } tags { name } paths { sprite vtt }
       scene_markers { seconds title screenshot primary_tag { name } }
     }
   }`;

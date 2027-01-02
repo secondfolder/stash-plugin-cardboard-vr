@@ -122,6 +122,13 @@ describe("the menu", () => {
     );
   });
 
+  it("keeps what it offers over a stuck video apart, and in view", () => {
+    const [start, keep] = tilesFor("stuck", { ...STATUS, canKeepPlace: true });
+    expect([start?.label, keep?.label]).toEqual(["Play from the start", "Keep my place, lower quality"]);
+    expect((start?.y ?? 0) + (start?.height ?? 0)).toBeLessThan(keep?.y ?? 0);
+    expect((keep?.y ?? 0) + (keep?.height ?? 0)).toBeLessThanOrEqual(sizeOf("stuck").height);
+  });
+
   it("greys out next and previous at the ends of the queue", () => {
     const greyed = (status: Partial<Status>) =>
       tilesFor("main", { ...STATUS, ...status }).flatMap(({ label, disabled }) => (disabled ? [label] : []));

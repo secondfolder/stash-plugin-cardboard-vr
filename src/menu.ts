@@ -7,7 +7,7 @@ import { type Layout, partsOf, type Screening, type Shape, screeningOf } from ".
 
 /** What can be done from the menu */
 export type Action =
-  | { do: "pause" | "next" | "previous" | "recentre" | "exit" | "o" | "mute" | "drift" | "restart" }
+  | { do: "pause" | "next" | "previous" | "recentre" | "exit" | "o" | "mute" | "drift" | "restart" | "keepPlace" }
   /** In or out, or back to normal */
   | { do: "zoom"; by: 1 | -1 | "normal" }
   | { do: "open"; page: Page }
@@ -88,6 +88,8 @@ export type Status = {
   playWaits?: boolean;
   /** Whether it's been taking so long to get to a part of the video that the start is offered instead */
   stuck?: boolean;
+  /** Whether Stash could convert it instead, to go on from there */
+  canKeepPlace?: boolean;
   muted: boolean;
   /** Whether the queue goes on from here, either way */
   hasNext: boolean;
@@ -176,6 +178,8 @@ export const TIMELINE: Box = { x: (WIDTH - 860) / 2, y: HEIGHT - 202, width: 860
 /** What's said when it's stuck is where notes are, so the video shows above it, and the button's below that */
 export const STUCK_WORDS_Y = 680;
 const STUCK_START: Box = { x: WIDTH / 2 - 270, y: 780, width: 540, height: 110 };
+/** One above the other, if there are two */
+const STUCK_CHOICE = { x: WIDTH / 2 - 350, width: 700, height: 92 };
 /** The timeline is easier to look at than its line is high */
 const TIMELINE_REACH = 45;
 
@@ -585,8 +589,20 @@ function choicesFor(page: Page, status: Status): Tile[] {
     );
   }
   if (isKinds(page)) return kindTiles(page, screening ?? "180 LR", status.detected);
-  if (page === "stuck")
-    return [{ ...STUCK_START, label: "Play from the start", icon: "reset", action: { do: "restart" }, leaves: true }];
+  if (page === "stuck") {
+    const start = { label: "Play from the start", icon: "reset", action: { do: "restart" }, leaves: true } as const;
+    if (!status.canKeepPlace) return [{ ...STUCK_START, ...start }];
+    const keep = {
+      label: "Keep my place, lower quality",
+      icon: "play",
+      action: { do: "keepPlace" },
+      leaves: true,
+    } as const;
+    return [
+      { ...STUCK_CHOICE, y: 772, ...start },
+      { ...STUCK_CHOICE, y: 878, ...keep },
+    ];
+  }
   if (page === "timeline" || isAfterSkip(page)) return [];
   const done = { x: WIDTH / 2 - 180, y: HEIGHT - EDGE - GAP - 130, width: 360, height: 130 };
   return [{ ...done, label: "Done", action: { do: "close" } }];

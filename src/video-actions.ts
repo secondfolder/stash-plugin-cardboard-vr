@@ -1,9 +1,10 @@
+import { isConverted, isOriginal, lighterStream } from "./lighter-stream.ts";
 import { groupMarkers, type MarkerGroup, markerFrom } from "./markers.ts";
 import { play } from "./play.ts";
 import { Queue } from "./queue.ts";
 import { loadScene, loadSprites, type SceneInfo, type SpriteSheet, sceneOf } from "./scenes.ts";
 import { graphql } from "./settings.ts";
-import type { Player } from "./vr-internals.ts";
+import type { Player, Stream } from "./vr-internals.ts";
 
 /** Flicks closer together than this are shown added up */
 const SAME_SKIP_MS = 1500;
@@ -94,8 +95,49 @@ export class VideoActions {
   /** By loading it again, as going back to the start can have to wait for what it's stuck on. See docs/vr-internals.md */
   playFromStart(): void {
     this.hasMoved = true;
+    const original = this.isConverted && this.streams.find(isOriginal);
+    if (original) return this.changeStream(original, 0);
     this.video?.load();
     play(this.player);
+  }
+
+  private get streams(): readonly Stream[] {
+    return (this.player.usingPlugin?.("sourceSelector") && this.player.sourceSelector?.().sources) || [];
+  }
+  /** Whether it's being converted by Stash as it plays */
+  get isConverted(): boolean {
+    const { src } = this.player.currentSource?.() ?? {};
+    return !!src && isConverted({ src });
+  }
+  /** What could be played instead, if the browser's slow to get to part of the video */
+  get lighter(): ReturnType<typeof lighterStream> {
+    return this.isConverted ? undefined : lighterStream(this.streams, this.scene?.files[0]);
+  }
+
+  /** Goes on from the same place, with Stash converting the video. The browser then has nothing to look for in it */
+  keepPlace(): void {
+    const { lighter } = this;
+    this.hasMoved = true;
+    if (lighter) this.changeStream(lighter.stream, this.player.currentTime());
+  }
+
+  /**
+   * Stash's own menu would have it converted from the start, and only then from the right place. So this goes there
+   * before any of that's loaded
+   */
+  private changeStream(stream: Stream, time: number): void {
+    const { player } = this;
+    const selector = player.sourceSelector?.();
+    if (selector?.sources) selector.selectedIndex = selector.sources.indexOf(stream);
+    selector?.menu?.setSelectedSource?.(stream);
+    // Streams with no offset can't go anywhere until it's known how long they are
+    player.one(stream.offset ? "loadstart" : "loadedmetadata", () => {
+      if (time) player.currentTime(time);
+      play(player);
+    });
+    // Stash's player changes its address
+    player.src?.({ ...stream });
+    if (!stream.offset) play(player);
   }
 
   toggleMuted(): void {

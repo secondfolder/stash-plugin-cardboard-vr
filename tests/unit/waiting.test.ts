@@ -24,9 +24,9 @@ function asVideo({ loaded = [], ...state }: { loaded?: [number, number][]; [key:
 function waited(ms: number, state: Parameters<typeof asVideo>[0], arrivals = 0): Waiting {
   const waiting = new Waiting();
   const video = asVideo(state);
-  waiting.frame(video, 0);
+  waiting.frame(video, 0, video.currentTime);
   for (let i = 0; i < arrivals; i++) video.dispatchEvent(new Event("progress"));
-  waiting.frame(video, ms);
+  waiting.frame(video, ms, video.currentTime);
   return waiting;
 }
 
@@ -73,12 +73,28 @@ describe("Waiting", () => {
     expect(words).toBe(isSlow ? "Your browser is slow to get to 9:00 in this video (4 s so far)" : "Loading...");
   });
 
+  it("never puts it down to the seeking once it's being converted", () => {
+    const waiting = new Waiting();
+    const video = asVideo({ seeking: true, loaded: [[0, 600]], networkState: 1 });
+    for (const now of [0, 5000]) waiting.frame(video, now, 540, true);
+    expect([waiting.isSlowSeek, waiting.isStuck]).toEqual([false, false]);
+    waiting.frame(video, 13_000, 540, true);
+    expect(waiting.isStuck).toBe(true);
+  });
+
+  it("starts again once it's being converted", () => {
+    const waiting = waited(5000, { ...seeking, loaded: [[0, 600]], networkState: 1 });
+    expect(waiting.isStuck).toBe(true);
+    waiting.frame(asVideo(seeking), 5016, 540, true);
+    expect([waiting.isSlowSeek, waiting.isStuck, waiting.isLong]).toEqual([false, false, false]);
+  });
+
   it("starts again if it's sent somewhere else, or once it's loaded", () => {
     for (const between of [{ seeking: true, currentTime: 600 }, { readyState: 4 }]) {
       const waiting = waited(20_000, seeking);
-      waiting.frame(asVideo(between), 20_016);
+      waiting.frame(asVideo(between), 20_016, between.currentTime ?? 540);
       expect(waiting.isLong).toBe(false);
-      waiting.frame(asVideo(seeking), 20_048);
+      waiting.frame(asVideo(seeking), 20_048, 540);
       expect(waiting.isLong).toBe(false);
     }
   });

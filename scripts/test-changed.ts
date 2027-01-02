@@ -26,6 +26,7 @@ const TESTS_FOR: Record<string, string[]> = {
   "guess-kind.ts": ["render/lists", "render/picture", "stash/plugin"],
   "head-tracking.ts": ["render/head", "render/menu"],
   "icons.ts": ["render/menu"],
+  "lighter-stream.ts": ["render/picture", "stash/plugin"],
   "markers.ts": ["render/timeline"],
   "menu-item.ts": ["stash/vr-page"],
   "mouse-head.ts": ["stash/on-computer"],

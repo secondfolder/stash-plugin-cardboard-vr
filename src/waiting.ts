@@ -34,15 +34,20 @@ export class Waiting {
   /** Where in the video it is or is going, in seconds */
   private place = 0;
   private isSeeking = false;
+  private isConverted = false;
   /** Whether it's getting there that's slow, and not the connection. See docs/vr-internals.md */
-  private isSlowSeek = false;
+  isSlowSeek = false;
   private video?: HTMLVideoElement | null;
   /** How many times more of the video has arrived during this wait */
   private arrived = 0;
   private readonly countArrived = () => void this.arrived++;
 
-  /** Call for every frame */
-  frame(video: HTMLVideoElement | null, now: number): void {
+  /**
+   * Call for every frame
+   *
+   * @param place Where it is, which the video itself doesn't know if Stash is converting it
+   */
+  frame(video: HTMLVideoElement | null, now: number, place: number, isConverted = false): void {
     if (video !== this.video) {
       this.video?.removeEventListener("progress", this.countArrived);
       video?.addEventListener("progress", this.countArrived);
@@ -55,17 +60,18 @@ export class Waiting {
       this.isSlowSeek = false;
       return;
     }
-    // Going somewhere else is another wait
-    if (this.since === undefined || Math.abs(video.currentTime - this.place) > START_S) {
+    // Going somewhere else is another wait, and so is having it converted
+    if (this.since === undefined || isConverted !== this.isConverted || Math.abs(place - this.place) > START_S) {
       this.since = now;
-      this.place = video.currentTime;
+      this.place = place;
+      this.isConverted = isConverted;
       this.arrived = 0;
       this.isSlowSeek = false;
     }
     this.ms = now - this.since;
     this.isSeeking = video.seeking;
     // It stays so, as it can have loaded all there is by the time it gets there
-    if (video.seeking && this.ms >= TELLING_MS) this.isSlowSeek ||= this.seemsSlowSeek(video);
+    if (video.seeking && !isConverted && this.ms >= TELLING_MS) this.isSlowSeek ||= this.seemsSlowSeek(video);
   }
 
   /** Either it has what it needs and still isn't there, or more keeps arriving and none of it's for there */

@@ -195,7 +195,7 @@ describe("playing", () => {
 
 describe("while it takes long to get to a part of the video", () => {
   // The tests' page has no such numbers
-  beforeEach(() => void vi.stubGlobal("HTMLMediaElement", { HAVE_FUTURE_DATA: 3 }));
+  beforeEach(() => void vi.stubGlobal("HTMLMediaElement", { HAVE_FUTURE_DATA: 3, NETWORK_IDLE: 1 }));
   afterEach(() => void vi.unstubAllGlobals());
 
   const isStuck = () => {
@@ -208,6 +208,7 @@ describe("while it takes long to get to a part of the video", () => {
       },
     });
     vi.spyOn(all.actions, "video", "get").mockReturnValue(video as unknown as HTMLVideoElement);
+    all.state.time = 540;
     vi.spyOn(all.actions, "title", "get").mockReturnValue("The video's title");
     vi.spyOn(performance, "now").mockReturnValue(0);
     const offered = tilesFor("main", { ...STATUS, stuck: true }).find(({ action }) => action.do === "restart");
@@ -249,7 +250,7 @@ describe("while it takes long to get to a part of the video", () => {
       expect(controls.busy).toBe(false);
       lookAtButton();
       look(AHEAD, 500);
-      expect(state.time).toBe(100);
+      expect(state.time).toBe(540);
       if (way === "tap") controls.tap(AHEAD);
       look(AHEAD, way === "tap" ? 16 : 700);
       expect(state.time).toBe(0);
@@ -264,7 +265,7 @@ describe("while it takes long to get to a part of the video", () => {
     look(AHEAD);
     lookAtButton();
     look(AHEAD, 3000);
-    expect(state.time).toBe(100);
+    expect(state.time).toBe(540);
     expect(controls.busy).toBe(false);
   });
 
@@ -303,13 +304,51 @@ describe("while it takes long to get to a part of the video", () => {
     look(AHEAD, 500);
     Object.assign(gaze, button);
     look(AHEAD, 3000);
-    expect(state.time).toBe(100);
+    expect(state.time).toBe(540);
     // Having looked away from it, it can be chosen
     Object.assign(gaze, { x: 0, y: 0 });
     look(AHEAD, 200);
     Object.assign(gaze, button);
     look(AHEAD, 1500);
     expect(state.time).toBe(0);
+  });
+
+  const stuckWith = (isQuick: boolean) => {
+    const all = isStuck();
+    Object.assign(all.video, { networkState: 1, buffered: { length: 1, start: () => 0, end: () => 600 } });
+    const stream = { src: "http://x/scene/1/stream.mp4?resolution=FULL_HD", offset: true };
+    vi.spyOn(all.actions, "lighter", "get").mockReturnValue({ stream, isQuick });
+    const keepPlace = vi.spyOn(all.actions, "keepPlace").mockImplementation(() => {
+      vi.spyOn(all.actions, "isConverted", "get").mockReturnValue(true);
+      vi.spyOn(all.actions, "lighter", "get").mockReturnValue(undefined);
+    });
+    Object.assign(gaze, { x: 0, y: 0 });
+    return { ...all, keepPlace };
+  };
+
+  it("has the video converted by itself if that's sure to be quick, and says so", () => {
+    const { look, keepPlace } = stuckWith(true);
+    vi.mocked(drawNote).mockClear();
+    look(AHEAD, 3900);
+    expect(keepPlace).not.toHaveBeenCalled();
+    look(AHEAD, 200);
+    expect(keepPlace).toHaveBeenCalledTimes(1);
+    expect(said()).toBe("Lowering the quality to get to 9:00 sooner");
+  });
+
+  it("asks first if it might not be", () => {
+    const { look, keepPlace, controls } = stuckWith(false);
+    look(AHEAD, 4500);
+    expect(keepPlace).not.toHaveBeenCalled();
+    const offered = tilesFor("stuck", { ...STATUS, canKeepPlace: true });
+    expect(vi.mocked(drawMenu).mock.lastCall?.[2]).toEqual(offered);
+    const button = offered.find(({ action }) => action.do === "keepPlace");
+    if (!button) throw new Error("There's no button for it");
+    Object.assign(gaze, { x: button.x + button.width / 2, y: button.y + button.height / 2 });
+    look(AHEAD);
+    controls.tap(AHEAD);
+    look(AHEAD);
+    expect(keepPlace).toHaveBeenCalledTimes(1);
   });
 });
 

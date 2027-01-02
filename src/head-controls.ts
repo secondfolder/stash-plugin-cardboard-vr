@@ -306,7 +306,8 @@ export class HeadControls {
     const seen = this.steady(this.view.look(head, now, this.showing.base()), toCamera, now);
     const camera = toCamera(seen);
     const isCovered = !!this.page && !isAside(this.page) && this.page !== "wind";
-    this.waiting.frame(this.actions.video, now);
+    this.waiting.frame(this.actions.video, now, this.actions.player.currentTime(), this.actions.isConverted);
+    if (this.waiting.isSlowSeek && this.actions.lighter?.isQuick) this.keepPlace(now);
     // Or it'd go round the pointer
     const isChoosing = this.page === "stuck" && now - this.aimedAt < LOOKED_AT_MS;
     this.panels.spinner.frame(this.actions.video, isCovered || isChoosing, camera, this.depth.now, now);
@@ -410,6 +411,13 @@ export class HeadControls {
     }
     this.panels?.menu.place(camera, -SKIPPED_ABOVE);
     if (!isAfterSkip(this.page)) this.turnTo("skipped");
+  }
+
+  /** Has Stash convert the video from here on */
+  private keepPlace(now: number): void {
+    const place = clock(this.actions.player.currentTime());
+    this.actions.keepPlace();
+    this.say(`Lowering the quality to get to ${place} sooner`, now, undefined, undefined, RESULT_MS);
   }
 
   /** Has the button for playing from the start over the video, for as long as it's stuck and there's nothing else there */
@@ -636,6 +644,7 @@ export class HeadControls {
       zoom: this.showing.zoom(),
       fit,
       stuck: isStuck,
+      canKeepPlace: page === "stuck" && this.waiting.isSlowSeek && !!this.actions.lighter,
       paused: player.paused(),
       playWaits: this.stare.waits && this.staredAt === "pause",
       muted: player.muted(),
@@ -842,6 +851,8 @@ export class HeadControls {
       case "restart":
         this.closesOnPlay = true;
         return actions.playFromStart();
+      case "keepPlace":
+        return this.keepPlace(performance.now());
       case "mute":
         return actions.toggleMuted();
       case "marker":

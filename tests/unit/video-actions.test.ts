@@ -32,3 +32,45 @@ it("keeps the next video's title when the last one's fails to load", async () =>
   await second;
   expect(actions.title).toBe("The second");
 });
+
+it("has Stash convert the video from the same place, and plays the original from the start", () => {
+  const streams = ["stream", "stream.mp4?resolution=ORIGINAL", "stream.mp4?resolution=FULL_HD"].map((end) => ({
+    src: `http://x/scene/1/${end}`,
+    offset: end !== "stream",
+  }));
+  const [original, , converted] = streams;
+  const selector = { sources: streams, selectedIndex: 0, menu: { setSelectedSource: vi.fn() } };
+  let [now, time] = [original, 540];
+  const waiting = new Map<string, () => void>();
+  const player = {
+    usingPlugin: () => true,
+    sourceSelector: () => selector,
+    currentSource: () => now,
+    currentTime: (to = time) => {
+      time = to;
+      return to;
+    },
+    one: (event: string, listener: () => void) => void waiting.set(event, listener),
+    src: (stream: typeof now) => {
+      [now, time] = [stream, 0];
+    },
+    play: vi.fn(async () => {}),
+    paused: () => false,
+  };
+  const actions = new VideoActions(player as unknown as Player);
+
+  actions.keepPlace();
+  expect(now).toEqual(converted);
+  // A copy, as Stash's player changes it
+  expect(now).not.toBe(converted);
+  expect([selector.selectedIndex, selector.menu.setSelectedSource.mock.lastCall]).toEqual([2, [converted]]);
+  waiting.get("loadstart")?.();
+  expect(time).toBe(540);
+  expect(player.play).toHaveBeenCalled();
+  expect(actions.isConverted).toBe(true);
+  expect(actions.lighter).toBeUndefined();
+
+  actions.playFromStart();
+  expect(now).toEqual(original);
+  expect([time, selector.selectedIndex]).toEqual([0, 0]);
+});

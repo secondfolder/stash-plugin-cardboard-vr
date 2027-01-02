@@ -88,6 +88,22 @@ No real Android phone has been tried. This is from reading the libraries, and fr
 - **Meanwhile** `seeking` is true, `currentTime` is already where it's going and `readyState` is 1. If the video's small enough to be kept whole (188 MB), `buffered` soon has all of it and `networkState` is idle. If not (2 GB), `progress` events keep coming, but `buffered` has nothing near there for most of a minute.
 - **Over a slow connection**, a video without that problem had some of what's there in `buffered` within 3 s, even at 50 KB a second. So `Waiting` can tell the two apart after 4 s without knowing what's in the file.
 - **Going to 0 can have to wait for it too.** In the small video that took 11 ms, but in the big one 36 s. Loading the video again (`load()`) had it playing from the start within 40 ms in both, so that's what **Play from the start** does. The VR player then starts again, as it does for another video. Going anywhere else afterwards is as slow as before.
+- **Having Stash convert it avoids the problem**, as what it sends starts with a keyframe. Only copying the video into another file doesn't help. Stash does that for H.264 that's no bigger than what was asked for, so `lighterStream` leaves those sizes out.
+- **Whether that's quick depends on the server**, which the plugin can't measure beforehand. So it switches by itself only if an old one would manage: a Xeon E3-1280 with 4 cores, no graphics chip and hard drives. What mattered was the codec, the pixels a second to read, and the pixels a second to write. Where in the video made no clear difference. Stash sends nothing until it has about 250 frames. A second conversion at the same time took the start from 4 s to 10 s.
+
+  | Original                 | Converted to | Starts after | Speed        |
+  | ------------------------ | ------------ | ------------ | ------------ |
+  | H.264 1080p, 30 fps      | 1080p        | 7 s          | 1.45×        |
+  | HEVC 1440p, 30 fps       | 1080p        | 8 s          | 1.45×        |
+  | HEVC 1080p, 60 fps       | 720p         | 3 to 6 s     | 1.6 to 1.9×  |
+  | HEVC 1080p, 60 fps       | 1080p        | 6 s          | 0.95×        |
+  | HEVC 4K, 24 fps          | 720p         | 12 s         | not measured |
+  | HEVC 3840 × 1920, 60 fps | 480p         | 5 to 9 s     | 0.9 to 1.3×  |
+  | AV1 4K, 24 fps           | 720p         | over 13 s    | not measured |
+
+- **The constants in `src/lighter-stream.ts`** come from those. At 1× it only just keeps up, so it has to leave some to spare. Anything else, or anything unknown, is asked about first.
+- **Stash's own quality menu isn't used for the switch**, as it would have the video converted from the start, and then again from the right place. Setting `currentTime` on `loadstart` asks for the right place first. The menu is still told, so it shows what's playing.
+- **In Safari** Stash only offers HLS, which wasn't timed enough to count on, so it's always asked about.
 
 ## The page of VR videos
 

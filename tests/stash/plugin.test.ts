@@ -425,7 +425,8 @@ test("plays a video that's stuck from the start, and stays in Cardboard mode", a
   await cardboard.wait(4200);
   await cardboard.poll(() => cardboard.menuIsShowing()).toBe(true);
   await picture(page, "stuck");
-  await cardboard.tapTile("left", "stuck", "Play from the start");
+  // Stash could also convert it, but not surely soon enough to do so without asking
+  await cardboard.tapTile("left", "stuck", "Play from the start", { canKeepPlace: true });
   await cardboard.poll(() => cardboard.menuIsShowing()).toBe(false);
   await cardboard.poll(() => hasPlayed(page)).toBe(true);
   await cardboard.poll(() => cardboard.showingOwnCanvas()).toBe(true);

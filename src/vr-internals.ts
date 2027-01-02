@@ -145,10 +145,31 @@ export interface Player {
   vr?: () => Vr;
   usingPlugin?(name: string): boolean;
   on(event: string, listener: () => void): void;
+  one(event: string, listener: () => void): void;
+  src?(stream: Stream): void;
+  currentSource?(): Partial<Stream>;
+  /** Stash's menu of streams */
+  sourceSelector?(): SourceSelector;
   isFullWindow?: boolean;
   docOrigOverflow?: string;
   enterFullWindow?(): void;
   requestFullscreen?(options?: FullscreenOptions): Promise<void> | undefined;
+}
+
+/** One of the ways that Stash can send a video */
+export type Stream = {
+  src: string;
+  type?: string;
+  label?: string;
+  /** Whether it starts wherever it's asked to. Stash's player then asks again to go anywhere else, which changes `src` */
+  offset?: boolean;
+  duration?: number;
+};
+export interface SourceSelector {
+  sources?: Stream[];
+  /** Which is playing. If it fails, Stash tries the one after it */
+  selectedIndex?: number;
+  menu?: { setSelectedSource?(stream: Stream): void };
 }
 
 /** Stash's VR button and its menu */
