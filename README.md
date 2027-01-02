@@ -148,6 +148,7 @@ Needs Node, Yarn and, for `yarn test:stash`, Docker. Run `npx playwright install
 | `yarn test:unit`                             | Unit tests                                                                                                                     |
 | `yarn test:render`                           | Draws in the real VR libraries of each Stash version, in Safari's engine posing as an iPhone, and Chrome's as an Android phone |
 | `yarn test:stash`                            | The built plugin in a real Stash of each version                                                                               |
+| `yarn test:home-screen`                      | Adds the VR page to an iPhone simulator's Home Screen and opens it. Needs Xcode and Docker. CI doesn't run it                  |
 | `yarn push:test`                             | Installs the build in the Stash at `STASH_TEST_URL` (set it in `.env`), which must be able to reach this computer              |
 | `yarn typecheck`, `yarn lint`, `yarn format` | Checks and formatting                                                                                                          |
 

@@ -8,6 +8,7 @@ How to run the tests is in the [README](../README.md#working-on-it). This is abo
 - **`tests/render`**: what depends on the VR libraries, drawing or head movement. There's a file for each part of the plugin. Add to one before starting another.
 - **`tests/stash`**: only what needs Stash itself, such as its pages, queue, settings and saved data. These are the slowest.
 - **`tests/render/still-needed.test.ts`**: the library bugs we work around, without our fixes. When one of these fails, the fix may no longer be needed.
+- **`scripts/home-screen`**: what only iOS does, such as adding the page to the Home Screen and the status bar's colour. Run `yarn test:home-screen` by hand after changing any of that.
 
 A new file in `src` goes in `scripts/test-changed.ts`, with the browser tests it matters most to.
 

@@ -1,0 +1,47 @@
+// !$*UTF8*$!
+{
+  archiveVersion = 1;
+  classes = {};
+  objectVersion = 77;
+  objects = {
+    A1 = {isa = PBXFileReference; explicitFileType = wrapper.application; path = Host.app; sourceTree = BUILT_PRODUCTS_DIR;};
+    A2 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = UITests.xctest; sourceTree = BUILT_PRODUCTS_DIR;};
+    G1 = {isa = PBXFileSystemSynchronizedRootGroup; path = Host; sourceTree = "<group>";};
+    G2 = {isa = PBXFileSystemSynchronizedRootGroup; path = UITests; sourceTree = "<group>";};
+    G0 = {isa = PBXGroup; children = (G1, G2, A1, A2); sourceTree = "<group>";};
+    S1 = {isa = PBXSourcesBuildPhase; files = ();};
+    S2 = {isa = PBXSourcesBuildPhase; files = ();};
+    T1 = {
+      isa = PBXNativeTarget; name = Host; productName = Host; productReference = A1;
+      productType = "com.apple.product-type.application"; buildPhases = (S1); buildRules = (); dependencies = ();
+      fileSystemSynchronizedGroups = (G1); buildConfigurationList = L1;
+    };
+    T2 = {
+      isa = PBXNativeTarget; name = UITests; productName = UITests; productReference = A2;
+      productType = "com.apple.product-type.bundle.ui-testing"; buildPhases = (S2); buildRules = (); dependencies = (D1);
+      fileSystemSynchronizedGroups = (G2); buildConfigurationList = L2;
+    };
+    X1 = {isa = PBXContainerItemProxy; containerPortal = P0; proxyType = 1; remoteGlobalIDString = T1; remoteInfo = Host;};
+    D1 = {isa = PBXTargetDependency; target = T1; targetProxy = X1;};
+    C0 = {
+      isa = XCBuildConfiguration; name = Debug;
+      buildSettings = {
+        SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 18.0; SWIFT_VERSION = 5.0; GENERATE_INFOPLIST_FILE = YES;
+        CODE_SIGNING_ALLOWED = NO; PRODUCT_NAME = "$(TARGET_NAME)"; TARGETED_DEVICE_FAMILY = 1;
+      };
+    };
+    C1 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {PRODUCT_BUNDLE_IDENTIFIER = "cardboard-vr.host";};};
+    C2 = {
+      isa = XCBuildConfiguration; name = Debug;
+      buildSettings = {PRODUCT_BUNDLE_IDENTIFIER = "cardboard-vr.uitests"; TEST_TARGET_NAME = Host;};
+    };
+    L0 = {isa = XCConfigurationList; buildConfigurations = (C0); defaultConfigurationName = Debug;};
+    L1 = {isa = XCConfigurationList; buildConfigurations = (C1); defaultConfigurationName = Debug;};
+    L2 = {isa = XCConfigurationList; buildConfigurations = (C2); defaultConfigurationName = Debug;};
+    P0 = {
+      isa = PBXProject; attributes = {TargetAttributes = {T2 = {TestTargetID = T1;};};}; buildConfigurationList = L0;
+      mainGroup = G0; targets = (T1, T2); developmentRegion = en; knownRegions = (en); compatibilityVersion = "Xcode 16.0";
+    };
+  };
+  rootObject = P0;
+}
