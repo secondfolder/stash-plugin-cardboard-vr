@@ -434,9 +434,27 @@ describe("bringing what's watched round to the front", () => {
     const still = new HeadTracker();
     let now = stay(still, head(40), 6000, 0, true);
     // The eyes go first
-    expect(still.drifting).toBeDefined();
-    now = stay(still, head(40), 2500, now, true);
+    expect(still.drifting?.followed).toBe(true);
+    now = stay(still, head(40), 800, now, true);
+    expect(still.drifting?.followed).toBe(false);
+    now = stay(still, head(40), 1700, now, true);
     expect(still.drifting).toBeUndefined();
+  });
+
+  it("slows down when it isn't looked at, and goes on if it is again in time", () => {
+    const tracker = new HeadTracker();
+    spot = { left: 40, up: 0 };
+    watch(tracker, 40, 0, 6500, 0);
+    const moved = (from: number, ms: number, at: ReturnType<typeof head>) => {
+      const before = tracker.camera(head(0));
+      stay(tracker, at, ms, from, true);
+      return angleBetween(before, tracker.camera(head(0))) / DEGREES;
+    };
+    const [first, second] = [moved(6516, 500, head(0, 40)), moved(7016, 500, head(0, 40))];
+    expect(second).toBeLessThan(first);
+    expect(tracker.drifting?.followed).toBe(false);
+    watch(tracker, spot.left - facing(tracker.camera(head(0))).left, 0, 300, 7532);
+    expect(tracker.drifting?.followed).toBe(true);
   });
 
   it("doesn't unless it's turned on, or while looking about", () => {

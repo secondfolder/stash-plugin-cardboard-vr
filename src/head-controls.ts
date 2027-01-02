@@ -2,10 +2,11 @@ import { Browse } from "./browse.ts";
 import { Covers } from "./covers.ts";
 import { type Looking, MenuDepth } from "./depth.ts";
 import { Dimmer } from "./dimmer.ts";
-import { type Drifting, DriftSign } from "./drift-sign.ts";
+import { DriftSign } from "./drift-sign.ts";
 import { drawMenu, drawNote, drawPointer, NOTE, type Note } from "./draw.ts";
 import { FlickDetector } from "./flick.ts";
 import { GamepadControls } from "./gamepad.ts";
+import type { Drifting } from "./head-tracking.ts";
 import type { IconName } from "./icons.ts";
 import { type MarkerGroup, markerNear } from "./markers.ts";
 import {
@@ -387,7 +388,9 @@ export class HeadControls {
       now,
     });
     if (!this.page && !this.recentring) {
-      this.panels.pointer.visible = looked.progress !== undefined;
+      // Where the viewer's looking, if that isn't at what they're to follow
+      const isAstray = !isTold && this.showing.drifting()?.followed === false;
+      this.panels.pointer.visible = looked.progress !== undefined || isAstray;
       this.panels.pointer.distance = this.panels.playButtons.distance ?? this.depth.now;
       this.point(camera, looked.progress ?? 0);
       if (looked.chosen) play(player);

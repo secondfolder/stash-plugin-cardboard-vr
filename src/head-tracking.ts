@@ -16,6 +16,13 @@ import {
 
 /** How far the view reaches above where it's facing, in degrees, and how far the video's edge is from its middle */
 export type Reach = { up: number; edge?: number };
+/** What's being brought round to the front, and where the front is, both as ways to look in the video */
+export type Drifting = {
+  at: Vector;
+  to: Vector;
+  /** Whether it's still being looked at. If not it's slowing down, and stops for good unless that changes */
+  followed: boolean;
+};
 /** How far a screen's edges are from its middle, in degrees */
 export type Edges = { side: number; top: number };
 
@@ -65,8 +72,9 @@ const DRIFT_FROM = 10;
 const DRIFT_SPEED = 3.5;
 const DRIFT_GAIN = 2;
 const DRIFTED = 0.2;
-/** Eyes follow it before the head does, so once it's moving this far from the spot still counts as looking there */
-const STILL_THERE = 9;
+/** Looking any further than this from what's drifting slows it down by so much each second, until it stops for good */
+export const FOLLOWED_WITHIN = 5;
+const DRIFT_BRAKE = 2.5;
 
 const AHEAD: Quaternion = [0, 0, 0, 1];
 const within = (value: number, most: number) => Math.max(-most, Math.min(most, value));
@@ -99,7 +107,7 @@ export class HeadTracker {
   private lying?: { lean: number; since: number };
   private turning?: { from: Placed; to: Placed; since: number };
   /** The spot in the video that's being looked at */
-  private spot?: { at: Vector; since: number; speed?: number };
+  private spot?: { at: Vector; since: number; speed?: number; followed?: boolean };
   private lastFrameAt = 0;
 
   /** The viewer's straight ahead, and which way is up for them */
@@ -223,18 +231,22 @@ export class HeadTracker {
   }
 
   /** What's coming round to the front, and where the front is, both as ways to look in the video */
-  get drifting(): { at: Vector; to: Vector } | undefined {
+  get drifting(): Drifting | undefined {
     if (this.spot?.speed === undefined) return undefined;
     const centre = multiply(this.placed.frame, this.offset);
-    return { at: this.spot.at, to: forward(multiply(inverse(centre), this.base)) };
+    return {
+      at: this.spot.at,
+      to: forward(multiply(inverse(centre), this.base)),
+      followed: this.spot.followed ?? true,
+    };
   }
 
   /** Brings what's being looked at round to the front, once it's been looked at for a while */
   private drift(head: Quaternion, now: number, elapsed: number): void {
     const centre = multiply(this.placed.frame, this.offset);
     const at = forward(multiply(inverse(centre), head));
-    const most = this.drifting ? STILL_THERE : SAME_SPOT;
-    if (!this.spot || angleApart(this.spot.at, at) > most * DEGREES) this.spot = { at, since: now };
+    const isMoving = this.spot?.speed !== undefined;
+    if (!this.spot || (!isMoving && angleApart(this.spot.at, at) > SAME_SPOT * DEGREES)) this.spot = { at, since: now };
     if (this.spot.speed === undefined) {
       const aside = angleApart(forward(head), forward(this.base));
       if (now - this.spot.since < DRIFT_AFTER_MS || aside < DRIFT_FROM * DEGREES) return;
@@ -250,8 +262,13 @@ export class HeadTracker {
       this.spot = undefined;
       return;
     }
-    const faster = (this.spot.speed ?? 0) + (DRIFT_GAIN * elapsed) / 1000;
-    const speed = Math.min(DRIFT_SPEED, faster, DRIFTED + left / DEGREES);
+    this.spot.followed = angleApart(this.spot.at, at) <= FOLLOWED_WITHIN * DEGREES;
+    const change = ((this.spot.followed ? DRIFT_GAIN : -DRIFT_BRAKE) * elapsed) / 1000;
+    const speed = Math.min(DRIFT_SPEED, (this.spot.speed ?? 0) + change, DRIFTED + left / DEGREES);
+    if (speed <= 0) {
+      this.spot = undefined;
+      return;
+    }
     this.spot.speed = speed;
     const part = Math.min(1, (speed * DEGREES * elapsed) / 1000 / left);
     this.heading += wrap(heading - this.heading) * part;

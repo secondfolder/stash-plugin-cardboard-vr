@@ -66,11 +66,13 @@ test("brings what's watched for a while round to the front", { tag: "@once" }, a
   await cardboard.wearHeadset();
   await cardboard.moveHead({ to: [30, 0], ms: 500 }, { to: [30, 0], ms: 3500 });
   expect(await cardboard.cameraFacing()).toEqual({ left: 30, up: 0 });
-  await cardboard.keepStill(2200);
+  await cardboard.keepStill(2000);
   await cardboard.picture("drifting");
+  await cardboard.keepStill(900);
+  await cardboard.picture("not-followed");
   const { left } = await cardboard.cameraFacing();
   expect(left).toBeGreaterThan(31);
-  // It isn't being followed
+  // It isn't being followed, so it stops
   await cardboard.keepStill(3000);
   const { left: stopped } = await cardboard.cameraFacing();
   expect(stopped).toBeLessThan(42);
