@@ -17,9 +17,6 @@ export const isLoading = (video: HTMLVideoElement): boolean =>
   !video.error &&
   (video.seeking || (!video.paused && !video.ended && video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA));
 
-/** Firefox reads through the whole of some videos on Macs, rather than going straight to a part of them. See docs/vr-internals.md */
-export const canBeSlowToSeek = (userAgent: string): boolean => /Macintosh.*Firefox\//.test(userAgent);
-
 function howLong(ms: number): string {
   const seconds = Math.floor(ms / 1000);
   return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
@@ -37,14 +34,12 @@ export class Waiting {
   /** Where in the video it is or is going, in seconds */
   private place = 0;
   private isSeeking = false;
-  /** Whether it's getting there that's slow, and not the connection */
+  /** Whether it's getting there that's slow, and not the connection. See docs/vr-internals.md */
   private isSlowSeek = false;
   private video?: HTMLVideoElement | null;
   /** How many times more of the video has arrived during this wait */
   private arrived = 0;
   private readonly countArrived = () => void this.arrived++;
-
-  constructor(private readonly isSlowFirefox = canBeSlowToSeek(navigator.userAgent)) {}
 
   /** Call for every frame */
   frame(video: HTMLVideoElement | null, now: number): void {
@@ -93,8 +88,8 @@ export class Waiting {
     const soFar = `(${howLong(this.ms)} so far)`;
     if (!this.isSeeking || this.place <= START_S) return `Still waiting for the video ${soFar}`;
     const place = clock(this.place);
-    return this.isSlowSeek && this.isSlowFirefox
-      ? `Firefox can take minutes to get to ${place} in this video ${soFar}`
+    return this.isSlowSeek
+      ? `Your browser is slow to get to ${place} in this video ${soFar}`
       : `Still getting to ${place} in the video ${soFar}`;
   }
 }

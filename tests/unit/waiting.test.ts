@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { canBeSlowToSeek, Waiting } from "../../src/waiting.ts";
+import { Waiting } from "../../src/waiting.ts";
 
 // The tests' page has no such numbers
 beforeEach(() => void vi.stubGlobal("HTMLMediaElement", { HAVE_FUTURE_DATA: 3, NETWORK_IDLE: 1 }));
@@ -21,8 +21,8 @@ function asVideo({ loaded = [], ...state }: { loaded?: [number, number][]; [key:
 }
 
 /** @param arrivals How many times more of it arrives meanwhile */
-function waited(ms: number, state: Parameters<typeof asVideo>[0], arrivals = 0, isSlowFirefox = false): Waiting {
-  const waiting = new Waiting(isSlowFirefox);
+function waited(ms: number, state: Parameters<typeof asVideo>[0], arrivals = 0): Waiting {
+  const waiting = new Waiting();
   const video = asVideo(state);
   waiting.frame(video, 0);
   for (let i = 0; i < arrivals; i++) video.dispatchEvent(new Event("progress"));
@@ -69,8 +69,8 @@ describe("Waiting", () => {
   ])("offers the start sooner only if it's the seeking that's slow: %s", (_, isSlow, state, arrivals) => {
     expect(waited(3900, { ...seeking, ...state }, arrivals).isStuck).toBe(false);
     expect(waited(4100, { ...seeking, ...state }, arrivals).isStuck).toBe(isSlow);
-    const { words } = waited(4100, { ...seeking, ...state }, arrivals, true);
-    expect(words).toBe(isSlow ? "Firefox can take minutes to get to 9:00 in this video (4 s so far)" : "Loading...");
+    const { words } = waited(4100, { ...seeking, ...state }, arrivals);
+    expect(words).toBe(isSlow ? "Your browser is slow to get to 9:00 in this video (4 s so far)" : "Loading...");
   });
 
   it("starts again if it's sent somewhere else, or once it's loaded", () => {
@@ -81,15 +81,5 @@ describe("Waiting", () => {
       waiting.frame(asVideo(seeking), 20_048);
       expect(waiting.isLong).toBe(false);
     }
-  });
-
-  it("knows Firefox on a Mac from other browsers", () => {
-    const mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:162.0) Gecko/20100101 Firefox/162.0";
-    expect(canBeSlowToSeek(mac)).toBe(true);
-    expect(canBeSlowToSeek(`${mac} (Android; Mobile)`)).toBe(true);
-    expect(canBeSlowToSeek("Mozilla/5.0 (Android 16; Mobile; rv:162.0) Gecko/162.0 Firefox/162.0")).toBe(false);
-    expect(
-      canBeSlowToSeek("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15"),
-    ).toBe(false);
   });
 });
