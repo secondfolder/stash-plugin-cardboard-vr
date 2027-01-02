@@ -327,3 +327,31 @@ test("goes on with the same video there after reloading for a new test build", a
   await expect(cover(page)).toBeHidden();
   expect(pathOf(page)).toBe("/vr");
 });
+
+test("starts with the video in the address, even if it isn't a VR one", async ({ page, stash }) => {
+  await poseAsPhone(page);
+  const cardboard = new CardboardPage(page, stash.url, { videoJs: "", videoJsVr: "" });
+  for (const [id, queued] of [
+    [stash.stereoId, 2],
+    [stash.ordinaryId, 3],
+  ] as const) {
+    await page.goto(`${stash.url}/vr/scenes/${id}`);
+    await expect(start(page)).toBeEnabled();
+    await findPlayer(page);
+    await mute(page);
+    expect(await sceneIn(page)).toBe(id);
+    await expect(queue(page)).toHaveCount(queued);
+    await expect(queue(page).first()).toHaveClass(/current/);
+  }
+  await tapStart(page);
+  await cardboard.poll(() => cardboard.presenting()).toBe(true);
+  await cardboard.poll(() => hasPlayed(page)).toBe(true);
+  expect(pathOf(page)).toBe(`/vr/scenes/${stash.ordinaryId}`);
+  expect(cardboard.errors).toEqual([]);
+
+  await page.goto(`${stash.url}/vr/scenes/999999`);
+  await expect(page.getByText("There's no video with the number")).toBeVisible();
+  await page.getByRole("link", { name: "All VR videos" }).click();
+  await expect(start(page)).toBeEnabled();
+  expect(pathOf(page)).toBe("/vr");
+});

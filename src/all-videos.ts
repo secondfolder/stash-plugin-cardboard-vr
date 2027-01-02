@@ -1,3 +1,4 @@
+import { isOurPageOpen } from "./scene-links.ts";
 import { loadSettings, settings } from "./settings.ts";
 import type { Player } from "./vr-internals.ts";
 
@@ -9,7 +10,7 @@ export const isTagged = (player: Player): boolean => tags.get(player)?.tagged ??
 const inCardboardMode = () => document.documentElement.classList.contains("cardboard-vr-on");
 
 /**
- * Has Stash show its VR button for every video, if that's been asked for. Also keeps it from being taken away in
+ * Has Stash show its VR button for every video, if that's been asked for or it's on our own page. Also keeps it from being taken away in
  * Cardboard mode, which would turn VR off when the next video isn't a VR one.
  */
 export function watchVrButton(player: Player): void {
@@ -21,9 +22,9 @@ export function watchVrButton(player: Player): void {
   const setShowButton = menu.setShowButton;
   menu.setShowButton = (show) => {
     state.tagged = show;
-    setShowButton.call(menu, show || settings().allVideos || inCardboardMode());
+    setShowButton.call(menu, show || settings().allVideos || inCardboardMode() || isOurPageOpen());
   };
   void loadSettings().then(({ allVideos }) => {
-    if (allVideos) menu.setShowButton(state.tagged);
+    if (allVideos || isOurPageOpen()) menu.setShowButton(state.tagged);
   });
 }

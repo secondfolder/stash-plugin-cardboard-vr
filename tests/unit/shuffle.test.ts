@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { shuffledLink, shuffleVr } from "../../src/shuffle.ts";
+import { shuffledLink, shuffleVr, startWith } from "../../src/shuffle.ts";
 
 let vrTag: string | undefined;
 let scenes: { id: string }[];
@@ -22,6 +22,7 @@ beforeEach(() => {
             ],
           },
         };
+      if (query.includes("findScene(")) return { findScene: variables.id === "404" ? null : { files: [{ id: "1" }] } };
       asked = variables;
       return { findScenes: { scenes } };
     };
@@ -57,4 +58,15 @@ it("says why there are none", async () => {
   expect(await shuffleVr()).toEqual({ problem: "no-tag" });
   vrTag = undefined;
   expect(await shuffleVr()).toEqual({ problem: "no-tag" });
+});
+
+it("starts with the one that's asked for, and has the others follow", async () => {
+  scenes = [{ id: "5" }, { id: "7" }, { id: "6" }];
+  expect(await startWith("7")).toEqual({ link: "/scenes/7?qs=7&qs=5&qs=6&continue=true" });
+  // It needn't be a VR one
+  expect(await startWith("3", "?t=90")).toEqual({ link: "/scenes/3?t=90&qs=3&qs=5&qs=7&qs=6&continue=true" });
+  expect(await startWith("7", "?qs=1&qs=7")).toEqual({ link: "/scenes/7?qs=1&qs=7" });
+  expect(await startWith("404")).toEqual({ problem: "not-found" });
+  vrTag = undefined;
+  expect(await startWith("7")).toEqual({ link: "/scenes/7" });
 });

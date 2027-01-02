@@ -37,6 +37,8 @@ Or download the zip from the [latest release](https://github.com/secondfolder/st
 
 Choose **VR** in Stash's menu, or go to `/vr` in your Stash, such as `https://stash.example.com/vr`. Then tap the screen to start. It plays all the videos with the VR tag that's set in Stash's settings, one after another, in a new order each time you open it. Next, the queue and Browse all work as usual.
 
+To start with a particular video, put `/vr` before its address in Stash, such as `https://stash.example.com/vr/scenes/123`. The VR videos then follow it in a random order.
+
 To have it as an app of its own:
 
 1. Open `/vr` in Safari, or in Chrome on Android, rather than in Stash's own app.

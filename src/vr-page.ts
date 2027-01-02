@@ -4,12 +4,14 @@ import { type PluginApi, pluginApi, type RouteProps } from "./plugin-api.ts";
 import { isOnlyHere, qrCode } from "./qr-code.ts";
 import { toBeResumed } from "./resume.ts";
 import { showScenesHere, shownHere } from "./scene-links.ts";
-import { type Shuffled, shuffleVr } from "./shuffle.ts";
+import { type Shuffled, shuffleVr, startWith } from "./shuffle.ts";
 import { coverPage, type Startable } from "./start-cover.ts";
 import { isDevBuild } from "./test-builds.ts";
 import { warnOnce } from "./vr-internals.ts";
 
 const PATH = "/vr";
+/** Like Stash's own address for a video. Stash's router gives the page everything that starts with its path */
+const ONE_VIDEO = /^\/vr\/scenes\/(\d+)\/?$/;
 
 type Problem = Exclude<Shuffled, { link: string }> | { problem: "failed" };
 
@@ -63,6 +65,9 @@ function makeProblemPage({ React, libraries }: PluginApi) {
     if (found.problem === "no-videos") {
       return say(`No videos have the tag "${found.tag}" yet.`, h(Link, { to: "/scenes" }, "All videos"));
     }
+    if (found.problem === "not-found") {
+      return say("There's no video with the number in this address.", h(Link, { to: PATH }, "All VR videos"));
+    }
     return say("Couldn't get your videos.", h("button", { type: "button", onClick: retry }, "Try again"));
   };
 }
@@ -79,7 +84,7 @@ function makePhoneNeededPage({ React }: PluginApi) {
     );
   };
   return () => {
-    const address = location.origin + location.pathname;
+    const address = location.origin + location.pathname + location.search;
     const hasCode = !isOnlyHere(location.hostname);
     const [isDev, setIsDev] = useState(false);
     useEffect(() => void isDevBuild().then(setIsDev), []);
@@ -150,7 +155,8 @@ function makePage(api: PluginApi, session: () => Startable | undefined) {
       setRound(left?.link && !left.as && !left.paused ? undefined : { goesOn: !!left?.link && !!left.as });
       if (left?.link) show({ link: left.link });
       else {
-        shuffleVr().then(show, (error) => {
+        const scene = ONE_VIDEO.exec(location.pathname)?.[1];
+        (scene ? startWith(scene, location.search) : shuffleVr()).then(show, (error) => {
           warnOnce(`Couldn't get the videos: ${error}`);
           show({ problem: "failed" });
         });
@@ -196,7 +202,7 @@ function makePage(api: PluginApi, session: () => Startable | undefined) {
   };
 }
 
-/** Adds a page to Stash that plays all the VR videos, in a random order. Elsewhere than on a phone it says to use one */
+/** Adds a page to Stash that plays all the VR videos, in a random order, or starts with a given one. Elsewhere than on a phone it says to use one */
 export function addVrPage(session: () => Startable | undefined): void {
   const api = pluginApi();
   if (!api) return;

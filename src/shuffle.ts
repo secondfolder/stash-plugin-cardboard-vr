@@ -1,4 +1,5 @@
 import { findScenes, findVrTag, randomly, tagged } from "./find-scenes.ts";
+import { graphql } from "./settings.ts";
 
 /** A scene can be there without a video */
 const HAS_VIDEO = { value: 0, modifier: "GREATER_THAN" };
@@ -17,7 +18,10 @@ export function shuffledLink(scene: string, tag: string, order: string): string 
   return `/scenes/${scene}?${queue}`;
 }
 
-export type Shuffled = { link: string } | { problem: "no-tag" } | { problem: "no-videos"; tag: string };
+/** How many others follow a video that was asked for. Stash can't shuffle a filter with a given one first */
+const FOLLOWING = 100;
+
+export type Shuffled = { link: string } | { problem: "no-tag" | "not-found" } | { problem: "no-videos"; tag: string };
 
 /** Puts all the VR videos in a random order. The link is to the first */
 export async function shuffleVr(): Promise<Shuffled> {
@@ -31,4 +35,26 @@ export async function shuffleVr(): Promise<Shuffled> {
   );
   const [first] = scenes;
   return first ? { link: shuffledLink(first.id, tag.id, order) } : { problem: "no-videos", tag: tag.name };
+}
+
+/** One video, with the VR ones after it in a random order. An address with a queue of its own keeps that */
+export async function startWith(scene: string, search = ""): Promise<Shuffled> {
+  type Scene = { files: unknown[] };
+  const query = "query ($id: ID!) { findScene(id: $id) { files { id } } }";
+  const { findScene } = await graphql<{ findScene?: Scene | null }>(query, { id: scene });
+  if (!findScene?.files.length) return { problem: "not-found" };
+  const params = new URLSearchParams(search);
+  const hasQueue = [...params.keys()].some((name) => /^q(s|sort|sortd|fp|fc|fq)$/.test(name));
+  const tag = hasQueue ? undefined : await findVrTag();
+  if (tag) {
+    const { scenes } = await findScenes<{ id: string }>(
+      "id",
+      { page: 1, per_page: FOLLOWING, sort: randomly(), direction: "ASC" },
+      { tags: tagged(tag.id), file_count: HAS_VIDEO },
+    );
+    const others = scenes.map(({ id }) => id).filter((id) => id !== scene);
+    for (const id of [scene, ...others]) params.append("qs", id);
+    params.set("continue", "true");
+  }
+  return { link: `/scenes/${scene}${params.size ? `?${params}` : ""}` };
 }
