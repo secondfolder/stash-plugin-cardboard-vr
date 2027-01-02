@@ -198,9 +198,9 @@ describe("the menu", () => {
     expect(rows("main", { hasMarkers: false })[0]).toEqual(["Previous", "Pause", "Next"]);
     expect(rows("more")).toEqual([
       ["Browse", "Smaller screen", "Bigger screen", "Display settings"],
-      ["Queue", "Video type", "Add to O count"],
+      ["Queue", "Video type", "Add to O count", "Centre what I watch"],
     ]);
-    expect(rows("more", { hasQueue: false })[1]).toEqual(["Video type", "Add to O count"]);
+    expect(rows("more", { hasQueue: false, noMotion: true })[1]).toEqual(["Video type", "Add to O count"]);
     expect(rows("queue").map(([label]) => label)).toEqual([3, 4, 5, 6, 7].map((n) => `${n}. Video ${n}`));
     expect(rows("browse")).toEqual([["Video 3", "Video 4"], ["Video 5"], ["Filter & sort"]]);
     expect(rows("filter")).toEqual([

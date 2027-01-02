@@ -36,6 +36,7 @@ import {
 import { Panel } from "./panel.ts";
 import { Previews } from "./previews.ts";
 import { aboutX, angleBetween, DEGREES, multiply, type Quaternion, rollBetween } from "./quaternion.ts";
+import { Recentring } from "./recentring.ts";
 import { isOurPageOpen } from "./scene-links.ts";
 import { beyondBand, type Range, Scroller, viewBeyond } from "./scroller.ts";
 import { PausedSign } from "./paused-sign.ts";
@@ -56,7 +57,16 @@ export interface Showing {
   detected(): Guess | undefined;
   show(as: Screening): void;
   resize(by: number): void;
-  recentre(head: Quaternion): void;
+  /** Has the video go along with the head, until it's let go or that's cancelled */
+  hold(head: Quaternion): void;
+  /** Leaves it where the head is, which is straight ahead for the viewer from now on */
+  letGo(head: Quaternion): void;
+  cancelHold(): void;
+  /** Straight ahead for the viewer, and which way is up for them */
+  base(): Quaternion;
+  /** Whether what's looked at for a while comes round to the front */
+  drifts(): boolean;
+  toggleDrift(): void;
   /** How the picture's lined up with the lenses */
   fit(): Fit;
   moveLenses(byMm: number): void;
@@ -162,6 +172,9 @@ export class HeadControls {
   /** Whether it's been used to go somewhere, if so */
   private jumped = false;
   private winder?: Winder;
+  private recentring?: { steps: Recentring; scene?: string };
+  /** Whether there's any telling where the head is */
+  private hasHead = true;
   /** Winding starts once the head is back to looking ahead, as the button for it is off to one side */
   private windReady = false;
   /** Which side of ahead that was. Below 0 is right */
@@ -246,7 +259,7 @@ export class HeadControls {
   /** Whether the head is being used for this, so looking around shouldn't also drag the video */
   get busy(): boolean {
     if (this.page === "kept") return performance.now() - this.aimedAt < GLANCED_MS;
-    return this.page !== undefined || this.view.active || this.short !== 0;
+    return this.page !== undefined || !!this.recentring || this.view.active || this.short !== 0;
   }
 
   /** The screen's been tapped. Opens the menu, or chooses what's there */
@@ -258,6 +271,7 @@ export class HeadControls {
   }
 
   close(): void {
+    this.stopRecentring();
     this.winder?.stop();
     this.winder = undefined;
     this.view.release();
@@ -280,18 +294,18 @@ export class HeadControls {
   frame(head: Quaternion, toCamera: (head: Quaternion) => Quaternion, now: number, flicks: boolean): Quaternion {
     if (!this.panels) return head;
     this.head = head;
-    const seen = this.steady(this.view.look(head, now), toCamera, now);
+    const seen = this.steady(this.view.look(head, now, this.showing.base()), toCamera, now);
     const camera = toCamera(seen);
     const isCovered = !!this.page && !isAside(this.page) && this.page !== "wind";
     this.panels.spinner.frame(this.actions.video, isCovered, camera, this.depth.now, now);
     const found = flicks ? this.flicks.add(head, now) : undefined;
-    const watching = !this.page || isAside(this.page);
+    const watching = !this.recentring && (!this.page || isAside(this.page));
     const glanced = isAside(this.page) && now - this.aimedAt < GLANCED_MS;
     if (glanced) {
       // It wasn't meant as one
     } else if (found?.flick === "nod") {
       if (watching) this.open("main", found.from, toCamera(found.from));
-      else if (this.page === "wind") this.close();
+      else if (this.page === "wind" || this.recentring) this.close();
     } else if (found && watching) {
       this.skip(found.flick === "right" ? 1 : -1, found.from, toCamera(found.from), now);
     }
@@ -308,12 +322,14 @@ export class HeadControls {
     const { tapped } = this;
     this.tapped = undefined;
     if (this.page === "wind") this.wind(head, now);
-    if (tapped && !this.page) this.open("main", head, camera);
+    if (this.recentring) this.recentre(this.recentring, head, toCamera, now, !!tapped);
+    else if (tapped && !this.page) this.open("main", head, camera);
     else if (this.page) this.look(camera, now, tapped && multiply(camera, tapped));
     this.gamepad.frame(now);
     this.showNote(camera, now);
     const { player } = this.actions;
-    const isTold = !!this.page || this.panels.note.visible || this.gamepad.active || this.panels.spinner.slow;
+    const isTold =
+      !!this.page || !!this.recentring || this.panels.note.visible || this.gamepad.active || this.panels.spinner.slow;
     this.panels.pausedSign.frame(player.paused() && !this.actions.video?.ended, isTold, camera, this.depth.now, now);
     this.panels.dimmer.frame(DIMMED.includes(this.page), camera, now);
     return seen;
@@ -321,7 +337,10 @@ export class HeadControls {
 
   /** Call instead for every frame in which there's no telling where the head is. The menu can still be tapped */
   frameWithoutHead(camera: Quaternion, now: number): void {
+    this.stopRecentring();
+    this.hasHead = false;
     this.frame(camera, (at) => at, now, false);
+    this.hasHead = true;
   }
 
   /** Cardboard mode is over */
@@ -445,7 +464,7 @@ export class HeadControls {
   private tilted = 0;
 
   private wind(head: Quaternion, now: number): void {
-    const { left, up } = turnFrom(this.openedFrom, head);
+    const { left, up } = turnFrom(this.openedFrom, head, this.showing.base());
     const sideways = speedFor(-left, fastestFor(this.actions.player.duration()));
     const wanted = up < LOOKING_DOWN ? 1 : sideways;
     this.windSide ??= left;
@@ -454,6 +473,38 @@ export class HeadControls {
     if (!this.winder) return;
     this.winder.wind(speed, now);
     this.saySpeed(speed, this.winder.time, now);
+  }
+
+  /** Shows where it's pointing, and does each step once the head's been still */
+  private recentre(
+    { steps, scene }: { steps: Recentring; scene?: string },
+    head: Quaternion,
+    toCamera: (head: Quaternion) => Quaternion,
+    now: number,
+    tapped: boolean,
+  ): void {
+    // There's nothing left of what was pointed at
+    if (scene !== this.actions.sceneId) return this.stopRecentring();
+    const { progress, does } = steps.frame(head, now, tapped);
+    if (does === "hold") this.showing.hold(head);
+    if (does === "let go") {
+      this.showing.letGo(head);
+      return this.stopRecentring();
+    }
+    const camera = toCamera(head);
+    this.followDepth(camera, now);
+    this.say(steps.words, now);
+    if (this.panels) this.panels.pointer.visible = true;
+    this.point(camera, progress);
+  }
+
+  /** Puts the video back, if it was being held */
+  private stopRecentring(): void {
+    if (!this.recentring) return;
+    this.showing.cancelHold();
+    this.recentring = undefined;
+    if (this.panels) this.panels.pointer.visible = false;
+    this.note = undefined;
   }
 
   private saySpeed(speed: number, time: number, now: number): void {
@@ -537,6 +588,8 @@ export class HeadControls {
       hasVrTag: this.browse.hasVrTag,
       hasQueue: this.actions.queue.exists(now),
       cantExit: isOurPageOpen(),
+      noMotion: !this.hasHead,
+      drifts: this.showing.drifts(),
       fit,
       paused: player.paused(),
       playWaits: this.stare.waits && this.staredAt === "pause",
@@ -778,7 +831,10 @@ export class HeadControls {
         return actions.previous();
       case "recentre":
         this.close();
-        return showing.recentre(this.openedFrom);
+        this.recentring = { steps: new Recentring(this.head, performance.now()), scene: actions.sceneId };
+        return;
+      case "drift":
+        return showing.toggleDrift();
       case "exit":
         this.close();
         return showing.exit();

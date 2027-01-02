@@ -65,6 +65,7 @@ const projectionOf = (as: Screening): string => PROJECTIONS[as] ?? "360";
 const GUESS_WITHIN_MS = 200;
 /** The video stutters as it changes, so there's longer to read what it changed to */
 const CHANGED_EXTRA_MS = 2000;
+const DRIFT_KEY = "cardboard-vr-drift";
 const SCREEN_SIZE_KEY = "cardboard-vr-screen-size";
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -97,6 +98,9 @@ export class PlayerSession {
   /** What the sphere's been made into, if it has */
   private shaped?: Screening;
   private edges = edgesOf("Screen", 16 / 9, 1);
+  private drifts = storage.get(DRIFT_KEY) === "on";
+  /** The scene that the video's centre was last put in front for */
+  private centredFor?: string;
   private screenSize = Number(storage.get(SCREEN_SIZE_KEY)) || 1;
   /** What the viewer said each scene is, from the menu in Cardboard mode */
   private readonly picked = new Map<string, Screening>();
@@ -147,7 +151,19 @@ export class PlayerSession {
         this.show(as);
       },
       resize: (by) => this.resizeScreen(by),
-      recentre: (head) => this.tracker.recentre(head, false),
+      hold: (head) => {
+        // What the viewer chooses counts for more than where they happened to be facing
+        clearTimeout(this.recentring);
+        this.tracker.hold(head);
+      },
+      letGo: (head) => this.tracker.letGo(head),
+      cancelHold: () => this.tracker.cancelHold(),
+      base: () => this.tracker.base,
+      drifts: () => this.drifts,
+      toggleDrift: () => {
+        this.drifts = !this.drifts;
+        storage.set(DRIFT_KEY, this.drifts ? "on" : "off");
+      },
       fit: () => ({ lensesMm: this.lensesMm(), picturePercent: picturePercent(), headset: headset() }),
       moveLenses: (by) => this.moveLenses(by),
       changeHeadset: () => this.changeHeadset(),
@@ -157,6 +173,9 @@ export class PlayerSession {
       exit: () => this.exit(),
     });
     player.on("loadstart", () => {
+      const scene = this.scene();
+      if (scene !== this.centredFor) this.tracker.startAfresh();
+      this.centredFor = scene;
       this.detect();
       // The player can be there before it has its video. In Chrome on Android, this may be all there is to go by
       if (this.unfinished && this.scene()) void this.resume();
@@ -663,6 +682,7 @@ export class PlayerSession {
     if (!this.centred) this.recentre();
     const toCamera = (at: Quaternion) => this.tracker.camera(at);
     const now = performance.now();
+    this.tracker.frame(head, now, this.headControls.busy, this.drifts);
     const shown = this.headControls.frame(head, toCamera, now, settings().headControls);
     if (this.shaped && partsOf(this.shaped).shape !== "360" && !this.headControls.busy)
       this.tracker.dragScreen(shown, this.edges, now);

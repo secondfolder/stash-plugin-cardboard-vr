@@ -38,16 +38,45 @@ test("drags a 180° video by its edge, and not a 360° one", async ({ cardboard 
   expect(cardboard.errors).toEqual([]);
 });
 
-test("puts the video in front of wherever the head is with Recentre", { tag: "@once" }, async ({ cardboard }) => {
+test("puts what's pointed at straight ahead with Recentre", { tag: "@once" }, async ({ cardboard }) => {
   await cardboard.open();
   await cardboard.chooseAndEnter("360");
   await cardboard.wearHeadset();
-  await cardboard.moveHead({ to: [60, 0], ms: 1200 }, { to: [60, 0], ms: 300 });
-  expect((await cardboard.cameraFacing()).left).toBe(60);
   await cardboard.tap(0.3, 0.3);
   await cardboard.tapTile("left", "main", "Recentre");
-  await cardboard.wait(100);
-  expect((await cardboard.cameraFacing()).left).toBe(0);
+  await cardboard.moveHead({ to: [60, 0], ms: 1200 }, { to: [60, 0], ms: 700 });
+  await cardboard.picture("pointing");
+  await cardboard.moveHead({ to: [60, 0], ms: 800 });
+  // It goes along with the head until it's let go
+  await cardboard.moveHead({ to: [10, 0], ms: 1200 });
+  expect((await cardboard.cameraFacing()).left).toBe(60);
+  await cardboard.moveHead({ to: [10, 0], ms: 1000 });
+  await cardboard.picture("ahead");
+  await cardboard.moveHead({ to: [10, 0], ms: 1500 });
+  expect((await cardboard.cameraFacing()).left).toBe(60);
+  await cardboard.moveHead({ to: [40, 0], ms: 1000 }, { to: [40, 0], ms: 100 });
+  expect((await cardboard.cameraFacing()).left).toBe(90);
+  expect(cardboard.errors).toEqual([]);
+});
+
+test("turns the video with a viewer who lies on their side", { tag: "@once" }, async ({ cardboard }) => {
+  await cardboard.open();
+  await cardboard.chooseAndEnter("180_LR");
+  await cardboard.holdPhone([-1, 0, 0], 1600);
+  expect(await cardboard.cameraUp()).toEqual([0, 1]);
+  for (const down of [
+    [0, -1, 0],
+    [-1, 0, 0],
+  ] as const) {
+    await cardboard.holdPhone([...down], 200);
+    expect(await cardboard.cameraUp()).not.toEqual([0, 1]);
+    // Without having felt it turn, the library takes a few seconds to go by gravity instead
+    await cardboard.holdPhone([...down], 4000);
+    // It turns once the head's nearly stopped, so it may be a few degrees off
+    const [right, up] = await cardboard.cameraUp();
+    expect(Math.abs(right)).toBeLessThanOrEqual(0.1);
+    expect(up).toBe(1);
+  }
   expect(cardboard.errors).toEqual([]);
 });
 

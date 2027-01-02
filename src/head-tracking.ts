@@ -1,4 +1,18 @@
-import { aboutX, aboutY, angleBetween, DEGREES, forward, multiply, type Quaternion } from "./quaternion.ts";
+import {
+  aboutX,
+  aboutY,
+  aboutZ,
+  angleApart,
+  angleBetween,
+  DEGREES,
+  forward,
+  inverse,
+  levelOf,
+  multiply,
+  type Quaternion,
+  toward,
+  type Vector,
+} from "./quaternion.ts";
 
 /** How far the view reaches above and below where it's facing, in degrees */
 export type Reach = { up: number; down: number };
@@ -25,36 +39,229 @@ const BREAK_MS = 250;
 const CATCH_UP_MS = 120;
 const CATCH_UP_SPEED = 90;
 
+/** How long the view takes to go from where it was held to where it's let go */
+const LET_GO_MS = 300;
+
+/** Facing further up or down than this, in degrees, "level" says little about which way up the viewer is */
+const OVERHEAD = 60;
+/**
+ * Leaning more than this is lying down, and the video turns to suit. It takes more the further up or down the head faces,
+ * as looking aside while leaning back leans the head too
+ */
+const LYING = 35;
+const LYING_PER_DEGREE_UP = 0.9;
+/** Without leaning any further than this meanwhile, or it'd turn halfway through lying down, and not far enough */
+const LYING_STILL = 5;
+const LYING_FOR_MS = 500;
+const TURN_MS = 600;
+/** After turning, this close to level is taken as level */
+const NEARLY_LEVEL = 15;
+
+/** Looking within this much of one spot, in degrees, for so long, brings it round to the front if it's this far aside */
+const SAME_SPOT = 5;
+const DRIFT_AFTER_MS = 4000;
+const DRIFT_FROM = 10;
+/** How fast it gets, in degrees a second, and how much faster each second */
+const DRIFT_SPEED = 2;
+const DRIFT_GAIN = 2;
+const DRIFTED = 0.2;
+
+const AHEAD: Quaternion = [0, 0, 0, 1];
 const within = (value: number, most: number) => Math.max(-most, Math.min(most, value));
 const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
+const smooth = (part: number) => part * part * (3 - 2 * part);
+
+/** The viewer's straight ahead, and which way is up for them. `frame` is what the video's heading and tilt go by */
+type Placed = { base: Quaternion; frame: Quaternion };
 
 /**
  * Turns where the head is facing into where the camera should: the same turn, seen from wherever the video's centre is.
  *
+ * It keeps the viewer's own straight ahead and up, the base, apart from which part of the video is there. So either can
+ * change without the other, and the video can be overhead or on its side.
+ *
  * Looking past the edge of a 180° video drags the video along, so its centre can be moved by looking.
  */
 export class HeadTracker {
-  /** Where the video's centre is: its heading, and how far it's tilted up */
+  private placed: Placed = { base: AHEAD, frame: AHEAD };
+  /** Where the video's centre is from the frame: its heading, and how far it's tilted up */
   private heading = 0;
   private tilt = 0;
   private last?: Quaternion;
   private recent: { head: Quaternion; at: number }[] = [];
   private fastAt = -Infinity;
+  /** What the camera's held at, while the video goes along with the head */
+  private held?: Quaternion;
+  /** What the camera was held at until just now */
+  private letGoFrom?: { camera: Quaternion; since?: number; part: number };
+  private lying?: { lean: number; since: number };
+  private turning?: { from: Placed; to: Placed; since: number };
+  /** The spot in the video that's being looked at */
+  private spot?: { at: Vector; since: number; speed?: number };
+  private lastFrameAt = 0;
 
-  /** Puts the video's centre straight ahead. Level, or wherever the head is facing, for lying down */
-  recentre(head: Quaternion, level = true): void {
+  /** The viewer's straight ahead, and which way is up for them */
+  get base(): Quaternion {
+    return this.placed.base;
+  }
+
+  /** Puts the video's centre straight ahead, level with the ground */
+  recentre(head: Quaternion): void {
+    const [x, y, z] = forward(head);
+    // Looking almost straight up or down, there's no telling which way is ahead
+    const base = Math.abs(y) < 0.95 ? aboutY(Math.atan2(-x, -z)) : aboutY(levelOf(this.base).left);
+    this.held = undefined;
+    this.letGoFrom = undefined;
+    this.place({ base, frame: base }, 0);
+  }
+
+  /** Each video starts with its own centre ahead. Which way that is for the viewer hasn't changed */
+  startAfresh(): void {
+    this.held = undefined;
+    this.letGoFrom = undefined;
+    const base = this.turning?.to.base ?? this.base;
+    this.place({ base, frame: base }, 0);
+  }
+
+  /** Has the video go along with the head, so that what's being looked at stays there */
+  hold(head: Quaternion): void {
+    this.held = this.camera(head);
+  }
+
+  /** Leaves what was held where the head now faces, which is what's straight ahead for the viewer from now on */
+  letGo(head: Quaternion): void {
+    if (!this.held) return;
+    const { left, up } = levelOf(this.held);
+    const { level, lean, up: headUp } = levelOf(head);
+    // A small lean is only how they're sitting. Lying down, or looking overhead, it's which way up they are
+    const isUpright = Math.abs(headUp) <= OVERHEAD * DEGREES && Math.abs(lean) <= LYING * DEGREES;
+    const base = isUpright ? level : head;
+    this.place({ base, frame: multiply(base, aboutX(-up)) }, -left);
+    this.stopHolding();
+  }
+
+  /** Goes back to how it was before it was held */
+  cancelHold(): void {
+    if (this.held) this.stopHolding();
+  }
+
+  private stopHolding(): void {
+    if (this.held) this.letGoFrom = { camera: this.held, part: 0 };
+    this.held = undefined;
     this.last = undefined;
     this.recent = [];
-    const [x, y, z] = forward(head);
-    this.tilt = level ? 0 : within(Math.asin(within(y, 1)), MAX_TILT);
-    // Looking almost straight up or down, there's no telling which way is ahead
-    if (Math.abs(y) < 0.95) this.heading = Math.atan2(-x, -z);
+  }
+
+  private place(placed: Placed, heading: number): void {
+    this.placed = placed;
+    this.heading = heading;
+    this.tilt = 0;
+    this.last = undefined;
+    this.recent = [];
+    this.turning = undefined;
+    this.lying = undefined;
+    this.spot = undefined;
+  }
+
+  /**
+   * Call once for each frame, before the rest
+   *
+   * @param busy Whether the head's being used for something else, such as the menu
+   * @param drifts Whether what's looked at for a while comes round to the front
+   */
+  frame(head: Quaternion, now: number, busy: boolean, drifts: boolean): void {
+    const elapsed = Math.min(50, now - this.lastFrameAt);
+    this.lastFrameAt = now;
+    if (this.letGoFrom) {
+      this.letGoFrom.since ??= now;
+      this.letGoFrom.part = (now - this.letGoFrom.since) / LET_GO_MS;
+      if (this.letGoFrom.part >= 1) this.letGoFrom = undefined;
+    }
+    if (this.turning) {
+      const { from, to, since } = this.turning;
+      const part = smooth(Math.min(1, (now - since) / TURN_MS));
+      const between = (which: keyof Placed) => toward(from[which], to[which], part);
+      this.placed = part === 1 ? to : { base: between("base"), frame: between("frame") };
+      if (part === 1) this.turning = undefined;
+    }
+    if (busy || this.held || this.turning) {
+      this.lying = undefined;
+      this.spot = undefined;
+      return;
+    }
+    this.turnIfLying(head, now);
+    if (drifts && !this.turning) this.drift(head, now, elapsed);
+    else this.spot = undefined;
+  }
+
+  /** Turns the video to match a head that's lying on its side, about where it's looking, and back once it's not */
+  private turnIfLying(head: Quaternion, now: number): void {
+    const { up, lean } = levelOf(multiply(inverse(this.base), head));
+    const most = (LYING + (LYING_PER_DEGREE_UP * Math.abs(up)) / DEGREES) * DEGREES;
+    if (Math.abs(up) > OVERHEAD * DEGREES || Math.abs(lean) < most) {
+      this.lying = undefined;
+      return;
+    }
+    if (!this.lying || Math.abs(wrap(lean - this.lying.lean)) > LYING_STILL * DEGREES)
+      this.lying = { lean, since: now };
+    if (now - this.lying.since < LYING_FOR_MS) return;
+    this.lying = undefined;
+    let turn = multiply(multiply(head, aboutZ(lean)), inverse(head));
+    const base = multiply(turn, this.base);
+    const { level, lean: left, up: baseUp } = levelOf(base);
+    if (Math.abs(left) < NEARLY_LEVEL * DEGREES && Math.abs(baseUp) < OVERHEAD * DEGREES) {
+      turn = multiply(multiply(level, inverse(base)), turn);
+    }
+    const from = this.placed;
+    this.turning = {
+      from,
+      to: { base: multiply(turn, from.base), frame: multiply(turn, from.frame) },
+      since: now,
+    };
+  }
+
+  /** Brings what's being looked at round to the front, once it's been looked at for a while */
+  private drift(head: Quaternion, now: number, elapsed: number): void {
+    const centre = multiply(this.placed.frame, this.offset);
+    const at = forward(multiply(inverse(centre), head));
+    if (!this.spot || angleApart(this.spot.at, at) > SAME_SPOT * DEGREES) this.spot = { at, since: now };
+    if (this.spot.speed === undefined) {
+      const aside = angleApart(forward(head), forward(this.base));
+      if (now - this.spot.since < DRIFT_AFTER_MS || aside < DRIFT_FROM * DEGREES) return;
+      this.spot = { at, since: now, speed: 0 };
+    }
+    const [x, y, z] = this.spot.at;
+    const heading = -Math.atan2(-x, -z);
+    // The same as recentring there would do, so that going back and forth doesn't leave it slanted
+    const frame = multiply(this.base, aboutX(-Math.asin(within(y, 1))));
+    const target = multiply(frame, aboutY(heading));
+    const left = angleBetween(centre, target);
+    if (left < DRIFTED * DEGREES) {
+      this.spot = undefined;
+      return;
+    }
+    const faster = (this.spot.speed ?? 0) + (DRIFT_GAIN * elapsed) / 1000;
+    const speed = Math.min(DRIFT_SPEED, faster, DRIFTED + left / DEGREES);
+    this.spot.speed = speed;
+    const part = Math.min(1, (speed * DEGREES * elapsed) / 1000 / left);
+    this.heading += wrap(heading - this.heading) * part;
+    this.tilt *= 1 - part;
+    const moved = multiply(toward(centre, target, part), inverse(this.offset));
+    this.placed = { base: this.base, frame: moved };
+  }
+
+  /** Where the video's centre is, from the frame */
+  private get offset(): Quaternion {
+    return multiply(aboutY(this.heading), aboutX(this.tilt));
   }
 
   /** @param reach Given if the video has edges to drag */
   camera(head: Quaternion, reach?: Reach): Quaternion {
-    if (reach) this.drag(head, reach);
-    return multiply(aboutX(-this.tilt), multiply(aboutY(-this.heading), head));
+    if (this.held) return this.held;
+    const seen = multiply(inverse(this.placed.frame), head);
+    if (reach) this.drag(seen, reach);
+    const camera = multiply(inverse(this.offset), seen);
+    return this.letGoFrom ? toward(this.letGoFrom.camera, camera, smooth(this.letGoFrom.part)) : camera;
   }
 
   /** Moves a screen along by looking past any of its edges. Call for each frame, before `camera` */
@@ -79,7 +286,8 @@ export class HeadTracker {
       return within(by, Math.max(moved, eased));
     };
 
-    const [x, y, z] = forward(multiply(aboutY(-this.heading), head));
+    const seen = multiply(inverse(this.placed.frame), head);
+    const [x, y, z] = forward(multiply(aboutY(-this.heading), seen));
     const inPlane = Math.hypot(y, z);
     const pitch = Math.atan2(y, -z);
     const up = Math.asin(within(inPlane * Math.sin(pitch - this.tilt), 1));

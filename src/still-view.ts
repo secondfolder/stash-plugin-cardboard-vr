@@ -1,4 +1,4 @@
-import { aboutX, DEGREES, forward, multiply, offsetFrom, type Quaternion, toward } from "./quaternion.ts";
+import { aboutX, DEGREES, forward, inverse, multiply, offsetFrom, type Quaternion, toward } from "./quaternion.ts";
 
 /** Long enough not to be a jump */
 const EASE_MS = 350;
@@ -7,6 +7,7 @@ const EASE_MS = 350;
 const DIP = 0.25;
 const MOST_DIP = 8;
 
+const LEVEL: Quaternion = [0, 0, 0, 1];
 const elevation = (head: Quaternion) => Math.asin(Math.max(-1, Math.min(1, forward(head)[1]))) / DEGREES;
 
 /**
@@ -14,11 +15,14 @@ const elevation = (head: Quaternion) => Math.asin(Math.max(-1, Math.min(1, forwa
  *
  * A head that's tilted or leaning turns about the vertical, or its own neck, or something in between. About one of them,
  * it goes up or down as the other has it. So only what both agree on counts.
+ *
+ * @param base Which way is up for the viewer, if it isn't up from the ground, such as when they're lying down
  */
-export function turnFrom(ahead: Quaternion, head: Quaternion): { left: number; up: number } {
+export function turnFrom(ahead: Quaternion, head: Quaternion, base: Quaternion = LEVEL): { left: number; up: number } {
   const { left, up } = offsetFrom(ahead, head);
-  const byGravity = elevation(head) - elevation(ahead);
-  const agreed = up * byGravity > 0 ? Math.min(Math.abs(up), Math.abs(byGravity)) : 0;
+  const fromBase = inverse(base);
+  const aboutBase = elevation(multiply(fromBase, head)) - elevation(multiply(fromBase, ahead));
+  const agreed = up * aboutBase > 0 ? Math.min(Math.abs(up), Math.abs(aboutBase)) : 0;
   const dip = Math.min(MOST_DIP, DIP * Math.abs(left));
   return { left, up: Math.sign(up) * Math.max(0, agreed - dip) };
 }
@@ -66,12 +70,12 @@ export class StillView {
   }
 
   /** Where the head should be taken to be facing. Up and down still count, to be able to look at things below */
-  look(head: Quaternion, now: number): Quaternion {
+  look(head: Quaternion, now: number, base?: Quaternion): Quaternion {
     const elapsed = Math.min(50, now - this.lastAt) / EASE_MS;
     this.lastAt = now;
     if (!this.ahead) return head;
     this.still = Math.max(0, Math.min(1, this.still + (this.held ? elapsed : -elapsed)));
-    const up = this.whole ? 0 : turnFrom(this.ahead, head).up;
+    const up = this.whole ? 0 : turnFrom(this.ahead, head, base).up;
     const ahead = multiply(this.ahead, aboutX(up * DEGREES));
     if (!this.held && this.still === 0) this.ahead = undefined;
     return toward(head, ahead, this.still * this.still * (3 - 2 * this.still));

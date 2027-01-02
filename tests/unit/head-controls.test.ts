@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HeadControls } from "../../src/head-controls.ts";
 import { type Status, tilesFor } from "../../src/menu.ts";
-import { aboutY, DEGREES, type Quaternion } from "../../src/quaternion.ts";
+import { aboutX, aboutY, DEGREES, multiply, type Quaternion } from "../../src/quaternion.ts";
 import { VideoActions } from "../../src/video-actions.ts";
 import type { Player, Vr } from "../../src/vr-internals.ts";
 
@@ -46,6 +46,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   Reflect.deleteProperty(navigator, "getGamepads");
+  vi.restoreAllMocks();
 });
 
 function setUp() {
@@ -73,12 +74,15 @@ function setUp() {
   };
   const actions = new VideoActions(player as unknown as Player);
   vi.spyOn(actions, "prepare").mockResolvedValue();
+  const centring = { hold: vi.fn(), letGo: vi.fn(), cancelHold: vi.fn(), toggleDrift: vi.fn() };
   const controls = new HeadControls(actions, {
     screening: () => undefined,
     detected: () => undefined,
     show: vi.fn(),
     resize: vi.fn(),
-    recentre: vi.fn(),
+    ...centring,
+    base: () => AHEAD,
+    drifts: () => false,
     fit: () => ({ lensesMm: 64, picturePercent: 100 }),
     moveLenses: vi.fn(),
     changeHeadset: vi.fn(),
@@ -87,10 +91,10 @@ function setUp() {
   });
   controls.attach({} as Vr);
   let now = 0;
-  const look = (head: Quaternion, ms = 16) => {
+  const look = (head: Quaternion, ms = 16, flicks = false) => {
     for (const until = now + ms; now < until; ) {
       now += 16;
-      controls.frame(head, (at) => at, now, false);
+      controls.frame(head, (at) => at, now, flicks);
     }
   };
   /** Opens the menu with a tap, and chooses this with another */
@@ -105,7 +109,17 @@ function setUp() {
     // Away from Done
     Object.assign(gaze, { x: 0, y: 0 });
   };
-  return { controls, player, state, look, startWinding };
+  const startRecentring = () => {
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    const tile = tilesFor("main", STATUS).find(({ action }) => action.do === "recentre");
+    if (!tile) throw new Error("There's no button for it");
+    Object.assign(gaze, { x: tile.x + tile.width / 2, y: tile.y + tile.height / 2 });
+    controls.tap(AHEAD);
+    look(AHEAD);
+    controls.tap(AHEAD);
+    look(AHEAD);
+  };
+  return { controls, player, state, look, startWinding, centring, startRecentring, actions };
 }
 
 describe("winding from the menu", () => {
@@ -173,5 +187,57 @@ describe("playing", () => {
     look(AHEAD);
     expect(state.paused).toBe(false);
     expect(controls.busy).toBe(false);
+  });
+});
+
+describe("recentring from the menu", () => {
+  it("holds what's pointed at once the head's still, and lets go of it once it's still again", () => {
+    const { controls, look, centring, startRecentring } = setUp();
+    startRecentring();
+    // Not the button that was being looked at
+    look(AHEAD, 3000);
+    expect(centring.hold).not.toHaveBeenCalled();
+    look(right(30), 1000);
+    expect(centring.hold).not.toHaveBeenCalled();
+    look(right(30), 300);
+    expect(centring.hold).toHaveBeenCalledTimes(1);
+    expect(controls.busy).toBe(true);
+    // Time to turn back
+    look(right(30), 1500);
+    expect(centring.letGo).not.toHaveBeenCalled();
+    look(right(2), 1300);
+    expect(centring.letGo).toHaveBeenCalledExactlyOnceWith(right(2));
+    expect(controls.busy).toBe(false);
+  });
+
+  it("does each step with a tap", () => {
+    const { controls, look, centring, startRecentring } = setUp();
+    startRecentring();
+    for (const at of [right(20), right(5)]) {
+      look(at);
+      controls.tap(AHEAD);
+      look(at);
+    }
+    expect(centring.hold).toHaveBeenCalledExactlyOnceWith(right(20));
+    expect(centring.letGo).toHaveBeenCalledExactlyOnceWith(right(5));
+    expect(controls.busy).toBe(false);
+  });
+
+  it("puts the video back after a nod, or if another video starts", () => {
+    for (const way of ["nod", "video"]) {
+      const { controls, look, centring, startRecentring, actions } = setUp();
+      startRecentring();
+      look(right(20), 1400, true);
+      expect(centring.hold).toHaveBeenCalledTimes(1);
+      if (way === "video") vi.spyOn(actions, "sceneId", "get").mockReturnValue("another");
+      else
+        for (let i = 0; i <= 24; i++) {
+          look(multiply(right(20), aboutX(-15 * Math.sin((i / 24) * Math.PI) * DEGREES)), 16, true);
+        }
+      look(right(20), 100, true);
+      expect(centring.letGo).not.toHaveBeenCalled();
+      expect(centring.cancelHold).toHaveBeenCalled();
+      expect(controls.busy).toBe(false);
+    }
   });
 });

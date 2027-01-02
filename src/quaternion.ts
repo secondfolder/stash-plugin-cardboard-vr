@@ -34,6 +34,22 @@ export function rollBetween(from: Quaternion, to: Quaternion): number | undefine
   return Math.hypot(z, w) < 0.5 ? undefined : 2 * Math.atan(z / w);
 }
 
+/** The angle between two ways of facing */
+export function angleApart(a: Vector, b: Vector): number {
+  const cross = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  return Math.atan2(Math.hypot(...cross), a[0] * b[0] + a[1] * b[1] + a[2] * b[2]);
+}
+
+/** Where it's facing as a turn to the left and then up, and how far it leans from being level there, anticlockwise */
+export function levelOf(at: Quaternion): { left: number; up: number; level: Quaternion; lean: number } {
+  const [x, y, z] = forward(at);
+  const [left, up] = [Math.atan2(-x, -z), Math.asin(Math.max(-1, Math.min(1, y)))];
+  const level = multiply(aboutY(left), aboutX(up));
+  const [, , sine, cosine] = multiply(inverse(level), at);
+  const lean = 2 * Math.atan2(sine, cosine);
+  return { left, up, level, lean: Math.atan2(Math.sin(lean), Math.cos(lean)) };
+}
+
 export const inverse = ([x, y, z, w]: Quaternion): Quaternion => [-x, -y, -z, w];
 
 /** Part of the way from one rotation to another, from 0 to 1. Close enough to even for easing */

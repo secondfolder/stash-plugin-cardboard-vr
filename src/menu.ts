@@ -7,7 +7,7 @@ import { type Layout, partsOf, type Screening, type Shape, screeningOf } from ".
 
 /** What can be done from the menu */
 export type Action =
-  | { do: "pause" | "next" | "previous" | "recentre" | "exit" | "o" | "mute" | "bigger" | "smaller" }
+  | { do: "pause" | "next" | "previous" | "recentre" | "exit" | "o" | "mute" | "bigger" | "smaller" | "drift" }
   | { do: "open"; page: Page }
   | { do: "marker"; direction: 1 | -1 }
   /** By so many mm */
@@ -101,6 +101,10 @@ export type Status = {
   hasQueue?: boolean;
   /** On a page of ours there's only the video, and nothing to go back to */
   cantExit?: boolean;
+  /** Without knowing where the head is, there's nothing to recentre */
+  noMotion?: boolean;
+  /** Whether what's looked at for a while comes round to the front */
+  drifts?: boolean;
   /** What's on the queue's page */
   queue?: { items: Queued[]; offset: number };
   /** What's on the page for choosing from all videos, from the one at a place in them. Some may still be loading */
@@ -443,7 +447,7 @@ function choicesFor(page: Page, status: Status): Tile[] {
       [
         status.cantExit ? undefined : { label: "Exit VR", icon: "exit", action: { do: "exit" } },
         { label: "Fast / rewind", icon: ["rewind", "forward"], action: { do: "wind" } },
-        { label: "Recentre", icon: "recentre", action: { do: "recentre" } },
+        status.noMotion ? undefined : { label: "Recentre", icon: "recentre", action: { do: "recentre" } },
         status.muted
           ? { label: "Unmute", icon: "muted", action: { do: "mute" } }
           : { label: "Mute", icon: "sound", action: { do: "mute" } },
@@ -464,6 +468,9 @@ function choicesFor(page: Page, status: Status): Tile[] {
         status.hasQueue ? { label: "Queue", icon: "list", action: { do: "open", page: "queue" } } : undefined,
         { label: "Video type", icon: "kind", action: { do: "open", page: "kind" } },
         { label: status.addedO ? "Remove from O count" : "Add to O count", icon: "o", action: { do: "o" } },
+        status.noMotion
+          ? undefined
+          : { label: "Centre what I watch", icon: "drift", selected: !!status.drifts, action: { do: "drift" } },
       ],
     );
   }

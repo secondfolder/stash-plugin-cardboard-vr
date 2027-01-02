@@ -63,6 +63,15 @@ describe("keeping the view still", () => {
     }
     expect(turnFrom(AHEAD, facing(30, -5)).up).toBeCloseTo(0);
   });
+
+  it("can tell looking down from turning for a viewer who's lying down", () => {
+    for (const base of [aboutX(90 * DEGREES), aboutX(120 * DEGREES), aboutZ(90 * DEGREES), aboutZ(-90 * DEGREES)]) {
+      const turned = (left: number, up: number) => turnFrom(base, multiply(base, facing(left, up)), base);
+      expect(turned(0, -23).up).toBeCloseTo(-23);
+      expect(turned(35, 0).up).toBeCloseTo(0);
+      expect(turned(35, 0).left).toBeCloseTo(35);
+    }
+  });
 });
 
 describe("stopping the view", () => {

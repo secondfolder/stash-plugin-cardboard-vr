@@ -41,6 +41,7 @@ const TESTS_FOR: Record<string, string[]> = {
   "qr-code.ts": ["stash/vr-page"],
   "quaternion.ts": ["render/head", "render/menu"],
   "queue.ts": ["render/lists", "stash/plugin"],
+  "recentring.ts": ["render/head"],
   "resume.ts": ["stash/plugin", "stash/vr-page"],
   "scene-links.ts": ["stash/vr-page"],
   "scenes.ts": ["render/timeline", "stash/plugin"],
