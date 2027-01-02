@@ -6,6 +6,7 @@ import { doNothing } from "./do-nothing.ts";
 import { HeadControls } from "./head-controls.ts";
 import { HeadTracker } from "./head-tracking.ts";
 import { askForMotion, motionMessage, NO_MOTION } from "./motion-permission.ts";
+import { MouseHead } from "./mouse-head.ts";
 import {
   coverScreen,
   fillWindowOnce,
@@ -15,7 +16,7 @@ import {
   showMessage,
   showOnlyVideo,
 } from "./page-chrome.ts";
-import { phone } from "./platform.ts";
+import { phone, posing } from "./platform.ts";
 import type { Quaternion } from "./quaternion.ts";
 import { addGetInverse, keepColours, showVideoNotPoster } from "./render-fixes.ts";
 import { labelOf, LENSES_MM } from "./menu.ts";
@@ -113,6 +114,7 @@ export class PlayerSession {
   );
   private recentring?: ReturnType<typeof setTimeout>;
   private tracker = new HeadTracker();
+  private readonly mouse = posing ? new MouseHead() : undefined;
   /** What was being watched before the page was reloaded, until this has gone on with it */
   private unfinished = takeResume();
   /** Whether the video has been put in front of the viewer since entering */
@@ -513,7 +515,9 @@ export class PlayerSession {
     this.takeOverControls();
     this.setLenses();
     if (!this.undo.length) {
+      const stopMouse = this.mouse?.start();
       this.undo = [coverScreen(), keepScreenOn(), showOnlyVideo(), this.recentreAsItSettles(), this.taps.start()];
+      if (stopMouse) this.undo.push(stopMouse);
       if (phone === "android") {
         this.undo.push(
           fillScreen(this.player, () => this.exit()),
@@ -619,6 +623,7 @@ export class PlayerSession {
   }
 
   private head(): Quaternion | undefined {
+    if (this.mouse) return this.mouse.head;
     const held = hasMotion() ? headOrientation(this.display) : undefined;
     return held && this.turned.head(held);
   }

@@ -1,0 +1,61 @@
+import { isAndroid, picture } from "../render/fixtures.ts";
+import { expect, findPlayer, test } from "./fixtures.ts";
+
+test.use({ file: "on-computer" });
+
+test("only test builds can be opened on a computer anyway", async ({ page, stash }) => {
+  if (isAndroid(page)) return;
+  // WebKit's user agent here is an iPhone's, which is enough for the libraries by itself
+  await page.addInitScript(() => {
+    const userAgent =
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/27.2 Safari/605.1.15";
+    Object.defineProperty(navigator, "userAgent", { get: () => userAgent, configurable: true });
+  });
+  let version = "1.1.0";
+  await page.route("**/graphql", (route) => {
+    if (route.request().postDataJSON()?.query !== "{ plugins { id version } }") return route.fallback();
+    return route.fulfill({ json: { data: { plugins: [{ id: "cardboard-vr", version }] } } });
+  });
+  const start = page.getByRole("button", { name: "Tap to start" });
+  const open = page.getByRole("button", { name: "Open it here anyway" });
+  const answered = page.waitForResponse(
+    (response) => !!response.request().postData()?.includes("{ plugins { id version } }"),
+  );
+  await page.goto(`${stash.url}/vr`);
+  await answered;
+  await expect(page.getByRole("heading", { name: "Open this on your phone" })).toBeVisible();
+  await expect(open).toHaveCount(0);
+
+  version = "1.1.0-dev.1";
+  await page.reload();
+  await picture(page, "computer-dev");
+  await open.click();
+  await expect(start).toBeEnabled();
+  await findPlayer(page);
+  await page.evaluate(() => window.player.muted(true));
+  await start.click();
+  const presenting = () =>
+    page.evaluate(async () => {
+      const { getVRDisplays } = navigator as unknown as { getVRDisplays(): Promise<{ isPresenting: boolean }[]> };
+      return (await getVRDisplays.call(navigator))[0]?.isPresenting;
+    });
+  await expect.poll(presenting).toBe(true);
+  await expect(page.locator(".cardboard-vr-start")).toHaveCount(0);
+
+  // The mouse stands in for the head
+  const facing = () =>
+    page.evaluate(
+      () => (window.player as unknown as { vr(): { camera: { quaternion: { y: number } } } }).vr().camera.quaternion.y,
+    );
+  const before = await facing();
+  await page.mouse.move(400, 200);
+  await page.mouse.down();
+  await page.mouse.move(200, 200, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => Math.abs((await facing()) - before)).toBeGreaterThan(0.1);
+
+  // As the Escape key does. Left like that, the next test's page would be hidden behind it
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+  await page.evaluate(() => document.exitFullscreen());
+  await expect.poll(presenting).toBe(false);
+});

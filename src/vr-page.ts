@@ -1,10 +1,11 @@
 import { addMenuItem } from "./menu-item.ts";
-import { phone } from "./platform.ts";
+import { phone, poseAsPhone } from "./platform.ts";
 import { type PluginApi, pluginApi, type RouteProps } from "./plugin-api.ts";
 import { linkToResume } from "./resume.ts";
 import { showScenesHere, shownHere } from "./scene-links.ts";
 import { type Shuffled, shuffleVr } from "./shuffle.ts";
 import { coverUntilTapped, type Startable } from "./start-cover.ts";
+import { isDevBuild } from "./test-builds.ts";
 import { warnOnce } from "./vr-internals.ts";
 
 const PATH = "/vr";
@@ -54,11 +55,13 @@ function makeProblemPage({ React, libraries }: PluginApi) {
   };
 }
 
-/** For what has no Cardboard mode to start, such as a computer */
+/** For what has no Cardboard mode to start, such as a computer. Test builds can be tried there all the same */
 function makePhoneNeededPage({ React }: PluginApi) {
-  const { createElement: h } = React;
-  return () =>
-    h(
+  const { createElement: h, useState, useEffect } = React;
+  return () => {
+    const [isDev, setIsDev] = useState(false);
+    useEffect(() => void isDevBuild().then(setIsDev), []);
+    return h(
       "div",
       { className: "cardboard-vr-problem" },
       h("h1", null, "Open this on your phone"),
@@ -68,7 +71,9 @@ function makePhoneNeededPage({ React }: PluginApi) {
         "It plays your VR videos in a Cardboard headset, which needs an iPhone or an Android phone. There, go to:",
       ),
       h("p", { className: "cardboard-vr-address" }, location.origin + location.pathname),
+      isDev && h("button", { type: "button", onClick: poseAsPhone }, "Open it here anyway (test builds only)"),
     );
+  };
 }
 
 function makePage(api: PluginApi, session: () => Startable | undefined) {

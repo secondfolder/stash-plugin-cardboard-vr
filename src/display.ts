@@ -1,7 +1,7 @@
 import { presentWithoutFullscreen } from "./android.ts";
 import { PICTURE_PERCENT } from "./menu.ts";
 import { androidScreenParams, screenParams, withPicture } from "./optics.ts";
-import { phone } from "./platform.ts";
+import { phone, posing } from "./platform.ts";
 import { guardVertexArray } from "./render-fixes.ts";
 import { storage } from "./storage.ts";
 import { type Display, findDisplay, warnOnce } from "./vr-internals.ts";
@@ -66,8 +66,8 @@ export async function readyDisplay(): Promise<Display | undefined> {
 }
 
 let moved = false;
-/** The display says it's facing somewhere even when it's had no motion, so this says whether to believe it */
-export const hasMotion = () => moved;
+/** The display says it's facing somewhere even when it's had no motion, so this says whether to believe it. A computer has its mouse */
+export const hasMotion = () => moved || posing;
 export function watchForMotion(): void {
   window.addEventListener("devicemotion", ({ rotationRate }) => {
     if (typeof rotationRate?.alpha === "number") moved = true;

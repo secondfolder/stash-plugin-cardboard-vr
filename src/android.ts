@@ -1,4 +1,5 @@
 import { doNothing } from "./do-nothing.ts";
+import { posing } from "./platform.ts";
 import { type Display, type Player, type Vr, warnOnce } from "./vr-internals.ts";
 
 /** Which part of the picture each eye gets: how far from its left and bottom, and how wide and high */
@@ -65,8 +66,9 @@ export function fillScreen(player: Player, left: () => void): () => void {
   let done = false;
   let locked = false;
   const changed = () => {
-    // Stash also leaves it when the phone's turned upright, which can only be if it isn't locked. That's no reason to stop
-    if (!document.fullscreenElement && locked) left();
+    // Stash also leaves it when the phone's turned upright, which can only be if it isn't locked. That's no reason to stop.
+    // A computer can't be locked, and there it's the Escape key
+    if (!document.fullscreenElement && (locked || posing)) left();
   };
   const fill = async () => {
     try {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { watchForNewBuild } from "../../src/test-builds.ts";
+import { isDevBuild, watchForNewBuild } from "../../src/test-builds.ts";
 
 /** Each answer Stash gives in turn, and then the last one again */
 function stash(...versions: (string | undefined)[]) {
@@ -35,4 +35,15 @@ it("leaves everyone else's Stash alone", async () => {
   await vi.advanceTimersByTimeAsync(60_000);
   expect(found).not.toHaveBeenCalled();
   expect(fetch).toHaveBeenCalledOnce();
+});
+
+it.each([
+  ["1.1.0", false],
+  ["1.1.0-dev.1", true],
+  ["0.0.0-dev.20270102.abc", true],
+  ["0.0.0-version-set-when-releasing", true],
+  [undefined, false],
+])("knows whether %s is a build for trying out", async (version, isDev) => {
+  stash(version);
+  expect(await isDevBuild()).toBe(isDev);
 });

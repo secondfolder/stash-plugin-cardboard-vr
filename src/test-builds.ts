@@ -4,10 +4,17 @@ const LOOK_EVERY_MS = 4000;
 /** What `yarn push:test` calls its versions */
 const TEST_BUILD = /^0\.0\.0-dev\./;
 
+/** Those, pre-releases from `develop`, and `dist/` linked into Stash, whose version has yet to be set. Releases have no dash */
+const DEV_BUILD = /^\d+\.\d+\.\d+-/;
+
 /** Stash has none for a moment while it's being replaced */
 async function installed(): Promise<string | undefined> {
   const { plugins } = await graphql<{ plugins: { id: string; version?: string }[] }>("{ plugins { id version } }");
   return plugins.find(({ id }) => id === PLUGIN_ID)?.version;
+}
+
+export async function isDevBuild(): Promise<boolean> {
+  return DEV_BUILD.test((await installed().catch(() => undefined)) ?? "");
 }
 
 /**

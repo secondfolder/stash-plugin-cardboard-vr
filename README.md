@@ -140,6 +140,8 @@ In the tests the page's time isn't real, so they don't have to wait for it: see 
 
 After `yarn push:test`, phones with that Stash open reload by themselves and go on where they were. That only happens from one test build to another, and never for released versions.
 
+To try a test build or a pre-release without a phone, open `/vr` on a computer and choose "Open it here anyway". That tab then poses as an Android phone until it's closed. Dragging the picture looks around in place of your head, quickly enough for a flick too. A click opens the menu or chooses from it, and Escape leaves.
+
 Committing checks the formatting and lint of what's staged, and the types. Those hooks are set up by `yarn install`, which each new worktree needs too.
 
 How the VR libraries behave, and why the plugin does what it does: [docs/vr-internals.md](docs/vr-internals.md).
