@@ -40,7 +40,7 @@ Choose **VR** in Stash's menu, or go to `/vr` in your Stash, such as `https://st
 To have it as an app of its own:
 
 1. Open `/vr` in Safari, or in Chrome on Android, rather than in Stash's own app.
-2. Press **Add to Home Screen** at the bottom, and follow what it says there. It has to be from that page: from any other, the iPhone adds Stash itself.
+2. Press the **Add to Home Screen** button at the bottom, and follow what it says there. Use the Share menu only once you're on the page that opens: from any other, `/vr` included, the iPhone adds Stash itself.
 
 It's a separate app from Stash's. You may have to log in again in it, and choose anything again that's remembered on the phone, such as the size of the picture.
 

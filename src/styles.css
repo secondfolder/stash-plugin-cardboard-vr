@@ -198,12 +198,27 @@
 
 .cardboard-vr-start-others {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
 }
 
-.cardboard-vr-start-others > * {
+.cardboard-vr-start-others > button {
   padding: 1rem;
   text-decoration: underline;
+}
+
+.cardboard-vr-start-others > p {
+  margin: 0.6rem 1rem 0;
+  font-size: 0.85rem;
+  opacity: 0.75;
+}
+
+.cardboard-vr-start .cardboard-vr-install {
+  padding: 0.8rem 1.6rem;
+  border: 1px solid currentcolor;
+  border-radius: 0.6rem;
+  text-decoration: none;
 }
 
 .cardboard-vr-problem {

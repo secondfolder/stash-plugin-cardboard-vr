@@ -1,3 +1,4 @@
+import { phone } from "./platform.ts";
 import { PLUGIN_ID } from "./settings.ts";
 
 /** What a tap on the cover starts */
@@ -50,9 +51,11 @@ export function coverPage(session: () => Startable | undefined, goesOn = false):
   uncover.type = "button";
   others.append(uncover);
   if (!isApp()) {
-    const install = make("a", "", "Add to Home Screen");
+    const install = make("a", "cardboard-vr-install", "Add to Home Screen");
     install.href = new URL(`plugin/${PLUGIN_ID}/assets/install.html`, document.baseURI).href;
-    others.append(install);
+    // First, as it's easily missed, and adding this page from the Share menu looks as if it should do the same
+    others.prepend(install);
+    if (phone === "iphone") install.after(make("p", "", "Use this, not the Share menu here, which adds Stash itself"));
   }
   cover.append(start, others);
 

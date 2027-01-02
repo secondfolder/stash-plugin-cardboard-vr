@@ -275,6 +275,8 @@ test("on a computer it says to open it on a phone", async ({ page, stash }) => {
 test("can be added to the Home Screen, to open there", async ({ page, stash }) => {
   await poseAsPhone(page);
   await page.goto(`${stash.url}/vr`);
+  await expect(start(page)).toBeEnabled();
+  await picture(page, "cover");
   await page.getByRole("link", { name: "Add to Home Screen" }).click();
   await expect(page.getByRole("heading", { name: "Add to Home Screen" })).toBeVisible();
   await picture(page, "install");
