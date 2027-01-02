@@ -3,7 +3,7 @@ import { HeadTracker } from "../../src/head-tracking.ts";
 import { aboutX, aboutY, aboutZ, angleBetween, DEGREES, forward, levelOf, multiply } from "../../src/quaternion.ts";
 
 /** What an iPhone 15 Pro shows of the video in a standard Cardboard */
-const REACH = { up: 52, down: 51 };
+const REACH = { up: 52 };
 
 /** A head turned left and tilted up, in degrees */
 const head = (left: number, up = 0, lean = 0) =>
@@ -15,7 +15,12 @@ const facing = (camera: ReturnType<typeof head>) => {
 };
 
 /** Moves smoothly, as the phone reports it, and returns where the camera ends up facing */
-function sweep(tracker: HeadTracker, from: [number, number], to: [number, number], reach: typeof REACH | undefined) {
+function sweep(
+  tracker: HeadTracker,
+  from: [number, number],
+  to: [number, number],
+  reach: (typeof REACH & { edge?: number }) | undefined,
+) {
   let camera = head(0);
   for (let i = 0; i <= 200; i++) {
     const at = (k: 0 | 1) => from[k] + ((to[k] - from[k]) * i) / 200;
@@ -79,9 +84,19 @@ describe("dragging a 180° video by its edge", () => {
     expect(sweep(tracker, [150, 0], [60, 0], REACH).left).toBeCloseTo(0);
   });
 
-  it("starts as the edge comes into view when looking up or down", () => {
+  it("starts as the edge comes into view when looking up", () => {
     expect(sweep(new HeadTracker(), [0, 0], [0, 70], REACH).up).toBeCloseTo(90 - REACH.up);
-    expect(sweep(new HeadTracker(), [0, 0], [0, -70], REACH).up).toBeCloseTo(REACH.down - 90);
+  });
+
+  it("lets the viewer look all the way down to the edge first", () => {
+    expect(sweep(new HeadTracker(), [0, 0], [0, -85], REACH).up).toBeCloseTo(-85);
+    expect(sweep(new HeadTracker(), [0, 0], [0, -85], { ...REACH, edge: 70 }).up).toBeCloseTo(-70);
+    // Having been dragged up, its edge isn't as far down, and comes back with the head from there
+    const tracker = new HeadTracker();
+    sweep(tracker, [0, 0], [0, 78], REACH);
+    expect(sweep(tracker, [0, 78], [0, -40], REACH).up).toBeCloseTo(-80);
+    sweep(tracker, [0, -40], [0, -70], REACH);
+    expect(facing(tracker.camera(head(0), undefined)).up).toBeCloseTo(-20);
   });
 
   it("doesn't drag a video that goes all the way round", () => {

@@ -14,8 +14,8 @@ import {
   type Vector,
 } from "./quaternion.ts";
 
-/** How far the view reaches above and below where it's facing, in degrees, and how far the video's edge is from its middle */
-export type Reach = { up: number; down: number; edge?: number };
+/** How far the view reaches above where it's facing, in degrees, and how far the video's edge is from its middle */
+export type Reach = { up: number; edge?: number };
 /** How far a screen's edges are from its middle, in degrees */
 export type Edges = { side: number; top: number };
 
@@ -310,7 +310,8 @@ export class HeadTracker {
   /**
    * Each step works out exactly where the video must be, so it doesn't creep while the head is still.
    *
-   * Sideways, it starts once the middle of the view reaches the edge. Up and down, once the edge comes into view.
+   * Sideways and down, it starts once the middle of the view reaches the edge. Up, once the edge comes into view, as
+   * that's further than is comfortable to look.
    */
   private drag(head: Quaternion, reach: Reach): void {
     const most = MOST_PER_MOVE * (this.last ? angleBetween(this.last, head) : Infinity);
@@ -325,13 +326,13 @@ export class HeadTracker {
     const aside = Math.abs(Math.atan2(-x, -z)) / DEGREES;
     const fade = Math.max(0, Math.min(1, (aside - FADE_FROM) / (FADE_TO - FADE_FROM)));
     const { edge: edgeAt = 90 } = reach;
-    const limit = (seen: number) => {
-      const start = Math.max(10, Math.min(90, edgeAt - seen));
-      return Math.sin((start + (90 - start) * fade) * DEGREES);
-    };
+    const start = Math.max(10, Math.min(90, edgeAt - reach.up));
+    const highest = Math.sin((start + (90 - start) * fade) * DEGREES);
+    // That can be over 90° away, if it's been dragged up, and at any height to the side of it
+    const lowest = (edgeAt + (180 - edgeAt) * fade) * DEGREES;
     let tilt = this.tilt;
-    if (up > limit(reach.up)) tilt = pitch - Math.asin(limit(reach.up) / inPlane);
-    else if (up < -limit(reach.down)) tilt = pitch + Math.asin(limit(reach.down) / inPlane);
+    if (wrap(pitch - this.tilt) < -lowest) tilt = pitch + lowest;
+    else if (up > highest) tilt = pitch - Math.asin(highest / inPlane);
     this.tilt = within(this.tilt + within(wrap(tilt - this.tilt), most), MAX_TILT);
 
     // Sideways: turn it about the vertical. Which way is meaningless when looking almost straight up or down

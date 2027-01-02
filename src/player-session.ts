@@ -719,10 +719,7 @@ export class PlayerSession {
       this.tracker.dragScreen(shown, this.edges, now);
     const draggable = this.vr.currentProjection_?.startsWith("180") && !this.headControls.busy;
     const seen = draggable && this.display?.deviceInfo_?.getFieldOfViewLeftEye?.();
-    return this.tracker.camera(
-      shown,
-      seen ? { up: seen.upDegrees, down: seen.downDegrees, edge: zoomedAngle(90, this.zoom) } : undefined,
-    );
+    return this.tracker.camera(shown, seen ? { up: seen.upDegrees, edge: zoomedAngle(90, this.zoom) } : undefined);
   }
 
   private recentre(): void {
