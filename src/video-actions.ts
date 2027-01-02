@@ -132,10 +132,10 @@ export class VideoActions {
   get sceneId(): string | undefined {
     return this.asked;
   }
-  /** Whether the player still has the video that this last loaded what it needs for */
-  get isSameScene(): boolean {
+  /** The scene that's in the player now, which what's been loaded may not be for yet */
+  get sceneInPlayer(): string | undefined {
     const { video } = this;
-    return !!video && this.asked !== undefined && sceneOf(video) === this.asked;
+    return video ? sceneOf(video) : undefined;
   }
   get video(): HTMLVideoElement | null {
     return this.player.el().querySelector("video");

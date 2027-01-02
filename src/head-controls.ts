@@ -190,6 +190,8 @@ export class HeadControls {
   private page?: Page;
   /** Where the head was when the menu opened */
   private openedFrom: Quaternion = [0, 0, 0, 1];
+  /** The scene that was in the player then */
+  private openedFor?: string;
   private stare = new Stare<string>();
   /** The tile that's being stared at, even if the head's just slipped off it */
   private staredAt?: Tile;
@@ -307,7 +309,8 @@ export class HeadControls {
   private openMenu(): { page: Page; from: Quaternion; closesOnPlay: boolean } | undefined {
     const { page, closesOnPlay } = this;
     const from = this.panels?.menu.placedFrom;
-    if (!page || !from || page === "wind" || isAside(page) || !this.actions.isSameScene) return undefined;
+    if (!page || !from || page === "wind" || isAside(page)) return undefined;
+    if (!this.openedFor || this.openedFor !== this.actions.sceneInPlayer) return undefined;
     return { page, from, closesOnPlay };
   }
 
@@ -557,6 +560,7 @@ export class HeadControls {
 
   private open(page: Page, from: Quaternion, camera: Quaternion): void {
     void this.actions.prepare();
+    this.openedFor = this.actions.sceneInPlayer;
     this.openedFrom = from;
     this.awaySince = undefined;
     this.matchDepth(camera);

@@ -534,11 +534,11 @@ describe("recentring from the menu", () => {
 
 describe("the VR player starting again", () => {
   it.each([
-    [true, "more"],
-    [false, undefined],
-  ])("keeps the menu only if it's for the same video: %s", (isSame, page) => {
+    ["1", "more"],
+    ["2", undefined],
+  ])("keeps the menu only if it's for the same video, which was 1 and is now %s", (scene, page) => {
     const { controls, look, actions } = setUp();
-    vi.spyOn(actions, "isSameScene", "get").mockReturnValue(isSame);
+    const inPlayer = vi.spyOn(actions, "sceneInPlayer", "get").mockReturnValue("1");
     const tile = tilesFor("main", STATUS).find(({ label }) => label === "More");
     if (!tile) throw new Error("There's no button for it");
     Object.assign(gaze, { x: tile.x + tile.width / 2, y: tile.y + tile.height / 2 });
@@ -546,6 +546,9 @@ describe("the VR player starting again", () => {
     look(AHEAD);
     controls.tap(AHEAD);
     look(AHEAD);
+    inPlayer.mockReturnValue(scene);
+    // Its details can have been loaded already
+    vi.spyOn(actions, "sceneId", "get").mockReturnValue(scene);
     controls.attach({} as Vr);
     vi.mocked(drawMenu).mockClear();
     look(AHEAD);
