@@ -102,6 +102,8 @@ const NEEDS_TAP = "Tap the screen to play";
 const RESULT_MS = 3000;
 /** These say what's just been done in their middle, where the title is, as a note would be over their buttons */
 const SAYS_ITSELF: (Page | undefined)[] = ["main", "more", "display", "skipped", "kept", "stuck"];
+/** These say above their buttons what the video's waiting for */
+const HAS_STATUS: (Page | undefined)[] = ["main", "more", "display"];
 /** The rest are for changing what the video looks like or where it's up to, so that has to be seen */
 const DIMMED: (Page | undefined)[] = ["main", "more", "queue", "browse", "filter"];
 /** The timeline goes away by itself this long after skipping, unless it's looked at */
@@ -386,7 +388,7 @@ export class HeadControls {
     if (!panel) return;
     if (this.note && now > this.note.until) this.note = undefined;
     const asks = needsTap(this.actions.player) ? { words: NEEDS_TAP } : undefined;
-    // The menu says it in its middle, and otherwise it's for where the spinner is
+    // The menu says it above its buttons, and otherwise it's for where the spinner is
     const waits = this.waiting.isLong && !this.page ? { words: this.waiting.words } : undefined;
     const status = this.status && this.page !== "stuck" ? { words: this.status } : undefined;
     const note: Note | undefined = asks ?? this.note ?? waits ?? status;
@@ -668,12 +670,11 @@ export class HeadControls {
     const said = this.note && now <= this.note.until ? this.note.words : undefined;
     const fitted = fit && `Lenses ${fit.lensesMm} mm apart, picture ${fit.picturePercent}%`;
     const title = page === "browse" ? this.browseSays : isAside(page) ? undefined : this.actions.title;
-    const isWaiting = needsTap(player) ? NEEDS_TAP : isSlow ? this.waiting.words : undefined;
-    // On a list's page it's about the list
-    // With the title, to know which video that is
-    const waits = isWaiting ? [title, isWaiting].filter((words) => words !== undefined) : undefined;
-    const other = said ?? fitted ?? title;
-    const middle = (list ? undefined : waits) ?? (other === undefined ? [] : [other]);
+    const waits = needsTap(player) ? NEEDS_TAP : isSlow ? this.waiting.words : undefined;
+    const isIssue = !needsTap(player) && this.waiting.isLong;
+    const status = waits && HAS_STATUS.includes(page) ? { words: waits, isIssue } : undefined;
+    // Those over the video have no title or other place for it
+    const middle = (isAside(page) ? waits : undefined) ?? said ?? fitted ?? title;
     if (tapped) return this.choose(panels.menu.lookedAt(tapped), tiles, aimedAt, camera);
     const aim = at && hasTimeline(page) ? this.aimAt(at.x, at.y) : undefined;
     const part = aim?.part;
@@ -717,6 +718,7 @@ export class HeadControls {
       !!this.actions.sprites,
       !!markerFrame,
       middle,
+      status,
       isKinds(page) && this.previews.version,
       detected,
       // Each is drawn once it's loaded
@@ -732,10 +734,11 @@ export class HeadControls {
         list ? lookedAt : tile,
         { time, duration, lookedAt: part, markers, names, sprites, picture: markerFrame, screening },
         tile && progress,
-        middle,
+        middle === undefined ? [] : [middle],
         coverOf,
         list && this.scrolled(page, list.range),
         detected && reasonsFor(detected),
+        status,
       );
       panels.menu.drawn();
     }

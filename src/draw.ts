@@ -7,6 +7,7 @@ import {
   stareBoxOf,
   sizeOf,
   clock,
+  GAP,
   hasTimeline,
   headingsOf,
   isAfterSkip,
@@ -37,6 +38,10 @@ const SELECTED = "#6db3ff";
 const LEAVE = "rgb(240 243 246 / 96%)";
 const LEAVE_LOOKED_AT = "white";
 const DARK = "#141a20";
+/** Stands out from the menu, and from most videos */
+const ISSUE = "#ffc73a";
+/** How much room there is for what the video's waiting for, above the menu's tiles */
+const STATUS = { size: 44, line: 54, room: 960 };
 
 function roundedBox(context: CanvasRenderingContext2D, { x, y, width, height }: Box, radius: number): void {
   context.beginPath();
@@ -390,7 +395,7 @@ function shorten(context: CanvasRenderingContext2D, words: string, room: number)
   return `${letters.join("").trimEnd()}…`;
 }
 
-/** In the middle of the menu, for the video's title, what's just been done or what it's waiting for, each on a line */
+/** In the middle of the menu, for the video's title or what's just been done. Each of the words is on a line of its own */
 function drawMiddle(
   context: CanvasRenderingContext2D,
   words: readonly string[],
@@ -412,6 +417,32 @@ function drawMiddle(
   context.fill();
   for (const [i, { shown, scale }] of lines.entries()) {
     text(context, shown, WIDTH / 2, y - below + i * apart, size * scale);
+  }
+}
+
+/** What the video's waiting for, and whether that seems to be a problem */
+export type VideoStatus = { words: string; isIssue: boolean };
+
+/** Above the menu's tiles, so that the title can stay in the middle */
+function drawStatus(context: CanvasRenderingContext2D, { words, isIssue }: VideoStatus, tiles: readonly Tile[]): void {
+  const { size, line, room } = STATUS;
+  const forIcon = isIssue ? 80 : 0;
+  const bottom = Math.min(...tiles.map((tile) => tile.y)) - GAP;
+  context.font = `600 ${size}px ${FONT}`;
+  // Some pages only have room for one line above their tiles
+  const lines = bottom > 2 * line + 28 ? noteLines(context, words, room) : [words];
+  const wide = Math.max(...lines.map((each) => context.measureText(each).width));
+  const scale = Math.min(1, (WIDTH - 110 - forIcon) / wide);
+  const box = { width: wide * scale + forIcon + 90, height: lines.length * line + 28 };
+  const x = (WIDTH - box.width) / 2;
+  const y = bottom - box.height;
+  context.fillStyle = isIssue ? ISSUE : TILE;
+  roundedBox(context, { x, y, ...box }, 40);
+  context.fill();
+  const colour = isIssue ? DARK : "white";
+  if (isIssue) icon(context, "warning", x + 72, y + box.height / 2, 72, colour);
+  for (const [i, each] of lines.entries()) {
+    text(context, each, (WIDTH + forIcon) / 2, y + 14 + (i + 0.5) * line, size * scale, colour);
   }
 }
 
@@ -453,6 +484,7 @@ export function drawMenu(
   coverOf?: (tile: Tile) => HTMLCanvasElement | undefined,
   scrolled?: Scrolled,
   reasons?: { title: string; lines: string[] },
+  status?: VideoStatus,
 ): void {
   const { width: pageWidth, height: pageHeight } = sizeOf(page);
   context.clearRect(0, 0, pageWidth, pageHeight);
@@ -473,9 +505,9 @@ export function drawMenu(
   if (isList(page)) fadeEnds(context);
   if (scrolled) drawScrolled(context, scrolled);
   if ((page === "main" || page === "more" || page === "display" || page === "browse") && middle.length) {
-    // Two only just fit between the rows
-    drawMiddle(context, middle, middle.length > 1 ? 32 : 36, isList(page) ? LIST.y + LIST.height / 2 : undefined);
+    drawMiddle(context, middle, 36, isList(page) ? LIST.y + LIST.height / 2 : undefined);
   }
+  if (status) drawStatus(context, status, tiles);
   // Just above it, where what's looked at on it goes
   if (isAfterSkip(page) && middle.length && timeline.lookedAt === undefined)
     drawMiddle(context, middle, 44, TIMELINE.y - 86);

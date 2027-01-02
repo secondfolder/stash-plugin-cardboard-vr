@@ -94,6 +94,7 @@ export const ICONS = {
     "M12 7a5 5 0 100 10 5 5 0 000-10zM12 11.500v1M2 12h3M3.500 9.500L1 12l2.500 2.500M22 12h-3M20.500 9.500L23 12l-2.500 2.500",
   ),
   sliders: ours("M2 7h7M15 7h7M12 4a3 3 0 100 6 3 3 0 000-6zM2 17h3M11 17h11M8 14a3 3 0 100 6 3 3 0 000-6z"),
+  warning: ours("M12 3.500L1.500 21h21zM12 10v5M12 18h.010"),
   screen: ours("M2 5h20v12H2zM8 21h8"),
 } satisfies Record<string, Icon>;
 

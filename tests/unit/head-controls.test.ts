@@ -218,7 +218,7 @@ describe("while it takes long to get to a part of the video", () => {
   };
   const said = () => vi.mocked(drawNote).mock.lastCall?.[1].words;
 
-  it("says so without the menu, and in the menu's middle", () => {
+  it("says so without the menu, and above the menu's buttons, with the title still in its middle", () => {
     const { controls, look } = isStuck();
     vi.mocked(drawNote).mockClear();
     look(AHEAD, 5900);
@@ -227,10 +227,17 @@ describe("while it takes long to get to a part of the video", () => {
     expect(said()).toBe("Still getting to 9:00 in the video (8 s so far)");
     controls.tap(AHEAD);
     look(AHEAD, 1100);
-    expect(vi.mocked(drawMenu).mock.lastCall?.[6]).toEqual([
-      "The video's title",
-      expect.stringMatching(/^Still getting to 9:00/),
-    ]);
+    const drawn = vi.mocked(drawMenu).mock.lastCall;
+    expect(drawn?.[6]).toEqual(["The video's title"]);
+    expect(drawn?.[10]).toEqual({ words: expect.stringMatching(/^Still getting to 9:00/), isIssue: true });
+  });
+
+  it("doesn't make a problem of it while it's only loading", () => {
+    const { controls, look } = isStuck();
+    look(AHEAD, 2000);
+    controls.tap(AHEAD);
+    look(AHEAD, 1100);
+    expect(vi.mocked(drawMenu).mock.lastCall?.[10]).toEqual({ words: "Loading...", isIssue: false });
   });
 
   /** Looks at the button that's over the video */
