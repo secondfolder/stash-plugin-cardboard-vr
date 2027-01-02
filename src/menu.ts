@@ -32,7 +32,7 @@ export type Action =
 
 /**
  * "unsure" is "kind", when it's the plugin that's asking, and "moreKinds" has the types that aren't on it. "skipped" is the timeline for a moment after skipping, and "kept"
- * is the same once it's been looked at, when it stays
+ * is the same once it's been looked at, when it stays. "stuck" offers the start over the video, without the menu
  */
 export type Page =
   | "main"
@@ -47,7 +47,8 @@ export type Page =
   | "timeline"
   | "wind"
   | "skipped"
-  | "kept";
+  | "kept"
+  | "stuck";
 
 export type Box = { x: number; y: number; width: number; height: number };
 export type Tile = Box & {
@@ -172,6 +173,9 @@ export const MIDDLE: Box = {
   height: HEIGHT - 2 * (EDGE + GAP + TILE_HEIGHT),
 };
 export const TIMELINE: Box = { x: (WIDTH - 860) / 2, y: HEIGHT - 202, width: 860, height: 28 };
+/** What's said when it's stuck is where notes are, so the video shows above it, and the button's below that */
+export const STUCK_WORDS_Y = 680;
+const STUCK_START: Box = { x: WIDTH / 2 - 270, y: 780, width: 540, height: 110 };
 /** The timeline is easier to look at than its line is high */
 const TIMELINE_REACH = 45;
 
@@ -238,15 +242,18 @@ const BACK_TO: Partial<Record<Page, Page>> = {
 };
 
 /** "timeline" has nothing else, so the video can be seen while going through it */
-export const hasTimeline = (page: Page): boolean => page === "main" || page === "timeline" || isAside(page);
+export const hasTimeline = (page: Page): boolean => page === "main" || page === "timeline" || isAfterSkip(page);
+
+/** The timeline that's there by itself after skipping */
+export const isAfterSkip = (page: Page | undefined): boolean => page === "skipped" || page === "kept";
 
 /** Whether the video's still what's being watched, so that flicks and nods do what they do without a menu */
-export const isAside = (page: Page | undefined): boolean => page === "skipped" || page === "kept";
+export const isAside = (page: Page | undefined): boolean => isAfterSkip(page) || page === "stuck";
 
 /** What's on each page. Fast / rewind has a button of its own for leaving, and the rest can be closed */
 export function tilesFor(page: Page, status: Status): Tile[] {
   const choices = choicesFor(page, status);
-  if (page === "wind" || page === "skipped") return choices;
+  if (page === "wind" || page === "skipped" || page === "stuck") return choices;
   if (isList(page)) return [...choices, ...besideList(page)];
   const to = BACK_TO[page];
   const back: Tile[] = to
@@ -578,7 +585,9 @@ function choicesFor(page: Page, status: Status): Tile[] {
     );
   }
   if (isKinds(page)) return kindTiles(page, screening ?? "180 LR", status.detected);
-  if (page === "timeline" || isAside(page)) return [];
+  if (page === "stuck")
+    return [{ ...STUCK_START, label: "Play from the start", icon: "reset", action: { do: "restart" }, leaves: true }];
+  if (page === "timeline" || isAfterSkip(page)) return [];
   const done = { x: WIDTH / 2 - 180, y: HEIGHT - EDGE - GAP - 130, width: 360, height: 130 };
   return [{ ...done, label: "Done", action: { do: "close" } }];
 }

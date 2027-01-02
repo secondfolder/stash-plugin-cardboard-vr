@@ -22,6 +22,7 @@ import {
   sizeOf,
   stareBoxOf,
   hasTimeline,
+  isAfterSkip,
   isAside,
   LIST,
   type Page,
@@ -100,7 +101,7 @@ const NEEDS_TAP = "Tap the screen to play";
 /** What's chosen from the menu may take some reading, such as markers' names */
 const RESULT_MS = 3000;
 /** These say what's just been done in their middle, where the title is, as a note would be over their buttons */
-const SAYS_ITSELF: (Page | undefined)[] = ["main", "more", "display", "skipped", "kept"];
+const SAYS_ITSELF: (Page | undefined)[] = ["main", "more", "display", "skipped", "kept", "stuck"];
 /** The rest are for changing what the video looks like or where it's up to, so that has to be seen */
 const DIMMED: (Page | undefined)[] = ["main", "more", "queue", "browse", "filter"];
 /** The timeline goes away by itself this long after skipping, unless it's looked at */
@@ -116,6 +117,8 @@ const LOOKING_FOR = 3;
 const FLICK_OVER_MS = 300;
 /** Looking down at the timeline and back up is much like a nod, and along it like a flick. So neither counts for so long */
 const GLANCED_MS = 700;
+/** Looking this far from where the button for playing from the start was put, in degrees, it's put there instead */
+const STRAYED = 30;
 /** Winding's Done button is this far down, and looking down at it plays normally */
 const DONE_BELOW = 23;
 const LOOKING_DOWN = -12;
@@ -264,7 +267,7 @@ export class HeadControls {
 
   /** Whether the head is being used for this, so looking around shouldn't also drag the video */
   get busy(): boolean {
-    if (this.page === "kept") return performance.now() - this.aimedAt < GLANCED_MS;
+    if (this.page === "kept" || this.page === "stuck") return performance.now() - this.aimedAt < GLANCED_MS;
     return this.page !== undefined || !!this.recentring || this.view.active || this.short !== 0;
   }
 
@@ -284,7 +287,7 @@ export class HeadControls {
     this.covers.clear();
     this.previews.clear();
     // What was skipped is part of it, rather than for after it's gone
-    if (isAside(this.page)) this.note = undefined;
+    if (isAfterSkip(this.page)) this.note = undefined;
     this.page = undefined;
     if (!this.panels) return;
     this.panels.menu.visible = false;
@@ -304,7 +307,9 @@ export class HeadControls {
     const camera = toCamera(seen);
     const isCovered = !!this.page && !isAside(this.page) && this.page !== "wind";
     this.waiting.frame(this.actions.video, now);
-    this.panels.spinner.frame(this.actions.video, isCovered, camera, this.depth.now, now);
+    // Or it'd go round the pointer
+    const isChoosing = this.page === "stuck" && now - this.aimedAt < LOOKED_AT_MS;
+    this.panels.spinner.frame(this.actions.video, isCovered || isChoosing, camera, this.depth.now, now);
     const found = flicks ? this.flicks.add(head, now) : undefined;
     const watching = !this.recentring && (!this.page || isAside(this.page));
     const glanced = isAside(this.page) && now - this.aimedAt < GLANCED_MS;
@@ -328,6 +333,7 @@ export class HeadControls {
     }
     const { tapped } = this;
     this.tapped = undefined;
+    this.offerStart(head, toCamera, now, !!tapped);
     if (this.page === "wind") this.wind(head, now);
     if (this.recentring) this.recentre(this.recentring, head, toCamera, now, !!tapped);
     else if (tapped && !this.page) this.open("main", head, camera);
@@ -381,7 +387,7 @@ export class HeadControls {
     const asks = needsTap(this.actions.player) ? { words: NEEDS_TAP } : undefined;
     // The menu says it in its middle, and otherwise it's for where the spinner is
     const waits = this.waiting.isLong && !this.page ? { words: this.waiting.words } : undefined;
-    const status = this.status ? { words: this.status } : undefined;
+    const status = this.status && this.page !== "stuck" ? { words: this.status } : undefined;
     const note: Note | undefined = asks ?? this.note ?? waits ?? status;
     panel.visible = !!note && !((asks || this.note) && SAYS_ITSELF.includes(this.page));
     if (!note || !panel.visible) return;
@@ -398,12 +404,33 @@ export class HeadControls {
     this.say(this.actions.skip(direction, now), now, undefined, undefined, SKIPPED_MS);
     this.skippedAt = now;
     this.skippedFrom = from;
-    if (!isAside(this.page)) {
+    if (!isAfterSkip(this.page)) {
       this.pointing = false;
       this.jumped = false;
     }
     this.panels?.menu.place(camera, -SKIPPED_ABOVE);
-    if (!isAside(this.page)) this.turnTo("skipped");
+    if (!isAfterSkip(this.page)) this.turnTo("skipped");
+  }
+
+  /** Has the button for playing from the start over the video, for as long as it's stuck and there's nothing else there */
+  private offerStart(head: Quaternion, toCamera: (head: Quaternion) => Quaternion, now: number, tapped: boolean): void {
+    const offers = this.waiting.isStuck && !needsTap(this.actions.player);
+    if (this.page === "stuck") {
+      if (!offers) return this.close();
+      if (tapped || !this.strayed(head, now)) return;
+    } else if (!offers || tapped || this.page || this.recentring || this.gamepad.active) return;
+    this.open("stuck", head, toCamera(head));
+    this.pointing = false;
+    this.aimedAt = -Infinity;
+    this.skippedFrom = head;
+    this.skippedAt = now;
+  }
+
+  /** Whether the viewer's been looking elsewhere for a while */
+  private strayed(head: Quaternion, now: number): boolean {
+    if (angleBetween(head, this.openedFrom) < STRAYED * DEGREES) this.awaySince = undefined;
+    else this.awaySince ??= now;
+    return this.awaySince !== undefined && now - this.awaySince > LOOKED_AWAY_MS;
   }
 
   private open(page: Page, from: Quaternion, camera: Quaternion): void {
@@ -634,13 +661,16 @@ export class HeadControls {
     const title = page === "browse" ? this.browseSays : isAside(page) ? undefined : this.actions.title;
     const isWaiting = needsTap(player) ? NEEDS_TAP : isSlow ? this.waiting.words : undefined;
     // On a list's page it's about the list
-    const middle = (list ? undefined : isWaiting) ?? said ?? fitted ?? title;
+    // With the title, to know which video that is
+    const waits = isWaiting ? [title, isWaiting].filter((words) => words !== undefined) : undefined;
+    const other = said ?? fitted ?? title;
+    const middle = (list ? undefined : waits) ?? (other === undefined ? [] : [other]);
     if (tapped) return this.choose(panels.menu.lookedAt(tapped), tiles, aimedAt, camera);
     const aim = at && hasTimeline(page) ? this.aimAt(at.x, at.y) : undefined;
     const part = aim?.part;
     if (isAside(page)) {
       if (aim || tile) this.aimedAt = now;
-      const inUse = this.jumped || now - this.aimedAt < LOOKED_AT_MS;
+      const inUse = page === "stuck" || this.jumped || now - this.aimedAt < LOOKED_AT_MS;
       panels.menu.opacity = inUse ? 1 : ASIDE_OPACITY;
       const isLooking = angleBetween(this.head, this.skippedFrom) > LOOKING_FOR * DEGREES;
       if (isLooking && now - this.skippedAt > FLICK_OVER_MS) this.pointing = true;

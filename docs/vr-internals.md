@@ -86,7 +86,7 @@ No real Android phone has been tried. This is from reading the libraries, and fr
 
 - **Firefox on Macs** only starts decoding HEVC from IDR keyframes. Many videos have one at the start and then only CRA ones ("open GOP"). Going anywhere in those has it read through the whole file and decode from the start: 17 s rather than 24 ms in a 10-minute test video (Firefox 162), and minutes in a long 8K one.
 - **Meanwhile** `seeking` is true, `currentTime` is already where it's going, `readyState` is 1, `networkState` is idle and `buffered` may have it all. So there's no telling how far it's got, or that this is why. `Waiting` says only how long it's been, and what Firefox can do.
-- **Going to 0 is still quick** (11 ms), even in the middle of that. So the menu offers it. Going anywhere else afterwards is as slow as before.
+- **Going to 0 is still quick** (11 ms), even in the middle of that. So that's offered, over the video and in the menu. Going anywhere else afterwards is as slow as before.
 
 ## The page of VR videos
 

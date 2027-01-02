@@ -250,6 +250,17 @@ test("offers the start while it's stuck getting to another part", async ({ cardb
   });
   await cardboard.wait(13_000);
   await cardboard.picture("stuck");
+  await cardboard.tapTile("right", "stuck", "Play from the start");
+  await cardboard.wait(50);
+  expect(await page.evaluate(() => document.querySelector("video")?.currentTime)).toBe(0);
+  expect(await cardboard.menuIsShowing()).toBe(false);
+
+  // And from the menu
+  await page.evaluate(() => {
+    const video = document.querySelector("video");
+    if (video) video.currentTime = 540;
+  });
+  await cardboard.wait(13_000);
   await cardboard.tap(0.3, 0.3);
   await cardboard.picture("stuck-menu");
   await cardboard.tapTile("left", "main", "Play from the start", { stuck: true });

@@ -202,6 +202,7 @@ describe("while it takes long to get to a part of the video", () => {
     const all = setUp();
     const video = { seeking: true, currentTime: 540, readyState: 1, paused: false, ended: false, error: null };
     vi.spyOn(all.actions, "video", "get").mockReturnValue(video as unknown as HTMLVideoElement);
+    vi.spyOn(all.actions, "title", "get").mockReturnValue("The video's title");
     vi.spyOn(performance, "now").mockReturnValue(0);
     const offered = tilesFor("main", { ...STATUS, stuck: true }).find(({ action }) => action.do === "restart");
     if (!offered) throw new Error("There's no button for it");
@@ -219,7 +220,58 @@ describe("while it takes long to get to a part of the video", () => {
     expect(said()).toBe("Still getting to 9:00 in the video (8 s so far)");
     controls.tap(AHEAD);
     look(AHEAD, 1100);
-    expect(vi.mocked(drawMenu).mock.lastCall?.[6]).toMatch(/^Still getting to 9:00/);
+    expect(vi.mocked(drawMenu).mock.lastCall?.[6]).toEqual([
+      "The video's title",
+      expect.stringMatching(/^Still getting to 9:00/),
+    ]);
+  });
+
+  /** Looks at the button that's over the video */
+  const lookAtButton = () => {
+    const [button] = tilesFor("stuck", STATUS);
+    if (!button) throw new Error("There's no button for it");
+    Object.assign(gaze, { x: button.x + button.width / 2, y: button.y + button.height / 2 });
+  };
+
+  it("offers the start over the video too, to stare at or tap", () => {
+    for (const way of ["stare", "tap"]) {
+      const { controls, state, look } = isStuck();
+      Object.assign(gaze, { x: 0, y: 0 });
+      look(AHEAD, 13_000);
+      expect(vi.mocked(drawMenu).mock.lastCall?.[1]).toBe("stuck");
+      // The video can still be looked around
+      expect(controls.busy).toBe(false);
+      lookAtButton();
+      look(AHEAD, 500);
+      expect(state.time).toBe(100);
+      if (way === "tap") controls.tap(AHEAD);
+      look(AHEAD, way === "tap" ? 16 : 700);
+      expect(state.time).toBe(0);
+    }
+  });
+
+  it("takes that away once it's loaded", () => {
+    const { controls, state, look, video } = isStuck();
+    Object.assign(gaze, { x: 0, y: 0 });
+    look(AHEAD, 13_000);
+    Object.assign(video, { seeking: false, readyState: 4 });
+    look(AHEAD);
+    lookAtButton();
+    look(AHEAD, 3000);
+    expect(state.time).toBe(100);
+    expect(controls.busy).toBe(false);
+  });
+
+  it("brings that along if the viewer turns away from it", () => {
+    const { controls, look } = isStuck();
+    Object.assign(gaze, { x: 0, y: 0 });
+    const putsIt = vi.spyOn(controls as unknown as { open(...args: unknown[]): void }, "open");
+    look(AHEAD, 13_000);
+    look(right(20), 2000);
+    expect(putsIt).toHaveBeenCalledTimes(1);
+    look(right(60), 2000);
+    expect(putsIt).toHaveBeenCalledTimes(2);
+    expect(putsIt).toHaveBeenLastCalledWith("stuck", right(60), right(60));
   });
 
   it("plays from the start if that's chosen, and closes the menu once it does", () => {

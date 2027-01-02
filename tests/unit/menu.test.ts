@@ -58,6 +58,7 @@ describe("the menu", () => {
     "timeline",
     "wind",
     "kept",
+    "stuck",
   ])("keeps the tiles of %s apart, and in view", (page) => {
     // Only what can be seen of them
     const tiles = tilesFor(page, STATUS).map(({ within, ...tile }) => {

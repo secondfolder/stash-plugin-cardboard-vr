@@ -9,11 +9,12 @@ import {
   clock,
   hasTimeline,
   headingsOf,
-  isAside,
+  isAfterSkip,
   LIST,
   MIDDLE,
   type Page,
   REASONS,
+  STUCK_WORDS_Y,
   TIMELINE,
   type Tile,
   WIDTH,
@@ -389,22 +390,29 @@ function shorten(context: CanvasRenderingContext2D, words: string, room: number)
   return `${letters.join("").trimEnd()}…`;
 }
 
-/** In the middle of the menu, for a question, the video's title or what's just been done */
+/** In the middle of the menu, for the video's title, what's just been done or what it's waiting for, each on a line */
 function drawMiddle(
   context: CanvasRenderingContext2D,
-  words: string,
+  words: readonly string[],
   size: number,
   y = MIDDLE.y + MIDDLE.height / 2,
 ): void {
   context.font = `600 ${size}px ${FONT}`;
-  const shown = shorten(context, words, (WIDTH - 130) / SMALLEST);
-  const wide = context.measureText(shown).width;
-  const scale = Math.min(1, (WIDTH - 130) / wide);
-  const box = { width: Math.max(380, wide * scale + 90), height: size * 1.7 };
+  const lines = words.map((line) => {
+    const shown = shorten(context, line, (WIDTH - 130) / SMALLEST);
+    const wide = context.measureText(shown).width;
+    return { shown, wide, scale: Math.min(1, (WIDTH - 130) / wide) };
+  });
+  const apart = size * 1.2;
+  const below = ((lines.length - 1) * apart) / 2;
+  const widest = Math.max(...lines.map(({ wide, scale }) => wide * scale));
+  const box = { width: Math.max(380, widest + 90), height: size * 1.7 + 2 * below };
   context.fillStyle = TILE;
-  roundedBox(context, { x: (WIDTH - box.width) / 2, y: y - box.height / 2, ...box }, box.height / 2);
+  roundedBox(context, { x: (WIDTH - box.width) / 2, y: y - box.height / 2, ...box }, (size * 1.7) / 2);
   context.fill();
-  text(context, shown, WIDTH / 2, y, size * scale);
+  for (const [i, { shown, scale }] of lines.entries()) {
+    text(context, shown, WIDTH / 2, y - below + i * apart, size * scale);
+  }
 }
 
 /** What the video seems to be, and why, for the viewer to judge */
@@ -440,8 +448,8 @@ export function drawMenu(
   timeline: Timeline,
   /** How much of the time it takes to choose it has passed. Undefined if it isn't being chosen */
   progress: number | undefined,
-  /** What to say in the middle of it */
-  middle?: string,
+  /** What to say in the middle of it, in lines */
+  middle: readonly string[] = [],
   coverOf?: (tile: Tile) => HTMLCanvasElement | undefined,
   scrolled?: Scrolled,
   reasons?: { title: string; lines: string[] },
@@ -464,11 +472,18 @@ export function drawMenu(
   if (reasons) drawReasons(context, reasons);
   if (isList(page)) fadeEnds(context);
   if (scrolled) drawScrolled(context, scrolled);
-  if ((page === "main" || page === "more" || page === "display" || page === "browse") && middle) {
-    drawMiddle(context, middle, 36, isList(page) ? LIST.y + LIST.height / 2 : undefined);
+  if ((page === "main" || page === "more" || page === "display" || page === "browse") && middle.length) {
+    // Two only just fit between the rows
+    drawMiddle(context, middle, middle.length > 1 ? 32 : 36, isList(page) ? LIST.y + LIST.height / 2 : undefined);
   }
   // Just above it, where what's looked at on it goes
-  if (isAside(page) && middle && timeline.lookedAt === undefined) drawMiddle(context, middle, 44, TIMELINE.y - 86);
+  if (isAfterSkip(page) && middle.length && timeline.lookedAt === undefined)
+    drawMiddle(context, middle, 44, TIMELINE.y - 86);
+  if (page === "stuck" && middle.length) {
+    context.font = `600 52px ${FONT}`;
+    const lines = middle.flatMap((line) => noteLines(context, line, 800));
+    drawMiddle(context, lines, 52, STUCK_WORDS_Y);
+  }
   if (hasTimeline(page)) drawTimeline(context, timeline);
 }
 
