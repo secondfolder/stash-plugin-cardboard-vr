@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { drawMenu, drawNote } from "../../src/draw.ts";
 import { HeadControls } from "../../src/head-controls.ts";
 import { type Status, tilesFor } from "../../src/menu.ts";
 import { aboutX, aboutY, DEGREES, multiply, type Quaternion } from "../../src/quaternion.ts";
@@ -16,6 +17,7 @@ vi.mock("../../src/draw.ts", async (original) => ({
 }));
 vi.mock("../../src/panel.ts", () => ({
   Panel: class {
+    visible = false;
     context = new Proxy({}, { get: () => () => undefined, set: () => true });
     place() {}
     replace() {}
@@ -188,6 +190,68 @@ describe("playing", () => {
     look(AHEAD);
     expect(state.paused).toBe(false);
     expect(controls.busy).toBe(false);
+  });
+});
+
+describe("while it takes long to get to a part of the video", () => {
+  // The tests' page has no such numbers
+  beforeEach(() => void vi.stubGlobal("HTMLMediaElement", { HAVE_FUTURE_DATA: 3 }));
+  afterEach(() => void vi.unstubAllGlobals());
+
+  const isStuck = () => {
+    const all = setUp();
+    const video = { seeking: true, currentTime: 540, readyState: 1, paused: false, ended: false, error: null };
+    vi.spyOn(all.actions, "video", "get").mockReturnValue(video as unknown as HTMLVideoElement);
+    vi.spyOn(performance, "now").mockReturnValue(0);
+    const offered = tilesFor("main", { ...STATUS, stuck: true }).find(({ action }) => action.do === "restart");
+    if (!offered) throw new Error("There's no button for it");
+    Object.assign(gaze, { x: offered.x + offered.width / 2, y: offered.y + offered.height / 2 });
+    return { ...all, video };
+  };
+  const said = () => vi.mocked(drawNote).mock.lastCall?.[1].words;
+
+  it("says so without the menu, and in the menu's middle", () => {
+    const { controls, look } = isStuck();
+    vi.mocked(drawNote).mockClear();
+    look(AHEAD, 5900);
+    expect(said()).toBeUndefined();
+    look(AHEAD, 3000);
+    expect(said()).toBe("Still getting to 9:00 in the video (8 s so far)");
+    controls.tap(AHEAD);
+    look(AHEAD, 1100);
+    expect(vi.mocked(drawMenu).mock.lastCall?.[6]).toMatch(/^Still getting to 9:00/);
+  });
+
+  it("plays from the start if that's chosen, and closes the menu once it does", () => {
+    const { controls, state, look, video } = isStuck();
+    look(AHEAD, 13_000);
+    controls.tap(AHEAD);
+    look(AHEAD);
+    controls.tap(AHEAD);
+    look(AHEAD);
+    expect(state).toMatchObject({ time: 0, paused: false });
+    expect(controls.busy).toBe(true);
+    Object.assign(video, { seeking: false, currentTime: 0, readyState: 4 });
+    look(AHEAD, 50);
+    expect(controls.busy).toBe(false);
+  });
+
+  it("doesn't take staring at the button that was there as choosing the one that's taken its place", () => {
+    const { controls, state, look } = isStuck();
+    look(AHEAD, 11_000);
+    controls.tap(AHEAD);
+    const button = { ...gaze };
+    Object.assign(gaze, { x: 0, y: 0 });
+    look(AHEAD, 500);
+    Object.assign(gaze, button);
+    look(AHEAD, 3000);
+    expect(state.time).toBe(100);
+    // Having looked away from it, it can be chosen
+    Object.assign(gaze, { x: 0, y: 0 });
+    look(AHEAD, 200);
+    Object.assign(gaze, button);
+    look(AHEAD, 1500);
+    expect(state.time).toBe(0);
   });
 });
 

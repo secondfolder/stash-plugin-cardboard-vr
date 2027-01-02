@@ -62,6 +62,7 @@ const TESTS_FOR: Record<string, string[]> = {
   "vr-button.ts": ["render/modes", "stash/plugin"],
   "vr-kind.ts": ["render/modes", "render/picture", "stash/plugin"],
   "vr-page.ts": ["stash/vr-page", "stash/on-computer"],
+  "waiting.ts": ["render/picture"],
   "winder.ts": ["render/winding"],
   "zoom.ts": ["render/picture"],
 };

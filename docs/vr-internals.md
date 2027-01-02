@@ -82,6 +82,12 @@ No real Android phone has been tried. This is from reading the libraries, and fr
 - Going to a video that Stash has no link to on the page is done by changing the address and sending `popstate`, which Stash's router takes as the viewer going back or forward. Loading the page would leave Cardboard mode. The `qs` parameters are the queue.
 - Stash's bottom bar and the player's controls are above the picture in Cardboard mode.
 
+## Videos that take minutes to seek
+
+- **Firefox on Macs** only starts decoding HEVC from IDR keyframes. Many videos have one at the start and then only CRA ones ("open GOP"). Going anywhere in those has it read through the whole file and decode from the start: 17 s rather than 24 ms in a 10-minute test video (Firefox 162), and minutes in a long 8K one.
+- **Meanwhile** `seeking` is true, `currentTime` is already where it's going, `readyState` is 1, `networkState` is idle and `buffered` may have it all. So there's no telling how far it's got, or that this is why. `Waiting` says only how long it's been, and what Firefox can do.
+- **Going to 0 is still quick** (11 ms), even in the middle of that. So the menu offers it. Going anywhere else afterwards is as slow as before.
+
 ## The page of VR videos
 
 `/vr` is a page of the plugin's own, in `src/vr-page.ts`. It shows Stash's whole scene page, from `PluginApi.loadableComponents.Scene()`, and not only the player. So the queue's there, along with everything that depends on it.

@@ -7,7 +7,7 @@ import { type Layout, partsOf, type Screening, type Shape, screeningOf } from ".
 
 /** What can be done from the menu */
 export type Action =
-  | { do: "pause" | "next" | "previous" | "recentre" | "exit" | "o" | "mute" | "drift" }
+  | { do: "pause" | "next" | "previous" | "recentre" | "exit" | "o" | "mute" | "drift" | "restart" }
   /** In or out, or back to normal */
   | { do: "zoom"; by: 1 | -1 | "normal" }
   | { do: "open"; page: Page }
@@ -85,6 +85,8 @@ export type Status = {
   paused: boolean;
   /** Whether the button for playing has to be looked away from first, having just been the one for pausing */
   playWaits?: boolean;
+  /** Whether it's been taking so long to get to a part of the video that the start is offered instead */
+  stuck?: boolean;
   muted: boolean;
   /** Whether the queue goes on from here, either way */
   hasNext: boolean;
@@ -450,7 +452,10 @@ function choicesFor(page: Page, status: Status): Tile[] {
       ],
       [
         status.cantExit ? undefined : { label: "Exit VR", icon: "exit", action: { do: "exit" } },
-        { label: "Fast / rewind", icon: ["rewind", "forward"], action: { do: "wind" } },
+        // Winding's no use then, as each part of the video would take as long to get to
+        status.stuck
+          ? { label: "Play from the start", icon: "reset", action: { do: "restart" } }
+          : { label: "Fast / rewind", icon: ["rewind", "forward"], action: { do: "wind" } },
         status.noMotion ? undefined : { label: "Recentre", icon: "recentre", action: { do: "recentre" } },
         status.muted
           ? { label: "Unmute", icon: "muted", action: { do: "mute" } }

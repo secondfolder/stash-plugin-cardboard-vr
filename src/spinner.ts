@@ -2,16 +2,13 @@ import { Panel } from "./panel.ts";
 import { DEGREES, type Quaternion } from "./quaternion.ts";
 import type { ThreeParts } from "./three-parts.ts";
 import type { Vr } from "./vr-internals.ts";
+import { isLoading } from "./waiting.ts";
 
 /** Most of the time it's loaded before this, and it'd only be a flash */
 const AFTER_MS = 1500;
 const TURN_MS = 1000;
 const PX = 160;
 const DEGREES_WIDE = 7;
-
-const isLoading = (video: HTMLVideoElement) =>
-  !video.error &&
-  (video.seeking || (!video.paused && !video.ended && video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA));
 
 /** Goes round in the middle of the view while the video's taking a while to load */
 export class Spinner {

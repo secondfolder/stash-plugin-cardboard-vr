@@ -228,6 +228,37 @@ test("shows the video even if its poster loads once it's playing", async ({ card
   expect(cardboard.errors).toEqual([]);
 });
 
+test("offers the start while it's stuck getting to another part", async ({ cardboard }) => {
+  const { page } = cardboard;
+  await cardboard.open();
+  await cardboard.chooseAndEnter("360");
+  await cardboard.wearHeadset();
+  await page.evaluate(() => {
+    const video = document.querySelector("video");
+    if (!video) return;
+    let time = 540;
+    Object.defineProperties(video, {
+      seeking: { get: () => time > 0, configurable: true },
+      currentTime: {
+        get: () => time,
+        set: (to: number) => {
+          time = to;
+        },
+        configurable: true,
+      },
+    });
+  });
+  await cardboard.wait(13_000);
+  await cardboard.picture("stuck");
+  await cardboard.tap(0.3, 0.3);
+  await cardboard.picture("stuck-menu");
+  await cardboard.tapTile("left", "main", "Play from the start", { stuck: true });
+  await cardboard.wait(50);
+  expect(await page.evaluate(() => document.querySelector("video")?.currentTime)).toBe(0);
+  expect(await cardboard.menuIsShowing()).toBe(false);
+  expect(cardboard.errors).toEqual([]);
+});
+
 test("shows that the video's loading, if that takes a while", async ({ cardboard }) => {
   const { page } = cardboard;
   await cardboard.open();
@@ -256,6 +287,8 @@ test("shows that the video's loading, if that takes a while", async ({ cardboard
   await cardboard.tapTile("left", "main", "Close menu");
   await cardboard.wait(50);
   expect(await spinner()).toBe(true);
+  await cardboard.wait(5000);
+  await cardboard.picture("waiting");
   await loads(4);
   await cardboard.wait(50);
   expect(await spinner()).toBe(false);

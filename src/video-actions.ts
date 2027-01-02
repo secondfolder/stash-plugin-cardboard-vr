@@ -89,6 +89,11 @@ export class VideoActions {
     else this.player.pause();
   }
 
+  playFromStart(): void {
+    this.seek(0);
+    if (this.player.paused()) play(this.player);
+  }
+
   toggleMuted(): void {
     this.player.muted(!this.player.muted());
   }

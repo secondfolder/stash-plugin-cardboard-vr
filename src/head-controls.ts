@@ -46,6 +46,7 @@ import { StillView, turnFrom } from "./still-view.ts";
 import { findParts } from "./three-parts.ts";
 import type { VideoActions } from "./video-actions.ts";
 import { type Vr, warnOnce } from "./vr-internals.ts";
+import { Waiting } from "./waiting.ts";
 import type { Guess } from "./guess-kind.ts";
 import type { Screening } from "./vr-kind.ts";
 import { fastestFor, speedFor, Winder } from "./winder.ts";
@@ -209,6 +210,9 @@ export class HeadControls {
   private pointerStep = -1;
   /** Whether the menu's to close once the video plays, as that's been chosen */
   private closesOnPlay = false;
+  private readonly waiting = new Waiting();
+  /** Whether the menu has the button for playing from the start, in the place of another */
+  private offersStart = false;
 
   constructor(
     private readonly actions: VideoActions,
@@ -299,6 +303,7 @@ export class HeadControls {
     const seen = this.steady(this.view.look(head, now, this.showing.base()), toCamera, now);
     const camera = toCamera(seen);
     const isCovered = !!this.page && !isAside(this.page) && this.page !== "wind";
+    this.waiting.frame(this.actions.video, now);
     this.panels.spinner.frame(this.actions.video, isCovered, camera, this.depth.now, now);
     const found = flicks ? this.flicks.add(head, now) : undefined;
     const watching = !this.recentring && (!this.page || isAside(this.page));
@@ -374,7 +379,10 @@ export class HeadControls {
     if (!panel) return;
     if (this.note && now > this.note.until) this.note = undefined;
     const asks = needsTap(this.actions.player) ? { words: NEEDS_TAP } : undefined;
-    const note: Note | undefined = asks ?? this.note ?? (this.status ? { words: this.status } : undefined);
+    // The menu says it in its middle, and otherwise it's for where the spinner is
+    const waits = this.waiting.isLong && !this.page ? { words: this.waiting.words } : undefined;
+    const status = this.status ? { words: this.status } : undefined;
+    const note: Note | undefined = asks ?? this.note ?? waits ?? status;
     panel.visible = !!note && !((asks || this.note) && SAYS_ITSELF.includes(this.page));
     if (!note || !panel.visible) return;
     panel.place(camera, NOTE_BELOW);
@@ -585,6 +593,11 @@ export class HeadControls {
     const fit = page === "display" ? this.showing.fit() : undefined;
     const detected = isKinds(page) ? this.showing.detected() : undefined;
     const list = isList(page) ? this.list(page, now) : undefined;
+    const { isStuck } = this.waiting;
+    // Whoever's staring at the one that was there didn't choose the one that's taking its place
+    const swapped = isStuck !== this.offersStart && (this.staredAt === "wind" || this.staredAt === "restart");
+    if (swapped) this.stareAfresh();
+    this.offersStart = isStuck;
     const tiles = tilesFor(page, {
       ...list?.shows,
       wanted: this.browse.wanted,
@@ -595,6 +608,7 @@ export class HeadControls {
       drifts: this.showing.drifts(),
       zoom: this.showing.zoom(),
       fit,
+      stuck: isStuck,
       paused: player.paused(),
       playWaits: this.stare.waits && this.staredAt === "pause",
       muted: player.muted(),
@@ -618,7 +632,7 @@ export class HeadControls {
     const said = this.note && now <= this.note.until ? this.note.words : undefined;
     const fitted = fit && `Lenses ${fit.lensesMm} mm apart, picture ${fit.picturePercent}%`;
     const title = page === "browse" ? this.browseSays : isAside(page) ? undefined : this.actions.title;
-    const isWaiting = needsTap(player) ? NEEDS_TAP : isSlow ? "Loading..." : undefined;
+    const isWaiting = needsTap(player) ? NEEDS_TAP : isSlow ? this.waiting.words : undefined;
     // On a list's page it's about the list
     const middle = (list ? undefined : isWaiting) ?? said ?? fitted ?? title;
     if (tapped) return this.choose(panels.menu.lookedAt(tapped), tiles, aimedAt, camera);
@@ -795,6 +809,9 @@ export class HeadControls {
       case "pause":
         this.closesOnPlay = actions.player.paused();
         return actions.togglePlaying();
+      case "restart":
+        this.closesOnPlay = true;
+        return actions.playFromStart();
       case "mute":
         return actions.toggleMuted();
       case "marker":

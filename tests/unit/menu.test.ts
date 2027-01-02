@@ -112,6 +112,15 @@ describe("the menu", () => {
     expect(labels("main", { paused: true })).toContain("Play");
   });
 
+  it("offers the start in the place of winding, while it's stuck getting to another part", () => {
+    const places = (stuck: boolean) =>
+      tilesFor("main", { ...STATUS, stuck }).map(({ label, x, y }) => ({ label, x, y }));
+    const [usual, stuck] = [places(false), places(true)];
+    expect(stuck).toEqual(
+      usual.map((tile) => (tile.label === "Fast / rewind" ? { ...tile, label: "Play from the start" } : tile)),
+    );
+  });
+
   it("greys out next and previous at the ends of the queue", () => {
     const greyed = (status: Partial<Status>) =>
       tilesFor("main", { ...STATUS, ...status }).flatMap(({ label, disabled }) => (disabled ? [label] : []));
