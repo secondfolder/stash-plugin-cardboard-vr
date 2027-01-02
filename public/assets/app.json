@@ -1,6 +1,6 @@
 {
-  "name": "Cardboard VR",
-  "short_name": "Cardboard VR",
+  "name": "Stash VR",
+  "short_name": "Stash VR",
   "description": "Plays the VR videos in Stash in a random order.",
   "start_url": "../../../vr",
   "scope": "../../../",
