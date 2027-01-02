@@ -1,17 +1,16 @@
 /** A finger that stays longer is holding the phone, and one that moves further is swiping, in ms and pixels */
 const LONGEST_MS = 700;
 const FURTHEST = 24;
-/** The display's gear, in the middle of the picture's bottom edge, and its back arrow, at the top left. In pixels */
+/** How big the display's back arrow is, at the picture's top left. In pixels */
 const BUTTON = 42;
 
 /** Where in Cardboard mode's picture something is, in pixels from its top left, and how big the picture is */
 export type InPicture = { x: number; y: number; width: number; height: number };
 
-const isButton = ({ x, y, width, height }: InPicture) =>
-  (Math.abs(x - width / 2) < BUTTON && y > height - BUTTON) || (x < BUTTON && y < BUTTON);
+const isButton = ({ x, y }: InPicture) => x < BUTTON && y < BUTTON;
 
 /**
- * Notices taps on Cardboard mode's picture, and passes on those that are for the display's own buttons.
+ * Notices taps on Cardboard mode's picture, and passes on those that are for the display's own back arrow.
  *
  * It goes by the touches, as the VR library stops the clicks that would follow them, or pauses the video. The display goes
  * by clicks, and by where on the page they are as if the picture wasn't turned. So it gets clicks made for it.

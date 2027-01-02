@@ -1,6 +1,7 @@
 import type { Found, Show, Sort, Wanted } from "./browse.ts";
 import type { IconName } from "./icons.ts";
 import type { Queued } from "./queue.ts";
+import type { Headset } from "./viewers.ts";
 import { type Layout, partsOf, type Screening, type Shape, screeningOf } from "./vr-kind.ts";
 
 /** What can be done from the menu */
@@ -10,6 +11,8 @@ export type Action =
   | { do: "marker"; direction: 1 | -1 }
   /** By so many mm */
   | { do: "lenses"; by: number }
+  /** To the other kind of headset */
+  | { do: "headset" }
   /** By so many percent, or back to what it was */
   | { do: "picture"; by: number | "normal" }
   | { do: "wind" }
@@ -77,6 +80,7 @@ export type Preview = "original" | Screening;
 export type Status = {
   paused: boolean;
   muted: boolean;
+  /** Whether the queue goes on from here, either way */
   hasNext: boolean;
   hasPrevious: boolean;
   hasMarkers: boolean;
@@ -89,6 +93,8 @@ export type Status = {
   /** How the picture's lined up with the lenses */
   fit?: Fit;
   hasQueue?: boolean;
+  /** On a page of ours there's only the video, and nothing to go back to */
+  cantExit?: boolean;
   /** What's on the queue's page */
   queue?: { items: Queued[]; offset: number };
   /** What's on the page for choosing from all videos, from the one at a place in them. Some may still be loading */
@@ -98,7 +104,7 @@ export type Status = {
   hasVrTag?: boolean;
 };
 
-export type Fit = { lensesMm: number; picturePercent: number };
+export type Fit = { lensesMm: number; picturePercent: number; headset?: Headset };
 
 /** Headsets' lenses are from about 55 to 70 mm apart. Display Zoom can make the picture about 20% too big */
 export const LENSES_MM = { least: 45, most: 80, step: 1 };
@@ -341,15 +347,19 @@ function choicesFor(page: Page, status: Status): Tile[] {
     return place(
       [
         marker(-1, status.previousMarker),
-        status.hasPrevious ? { label: "Previous", icon: "previous", action: { do: "previous" } } : undefined,
+        status.hasQueue
+          ? { label: "Previous", icon: "previous", action: { do: "previous" }, disabled: !status.hasPrevious }
+          : undefined,
         status.paused
           ? { label: "Play", icon: "play", action: { do: "pause" } }
           : { label: "Pause", icon: "pause", action: { do: "pause" } },
-        status.hasNext ? { label: "Next", icon: "next", action: { do: "next" } } : undefined,
+        status.hasQueue
+          ? { label: "Next", icon: "next", action: { do: "next" }, disabled: !status.hasNext }
+          : undefined,
         marker(1, status.nextMarker),
       ],
       [
-        { label: "Exit VR", icon: "exit", action: { do: "exit" } },
+        status.cantExit ? undefined : { label: "Exit VR", icon: "exit", action: { do: "exit" } },
         { label: "Fast / rewind", icon: ["rewind", "forward"], action: { do: "wind" } },
         { label: "Recentre", icon: "recentre", action: { do: "recentre" } },
         status.muted
@@ -437,7 +447,7 @@ function choicesFor(page: Page, status: Status): Tile[] {
     return rows.flatMap((items, i) => row(items, filterRow(i) + FILTER.heading, FILTER.height));
   }
   if (page === "display") {
-    const { lensesMm, picturePercent } = status.fit ?? { lensesMm: 64, picturePercent: 100 };
+    const { lensesMm, picturePercent, headset }: Fit = status.fit ?? { lensesMm: 64, picturePercent: 100 };
     const lenses = (label: string, icon: IconName, by: number, disabled: boolean): Item => ({
       ...{ label, icon, disabled, repeats: true },
       action: { do: "lenses", by },
@@ -449,6 +459,11 @@ function choicesFor(page: Page, status: Status): Tile[] {
     return place(
       [
         lenses("Lenses closer", "minus", -LENSES_MM.step, lensesMm <= LENSES_MM.least),
+        {
+          label: headset === "CardboardV1" ? "Headset: 2014 type" : "Headset: 2015 type",
+          icon: "headset",
+          action: { do: "headset" },
+        },
         lenses("Lenses further apart", "plus", LENSES_MM.step, lensesMm >= LENSES_MM.most),
       ],
       [

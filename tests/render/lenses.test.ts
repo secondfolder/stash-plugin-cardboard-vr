@@ -1,36 +1,61 @@
 import { expect, test } from "./fixtures.ts";
-import { lenses } from "./helpers.ts";
+import { lenses, menuOpacity } from "./helpers.ts";
 
-test("uses the lens distance setting, and remembers a viewer chosen from the gear", async ({ cardboard }) => {
+test("uses the lens distance setting, and remembers a headset chosen from the menu", async ({ cardboard }) => {
   cardboard.settings = { lensDistance: 50 };
   await cardboard.open();
   await cardboard.chooseAndEnter("180_LR");
+  const closer = async () => (await lenses(cardboard)).toScreen;
   expect(await lenses(cardboard)).toMatchObject({ viewer: "CardboardVrCustom", apart: 0.05, bezel: 0.003 });
+  const newer = await closer();
 
-  const pick = (label: string) =>
-    cardboard.page.evaluate((label) => {
-      const selector = window.player.vr().vrDisplay.viewerSelector_;
-      selector.show(document.body);
-      const choice = [...selector.dialog.querySelectorAll("label")].find((l) => l.textContent?.includes(label));
-      const chosenBefore = selector.dialog.querySelector<HTMLInputElement>("input:checked")?.value;
-      choice?.closest("div")?.querySelector("input")?.click();
-      [...selector.dialog.querySelectorAll("button")].find((b) => b.textContent === "Save")?.click();
-      return chosenBefore;
-    }, label);
-  expect(await pick("2014")).toBe("CardboardVrCustom");
-  expect(await lenses(cardboard)).toMatchObject({ viewer: "CardboardV1" });
+  await cardboard.wearHeadset();
+  await cardboard.tap(0.3, 0.3);
+  await cardboard.tapTile("left", "main", "More");
+  await cardboard.tapTile("left", "more", "Display settings");
+  await cardboard.tapTile("left", "display", "Headset: 2015 type");
+  expect(await lenses(cardboard)).toMatchObject({ viewer: "CardboardVrCustom", apart: 0.05 });
+  const older = await closer();
+  expect(older).not.toBe(newer);
+  // Changing the distance doesn't change the headset
+  const fit = { lensesMm: 50, picturePercent: 100, headset: "CardboardV1" } as const;
+  await cardboard.tapTile("left", "display", "Lenses further apart", { fit });
+  expect(await lenses(cardboard)).toMatchObject({ apart: 0.051, toScreen: older });
   // The library throws at the next page if this names a viewer it doesn't have
   expect(await cardboard.page.evaluate(() => localStorage.getItem("WEBVR_CARDBOARD_VIEWER"))).toBeNull();
 
-  await cardboard.pressBackArrow();
-  await cardboard.enter();
-  expect(await lenses(cardboard)).toMatchObject({ viewer: "CardboardV1" });
-
-  // A new lens distance is meant to be used
+  // Until it's been saved, it counts for more than what Stash has
+  await cardboard.wait(3000);
   cardboard.settings = { lensDistance: 60 };
   await cardboard.pressBackArrow();
   await cardboard.enter();
-  await cardboard.poll(() => lenses(cardboard)).toMatchObject({ viewer: "CardboardVrCustom", apart: 0.06 });
+  await cardboard.poll(() => lenses(cardboard)).toMatchObject({ apart: 0.06, toScreen: older });
+  expect(cardboard.errors).toEqual([]);
+});
+
+test("has no gear, and a tap where it was is like any other", async ({ cardboard }) => {
+  await cardboard.open();
+  const gear = () =>
+    cardboard.page.evaluate(() => {
+      const { cardboardUI_ } = window.player.vr().vrDisplay as unknown as {
+        cardboardUI_: { gearVertexCount: number; arrowVertexCount: number };
+      };
+      return [cardboardUI_.gearVertexCount, cardboardUI_.arrowVertexCount > 0];
+    });
+  await cardboard.chooseAndEnter("180_LR");
+  expect(await gear()).toEqual([0, true]);
+  // It starts again, and then works out its shapes again
+  await cardboard.choose("360");
+  await cardboard.poll(() => cardboard.showingOwnCanvas()).toBe(true);
+  await cardboard.wait(200);
+  expect(await gear()).toEqual([0, true]);
+  await cardboard.page.setViewportSize({ width: 800, height: 393 });
+  await cardboard.wait(300);
+  expect(await gear()).toEqual([0, true]);
+  await cardboard.wearHeadset();
+  await cardboard.tap(0.5, 0.97);
+  await cardboard.wait(100);
+  expect(await menuOpacity(cardboard.page)).toBe(1);
   expect(cardboard.errors).toEqual([]);
 });
 

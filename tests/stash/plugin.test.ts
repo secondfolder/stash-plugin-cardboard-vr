@@ -241,7 +241,7 @@ test("shows ordinary videos on a big screen when asked to, and goes on to the ne
   await cardboard.wearHeadset();
   await cardboard.flick(0, 20);
   await picture(page, "menu");
-  await cardboard.stareAt("main", "Next", { hasNext: true, hasPrevious: true });
+  await cardboard.stareAt("main", "Next", { hasQueue: true, hasNext: true, hasPrevious: true });
   await cardboard.poll(projection).toBe("180_LR");
   await cardboard.poll(() => cardboard.showingOwnCanvas()).toBe(true);
   expect(await cardboard.presenting()).toBe(true);
@@ -272,7 +272,7 @@ test("goes to another video in the queue", async ({ page, stash }) => {
   await cardboard.poll(() => cardboard.presenting()).toBe(true);
   await cardboard.wearHeadset();
   await cardboard.tap(0.3, 0.3);
-  await cardboard.tapTile("left", "main", "More", { hasNext: true });
+  await cardboard.tapTile("left", "main", "More", { hasQueue: true, hasNext: true });
   await cardboard.tapTile("left", "more", "Queue", { hasQueue: true });
   const titles = await page.locator(".queue-scene-title").allTextContents();
   const items = titles.map((title, i) => ({ number: i + 1, title, current: false }));

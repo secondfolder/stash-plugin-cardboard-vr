@@ -70,15 +70,6 @@ test("turns the picture on an upright screen to suit how the phone's held", asyn
   const box = await cardboard.page.locator("canvas").boundingBox();
   expect(box).toEqual({ x: 0, y: -59, width: 393, height: 852 });
   await cardboard.picture("clockwise");
-  // The gear is in the middle of the picture's bottom edge
-  const choosing = () => cardboard.page.evaluate(() => window.player.vr().vrDisplay.viewerSelector_.dialog.isConnected);
-  const gearShown = () =>
-    cardboard.page.evaluate(() => window.player.vr().vrDisplay.viewerSelector_.dialog.getClientRects().length > 0);
-  expect(await gearShown()).toBe(false);
-  await cardboard.page.mouse.click(10, 367);
-  expect(await choosing()).toBe(true);
-  expect(await gearShown()).toBe(true);
-  await cardboard.page.getByRole("button", { name: "Save" }).click();
 
   // Pointing straight up doesn't change anything, and neither does a moment the other way up
   await cardboard.holdPhone([0, 0, 1], 600);

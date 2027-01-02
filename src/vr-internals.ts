@@ -159,6 +159,9 @@ export interface Display {
   isPresenting: boolean;
   layer_?: Layer | null;
   requestPresent?(layers: Layer[]): Promise<void>;
+  /** Makes what draws the picture for the lenses, and the display's own buttons over it */
+  beginPresent_?(): void;
+  cardboardUI_?: { gearVertexCount: number; onResize(): void } | null;
   /** Undoes what was done to start, apart from fullscreen */
   endPresent_?(): void;
   fireVRDisplayPresentChange_?(): void;
@@ -180,14 +183,6 @@ export interface Display {
   };
   /** What it knows about phones' screens. An online list may replace its own later on, which calculates again */
   dpdb_?: { calcDeviceParams_(): ScreenParams | null; recalculateDeviceParams_(): void };
-  /** The menu behind the gear */
-  viewerSelector_?: {
-    dialog: HTMLElement;
-    selectedKey: string;
-    createDialog_(viewers: Record<string, Viewer>): HTMLElement;
-    hide(): void;
-    onChange(listener: (viewer: Viewer) => void): void;
-  };
   onViewerChanged_?(viewer: Viewer): void;
 }
 

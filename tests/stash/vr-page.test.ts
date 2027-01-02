@@ -68,7 +68,7 @@ test("browsing from there stays there, in Cardboard mode", async ({ page, stash 
   const other = (await sceneIn(page)) === stash.stereoId ? "pattern.webm" : "stereo.webm";
   await cardboard.wearHeadset();
   await cardboard.tap(0.3, 0.3);
-  await cardboard.tapTile("left", "main", "More", { hasNext: true });
+  await cardboard.tapTile("left", "main", "More", { cantExit: true, hasQueue: true, hasNext: true });
   await cardboard.untilAnswered("findScenes(", () => cardboard.tapTile("left", "more", "Browse", { hasQueue: true }));
   await cardboard.tapTile("left", "browse", "Filter & sort");
   await cardboard.wait(300);

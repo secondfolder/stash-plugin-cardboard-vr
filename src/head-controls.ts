@@ -34,7 +34,7 @@ import {
 import { Panel } from "./panel.ts";
 import { Previews } from "./previews.ts";
 import { aboutX, angleBetween, DEGREES, multiply, type Quaternion, rollBetween } from "./quaternion.ts";
-import { Queue } from "./queue.ts";
+import { isOurPageOpen } from "./scene-links.ts";
 import { beyondBand, type Range, Scroller, viewBeyond } from "./scroller.ts";
 import { Spinner } from "./spinner.ts";
 import { StillView, turnFrom } from "./still-view.ts";
@@ -53,6 +53,8 @@ export interface Showing {
   /** How the picture's lined up with the lenses */
   fit(): Fit;
   moveLenses(byMm: number): void;
+  /** To the other kind */
+  changeHeadset(): void;
   /** So many percent bigger, or back to normal */
   resizePicture(by: number | "normal"): void;
   exit(): void;
@@ -165,7 +167,6 @@ export class HeadControls {
   private noteDrawn = "";
   /** Shown for as long as it's set, whenever there's nothing else to say */
   status?: string;
-  private readonly queue = new Queue();
   private readonly browse = new Browse();
   private readonly covers = new Covers();
   private readonly previews = new Previews();
@@ -448,9 +449,9 @@ export class HeadControls {
     const { offset } = this.scrollers[page];
     if (page === "queue") {
       const { from, to } = rowsSeen(QUEUE_PITCH, offset);
-      const near = this.queue.between(from + 1 - QUEUE_AHEAD, to + QUEUE_AHEAD, now);
+      const near = this.actions.queue.between(from + 1 - QUEUE_AHEAD, to + QUEUE_AHEAD, now);
       const items = near.filter(({ number }) => number > from && number <= to);
-      const { first, last } = this.queue.known(now);
+      const { first, last } = this.actions.queue.known(now);
       const range = { from: (first - 1) * QUEUE_PITCH, to: (last - 1) * QUEUE_PITCH };
       return { shows: { queue: { items, offset } }, range };
     }
@@ -510,7 +511,8 @@ export class HeadControls {
       ...list?.shows,
       wanted: this.browse.wanted,
       hasVrTag: this.browse.hasVrTag,
-      hasQueue: page === "more" && this.queue.exists(now),
+      hasQueue: this.actions.queue.exists(now),
+      cantExit: isOurPageOpen(),
       fit,
       paused: player.paused(),
       muted: player.muted(),
@@ -693,7 +695,7 @@ export class HeadControls {
       case "open":
         if (action.page === "queue") {
           // With the one that's playing in the middle
-          const { current } = this.queue.known(performance.now());
+          const { current } = this.actions.queue.known(performance.now());
           this.scrollers.queue.start((current - 1) * QUEUE_PITCH);
         }
         if (action.page === "browse" && this.browse.open(performance.now())) this.scrollers.browse.start(0);
@@ -727,9 +729,11 @@ export class HeadControls {
         return;
       case "queued":
         this.close();
-        return this.queue.play(action.number);
+        return this.actions.queue.play(action.number);
       case "lenses":
         return showing.moveLenses(action.by);
+      case "headset":
+        return showing.changeHeadset();
       case "picture":
         return showing.resizePicture(action.by);
       case "next":

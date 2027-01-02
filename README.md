@@ -87,6 +87,7 @@ Pair it with the phone, and press any button on it once Stash is open. In Cardbo
 Under **More** in the menu, **Display settings** has:
 
 - **Lenses closer** and **Lenses further apart**, for the distance between your headset's lenses. Change it if you see double. It's the same as the one in Stash's settings.
+- **Headset**, for which of Google's two Cardboard designs yours is like. Most are like the one from 2015. Try the other if straight lines look bent. It's remembered on that phone only.
 - **Smaller picture** and **Bigger picture**, for when the picture is too big or small for the lenses. Your phone can give the wrong size for its screen, such as when it's set to show everything larger (Display Zoom). It's remembered on that phone only. **Normal picture** puts it back.
 
 ### Settings
@@ -99,8 +100,6 @@ In Stash, under Settings > Plugins:
 | Show the VR button on all videos         | Not only on ones with the VR tag. Non-VR videos are shown on a big screen                                                                                  |
 | Turn off head controls                   | Stops flicks and nods. Tapping still opens the menu                                                                                                        |
 | Don't enter Cardboard mode automatically | Choosing a kind of VR from the menu then only changes the video                                                                                            |
-
-The gear in Cardboard mode chooses between the two standard Cardboard headsets and your own lens distance.
 
 ### How it works out the kind of VR
 

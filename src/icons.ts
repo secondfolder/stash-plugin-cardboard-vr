@@ -86,6 +86,9 @@ export const ICONS = {
   down: ours("M5 8.500l7 7 7-7"),
   browse: ours("M3 4h8v7H3zM13 4h8v7h-8zM3 13h8v7H3zM13 13h8v7h-8z"),
   filter: ours("M3 4.500h18l-7 8.500v6l-4 2v-8z"),
+  headset: ours(
+    "M3 6h18a1 1 0 011 1v10a1 1 0 01-1 1h-5l-2.500-3.500h-3L8 18H3a1 1 0 01-1-1V7a1 1 0 011-1zM5 11a2 2 0 104 0 2 2 0 00-4 0zM15 11a2 2 0 104 0 2 2 0 00-4 0z",
+  ),
   recentre: ours("M12 1v4M12 19v4M1 12h4M19 12h4M12 6.500a5.500 5.500 0 100 11 5.500 5.500 0 000-11z"),
   sliders: ours("M2 7h7M15 7h7M12 4a3 3 0 100 6 3 3 0 000-6zM2 17h3M11 17h11M8 14a3 3 0 100 6 3 3 0 000-6z"),
   screen: ours("M2 5h20v12H2zM8 21h8"),

@@ -5,7 +5,8 @@ export const lenses = (cardboard: CardboardPage) =>
   cardboard.page.evaluate(() => {
     const { viewer, device } = window.player.vr().vrDisplay.deviceInfo_;
     const { widthMeters, bevelMeters } = device;
-    return { viewer: viewer.id, apart: viewer.interLensDistance, width: widthMeters, bezel: bevelMeters };
+    const { screenLensDistance: toScreen } = viewer;
+    return { viewer: viewer.id, apart: viewer.interLensDistance, toScreen, width: widthMeters, bezel: bevelMeters };
   });
 
 /** A video long enough to skip in, 10 minutes into its hour */

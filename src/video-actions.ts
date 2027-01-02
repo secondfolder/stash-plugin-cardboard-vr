@@ -1,5 +1,6 @@
 import { doNothing } from "./do-nothing.ts";
 import { groupMarkers, type MarkerGroup, markerFrom } from "./markers.ts";
+import { Queue } from "./queue.ts";
 import { loadScene, loadSprites, type SceneInfo, type SpriteSheet, sceneOf } from "./scenes.ts";
 import { graphql } from "./settings.ts";
 import type { Player } from "./vr-internals.ts";
@@ -10,6 +11,7 @@ const SKIP_MINUTES = 1;
 
 /** What the head controls can do to the video. What's worth telling the viewer is returned */
 export class VideoActions {
+  readonly queue = new Queue();
   private scene?: SceneInfo;
   private asked?: string;
   sprites?: SpriteSheet;
@@ -46,7 +48,7 @@ export class VideoActions {
     }
   }
 
-  private get queue() {
+  private get skipButtons() {
     return this.player.usingPlugin?.("skipButtons") ? this.player.skipButtons?.() : undefined;
   }
   /** The scene that's playing, if it's one of Stash's */
@@ -56,11 +58,12 @@ export class VideoActions {
   get video(): HTMLVideoElement | null {
     return this.player.el().querySelector("video");
   }
+  /** Stash always has something for its button to do, even if that's nothing. So this goes by the queue */
   get hasNext(): boolean {
-    return !!this.queue?.onNext;
+    return !!this.skipButtons?.onNext && this.queue.goesOn(1, performance.now());
   }
   get hasPrevious(): boolean {
-    return !!this.queue?.onPrevious;
+    return !!this.skipButtons?.onPrevious && this.queue.goesOn(-1, performance.now());
   }
   /** As Stash shows it: the file's name if it has none */
   get title(): string | undefined {
@@ -75,10 +78,10 @@ export class VideoActions {
   }
 
   next(): void {
-    this.queue?.onNext?.();
+    this.skipButtons?.onNext?.();
   }
   previous(): void {
-    this.queue?.onPrevious?.();
+    this.skipButtons?.onPrevious?.();
   }
 
   togglePlaying(): void {

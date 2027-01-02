@@ -37,6 +37,24 @@ it("isn't there without others to go to", () => {
   expect(new Queue().exists(0)).toBe(true);
 });
 
+it("knows whether it goes on, if only once Stash has loaded more", () => {
+  const goesOn = () => {
+    const queue = new Queue();
+    return { earlier: queue.goesOn(-1, 0), later: queue.goesOn(1, 0), exists: queue.exists(0) };
+  };
+  expect(goesOn()).toEqual({ earlier: false, later: false, exists: false });
+  list(1, 3, 1);
+  expect(goesOn()).toEqual({ earlier: false, later: true, exists: true });
+  list(1, 3, 2);
+  expect(goesOn()).toEqual({ earlier: true, later: true, exists: true });
+  list(1, 3, 3);
+  expect(goesOn()).toEqual({ earlier: true, later: false, exists: true });
+  list(1, 3, 3, { more: () => {} });
+  expect(goesOn()).toEqual({ earlier: true, later: true, exists: true });
+  list(5, 1, 5);
+  expect(goesOn()).toEqual({ earlier: true, later: false, exists: true });
+});
+
 it("knows where it is, and has those that are asked for", () => {
   list(1, 12, 6);
   const queue = new Queue();

@@ -42,7 +42,7 @@ export class Queue {
   /** Whether there's anything else in it */
   exists(now: number): boolean {
     this.read(now);
-    return this.items.length > 1;
+    return this.items.length > 1 || this.goesOn(1, now) || this.goesOn(-1, now);
   }
 
   /** The numbers of the first and last that Stash has loaded, and of the one that's playing */
@@ -51,6 +51,13 @@ export class Queue {
     const first = this.items[0]?.number ?? 1;
     const current = this.items.find((item) => item.current)?.number ?? first;
     return { first, last: this.items.at(-1)?.number ?? 0, current };
+  }
+
+  /** Whether there's another in that direction, if only once Stash has loaded more. 1 is for later ones, and -1 for earlier */
+  goesOn(direction: 1 | -1, now: number): boolean {
+    const { first, last, current } = this.known(now);
+    if (!this.items.some((item) => item.current)) return false;
+    return direction === 1 ? current < last || !!this.moreOf("later") : current > first || !!this.moreOf("earlier");
   }
 
   /** Those from one number to another. If that's beyond what Stash has loaded, it's told to load more */

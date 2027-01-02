@@ -38,7 +38,7 @@ import {
   type Vr,
   warnOnce,
 } from "./vr-internals.ts";
-import { applyViewer, forgetChosenViewer } from "./viewers.ts";
+import { applyViewer, chooseHeadset, headset } from "./viewers.ts";
 import { VrButton } from "./vr-button.ts";
 import { partsOf, type Screening } from "./vr-kind.ts";
 
@@ -145,8 +145,9 @@ export class PlayerSession {
       },
       resize: (by) => this.resizeScreen(by),
       recentre: (head) => this.tracker.recentre(head, false),
-      fit: () => ({ lensesMm: this.lensesMm(), picturePercent: picturePercent() }),
+      fit: () => ({ lensesMm: this.lensesMm(), picturePercent: picturePercent(), headset: headset() }),
       moveLenses: (by) => this.moveLenses(by),
+      changeHeadset: () => this.changeHeadset(),
       resizePicture: (by) => {
         if (this.display) setPicturePercent(this.display, by === "normal" ? 100 : picturePercent() + by);
       },
@@ -561,13 +562,17 @@ export class PlayerSession {
     return Math.round((this.display?.deviceInfo_?.viewer?.interLensDistance ?? 0.064) * 1000);
   }
 
-  /** From what they are now, whether that's the setting or a headset chosen from the gear's menu */
+  /** From what they are now, whether that's the setting or the headset's own */
   private moveLenses(by: number): void {
     if (!this.display) return;
     const mm = Math.max(LENSES_MM.least, Math.min(LENSES_MM.most, this.lensesMm() + by));
     setLensDistance(mm);
-    forgetChosenViewer();
     applyViewer(this.display, mm);
+  }
+
+  private changeHeadset(): void {
+    chooseHeadset(headset() === "CardboardV1" ? "CardboardV2" : "CardboardV1");
+    if (this.display) applyViewer(this.display, settings().lensDistanceMm);
   }
 
   private setLenses(): void {

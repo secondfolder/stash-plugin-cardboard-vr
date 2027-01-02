@@ -65,7 +65,7 @@ describe("the menu", () => {
   );
 
   it("centres every row, whatever's left out of it", () => {
-    const without = { hasNext: false, hasMarkers: false, screening: "180 LR" } as const;
+    const without = { hasQueue: false, cantExit: true, hasMarkers: false, screening: "180 LR" } as const;
     for (const page of ["main", "more", "display", "kind", "unsure", "filter"] as const) {
       for (const status of [STATUS, { ...STATUS, ...without }]) {
         const all = tilesFor(page, status);
@@ -88,9 +88,18 @@ describe("the menu", () => {
   it("leaves out what can't be done", () => {
     const labels = (page: Page, status: Partial<Status>) =>
       tilesFor(page, { ...STATUS, ...status }).map((t) => t.label);
-    expect(labels("main", { hasNext: false })).not.toContain("Next");
+    expect(labels("main", { hasQueue: false, hasNext: false, hasPrevious: false })).not.toContain("Next");
+    expect(labels("main", { cantExit: true })).not.toContain("Exit VR");
     expect(labels("more", { screening: "180 LR" })).not.toContain("Bigger screen");
     expect(labels("main", { paused: true })).toContain("Play");
+  });
+
+  it("greys out next and previous at the ends of the queue", () => {
+    const greyed = (status: Partial<Status>) =>
+      tilesFor("main", { ...STATUS, ...status }).flatMap(({ label, disabled }) => (disabled ? [label] : []));
+    expect(greyed({})).toEqual([]);
+    expect(greyed({ hasNext: false })).toEqual(["Next"]);
+    expect(greyed({ hasPrevious: false })).toEqual(["Previous"]);
   });
 
   it("can be closed from every page, and goes back from all but the first", () => {

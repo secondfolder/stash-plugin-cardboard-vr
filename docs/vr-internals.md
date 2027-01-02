@@ -55,7 +55,7 @@ Stash plays VR with [videojs-vr](https://github.com/blaineam/videojs-vr), which 
 ## Lenses
 
 - **The screen's size** comes from a list (`dpdb_`) that stops at older iPhones, and takes newer ones for a much smaller iPhone 6. It may be replaced by an online copy at any time, so the plugin overrides the lookup and not the list. **Display settings** in the menu changes the picture's size by changing the answer (`withPicture`), and `recalculateDeviceParams_()` then updates the lens correction and each eye's view at once.
-- **The headsets** are in `DeviceInfo.Viewers`. The gear's menu is made once, so it has to be made again after adding one.
+- **The headsets** are in `DeviceInfo.Viewers`. The gear that chooses between them is taken out (`hideGear`), as the menu has that. `CARDBOARD_UI_DISABLED` would take the back arrow and the line between the eyes as well.
 - **`WEBVR_CARDBOARD_VIEWER`** in local storage is the library's own memory of the choice. If it names a headset the library doesn't have, making the display throws on every page. So the plugin keeps the choice under its own key and removes this one.
 
 ## Android
@@ -78,6 +78,7 @@ No real Android phone has been tried. This is from reading the libraries, and fr
 - Stash has its own play, pause and seek buttons for touchscreens (`.vjs-big-button-group`), which show whenever the video is paused.
 - On an upright phone the player's bar is too narrow for a long video, and the VR buttons are what falls off.
 - The queue is only in Stash's own React state, and in its list beside the video (`#queue-content`), which is in the page even when its tab isn't open. `Queue` reads that list, and clicks its links, so that the queue carries on from there.
+- Stash always gives its next and previous buttons something to call, which does nothing at the ends of the queue. So whether there's another comes from `Queue` too.
 - Going to a video that Stash has no link to on the page is done by changing the address and sending `popstate`, which Stash's router takes as the viewer going back or forward. Loading the page would leave Cardboard mode. The `qs` parameters are the queue.
 - Stash's bottom bar and the player's controls are above the picture in Cardboard mode.
 
@@ -106,7 +107,7 @@ No real Android phone has been tried. This is from reading the libraries, and fr
 - **The lenses only line up if the canvas is exactly as long as the screen.** Stash's app on the Home Screen starts below the status bar, with no inset to say so. The canvas then starts above the page, and that end of it is hidden.
 - **The sensor goes by `window.orientation`**, so on an upright page it takes the phone to be upright too. The plugin adds the quarter turn that the display would have.
 - **Which way the phone's turned** comes from gravity, `accelerationIncludingGravity`, which on iPhones points towards the ground and not away from it as the standard says.
-- **The display's arrow and gear** go by where on the page a tap is, so taps are moved to where they'd be on a page that had turned. Its arrow can be under the status bar, and the plugin then adds its own.
+- **The display's arrow** goes by where on the page a tap is, so taps are moved to where they'd be on a page that had turned. Its arrow can be under the status bar, and the plugin then adds its own.
 - **The VR library's controls cancel touches** on the picture, which stops the click that would follow, and clicks by a mouse pause the video. So `ScreenTaps` goes by the touches themselves, and makes the clicks that the display needs.
 - **What's been tapped** is worked out by undoing the lens correction (`throughLens`), as the picture on the screen is bent for the lenses.
 

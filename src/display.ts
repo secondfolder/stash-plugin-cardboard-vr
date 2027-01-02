@@ -53,6 +53,26 @@ export function drawSharply(display: Display): void {
   display.bufferScale_ = scale;
 }
 
+const withoutGear = new WeakSet<Display>();
+/** The menu has all that the display's gear does. Turning it off in the display's settings would take the back arrow too */
+export function hideGear(display: Display): void {
+  const { beginPresent_ } = display;
+  if (!beginPresent_ || withoutGear.has(display)) return;
+  withoutGear.add(display);
+  // There's a new one each time it starts, and it works out its shapes again whenever the size changes
+  display.beginPresent_ = () => {
+    beginPresent_.call(display);
+    const { cardboardUI_: buttons } = display;
+    if (!buttons?.onResize) return;
+    const { onResize } = buttons;
+    buttons.onResize = () => {
+      onResize.call(buttons);
+      buttons.gearVertexCount = 0;
+    };
+    buttons.gearVertexCount = 0;
+  };
+}
+
 /** The page's Cardboard display, with what's wrong with it fixed */
 export async function readyDisplay(): Promise<Display | undefined> {
   const display = await findDisplay();
@@ -61,6 +81,7 @@ export async function readyDisplay(): Promise<Display | undefined> {
     if (phone === "android") presentWithoutFullscreen(display);
     measureScreen(display);
     drawSharply(display);
+    hideGear(display);
   }
   return display;
 }

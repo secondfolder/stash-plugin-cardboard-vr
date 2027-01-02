@@ -1,58 +1,29 @@
 import { storage } from "./storage.ts";
-import { type Display, type Viewer, warnOnce } from "./vr-internals.ts";
+import { type Display, warnOnce } from "./vr-internals.ts";
 
 /** Where the display keeps the chosen viewer. If it holds one the library doesn't know, making the display throws */
 const LIBRARY_KEY = "WEBVR_CARDBOARD_VIEWER";
 const OUR_KEY = "cardboard-vr-viewer";
-const DEFAULT = "CardboardV2";
 const CUSTOM = "CardboardVrCustom";
+
+/** The library's two headsets, which bend the picture differently. Most are made like the second */
+export type Headset = "CardboardV1" | "CardboardV2";
 
 /** Call before there's a display */
 export const forgetLibraryViewer = () => storage.remove(LIBRARY_KEY);
 
-/** The choice is kept with the lens distance it was made with, so that changing the setting takes effect */
-const remembered = (id: string, lensDistanceMm?: number) => `${id}@${lensDistanceMm ?? ""}`;
+/** It's for this phone. Older versions saved it with more after its name */
+export const headset = (): Headset => (storage.get(OUR_KEY)?.startsWith("CardboardV1") ? "CardboardV1" : "CardboardV2");
 
-function chosenViewer(viewers: Record<string, Viewer>, lensDistanceMm?: number): string {
-  const saved = storage.get(OUR_KEY);
-  const match = Object.keys(viewers).find((id) => saved === remembered(id, lensDistanceMm));
-  return match ?? (viewers[CUSTOM] ? CUSTOM : DEFAULT);
-}
+/** Takes effect once the viewer's applied */
+export const chooseHeadset = (chosen: Headset): void => storage.set(OUR_KEY, chosen);
 
-/** For when the lens distance is changed by other means, and should be what counts */
-export const forgetChosenViewer = () => storage.remove(OUR_KEY);
-
-const listening = new WeakSet<Display>();
-let distanceInUse: number | undefined;
-
-/** Sets the lenses: those chosen from the display's own menu (the gear), or a viewer made for the lens distance setting */
+/** Sets the lenses: the chosen headset's, and as far apart as the setting says if there is one */
 export function applyViewer(display: Display, lensDistanceMm?: number): void {
-  const viewers = display.deviceInfo_?.constructor.Viewers;
-  const selector = display.viewerSelector_;
-  const standard = viewers?.[DEFAULT];
-  if (!viewers || !standard || !selector?.createDialog_ || !display.onViewerChanged_) {
+  const standard = display.deviceInfo_?.constructor.Viewers?.[headset()];
+  if (!standard || !display.onViewerChanged_) {
     return warnOnce("The Cardboard display has changed, so the lenses may not line up.");
   }
-  distanceInUse = lensDistanceMm;
-  delete viewers[CUSTOM];
-  if (lensDistanceMm) {
-    const label = `Custom (${lensDistanceMm} mm between lenses)`;
-    const params = { ...standard, id: CUSTOM, label, interLensDistance: lensDistanceMm / 1000 };
-    viewers[CUSTOM] = new standard.constructor(params);
-  }
-  const id = chosenViewer(viewers, lensDistanceMm);
-  // The menu lists the viewers there were when it was made
-  selector.hide();
-  selector.dialog = selector.createDialog_(viewers);
-  selector.selectedKey = id;
-  const viewer = viewers[id];
-  if (viewer) display.onViewerChanged_(viewer);
-
-  if (listening.has(display)) return;
-  listening.add(display);
-  selector.onChange((chosen) => {
-    storage.set(OUR_KEY, remembered(chosen.id, distanceInUse));
-    // The library saves it itself straight after this
-    queueMicrotask(forgetLibraryViewer);
-  });
+  const params = { ...standard, id: CUSTOM, interLensDistance: (lensDistanceMm ?? 0) / 1000 };
+  display.onViewerChanged_(lensDistanceMm ? new standard.constructor(params) : standard);
 }

@@ -17,6 +17,9 @@ export function shownHere(link: string | undefined): void {
   if (here) here.link = link;
 }
 
+/** Whether there's such a page open, even if it has nothing to show yet */
+export const isOurPageOpen = (): boolean => here !== undefined;
+
 /** What such a page is showing, if it's open */
 export const linkShownHere = (): string | undefined => here?.link;
 

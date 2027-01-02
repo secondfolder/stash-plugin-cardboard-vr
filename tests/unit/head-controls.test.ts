@@ -80,6 +80,7 @@ function setUp() {
     recentre: vi.fn(),
     fit: () => ({ lensesMm: 64, picturePercent: 100 }),
     moveLenses: vi.fn(),
+    changeHeadset: vi.fn(),
     resizePicture: vi.fn(),
     exit: vi.fn(),
   });
