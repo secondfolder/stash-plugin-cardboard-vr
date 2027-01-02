@@ -23,6 +23,17 @@ export function coverScreen(): () => void {
   };
 }
 
+/** For a computer, where nothing else leaves unless it's fullscreen. video.js would only stop filling the window */
+export function leaveOnEscape(leave: () => void): () => void {
+  const pressed = (event: KeyboardEvent) => {
+    if (event.key !== "Escape") return;
+    event.stopImmediatePropagation();
+    leave();
+  };
+  window.addEventListener("keydown", pressed, { capture: true });
+  return () => window.removeEventListener("keydown", pressed, { capture: true });
+}
+
 /** Lets the stylesheet know that Cardboard mode is on */
 export function showOnlyVideo(): () => void {
   const root = document.documentElement;

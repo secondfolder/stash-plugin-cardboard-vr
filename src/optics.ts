@@ -32,6 +32,18 @@ export function androidScreenParams(width: number, height: number, pixelRatio: n
   return { xdpi: dpi, ydpi: dpi, bevelMm: BEZEL_MM };
 }
 
+/** In mm, as on many iPhones */
+const USUAL_SCREEN = { width: 141, height: 65 };
+
+/** Has a computer's screen taken for one that's the size of a phone's, so that as much is seen as with a phone */
+export function usualScreenParams(width: number, height: number, pixelRatio: number): ScreenParams {
+  return {
+    xdpi: (Math.max(width, height) * pixelRatio) / (USUAL_SCREEN.width / 25.4),
+    ydpi: (Math.min(width, height) * pixelRatio) / (USUAL_SCREEN.height / 25.4),
+    bevelMm: BEZEL_MM,
+  };
+}
+
 /**
  * For a picture that's made bigger or smaller, by taking the screen to be smaller or bigger than it is. That way the lens
  * correction, what each eye sees and how far apart the eyes' pictures are all follow.

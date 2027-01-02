@@ -243,6 +243,18 @@
   shape-rendering: crispEdges;
 }
 
+.cardboard-vr-here {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  align-items: center;
+  margin-top: 2rem;
+}
+
+.cardboard-vr-here p {
+  margin: 0;
+}
+
 .cardboard-vr-address {
   font-weight: bold;
   overflow-wrap: anywhere;

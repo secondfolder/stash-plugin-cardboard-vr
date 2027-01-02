@@ -1,5 +1,5 @@
 import { topOfPage } from "./page-chrome.ts";
-import { phone } from "./platform.ts";
+import { oneEye, phone } from "./platform.ts";
 import { aboutZ, DEGREES, multiply, type Quaternion } from "./quaternion.ts";
 import type { InPicture } from "./screen-taps.ts";
 import { storage } from "./storage.ts";
@@ -15,7 +15,8 @@ const MOST = 7.5;
 const MOST_FOR_MS = 1000;
 const WAY_KEY = "cardboard-vr-way";
 
-const isUpright = () => window.innerHeight > window.innerWidth;
+/** A computer's window can be any shape, and isn't turned */
+const isUpright = () => !oneEye && window.innerHeight > window.innerWidth;
 
 /** Works out which way the phone has been turned from which way is down */
 export class HeldWay {

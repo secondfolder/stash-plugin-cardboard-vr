@@ -1,7 +1,8 @@
 import { presentWithoutFullscreen } from "./android.ts";
 import { PICTURE_PERCENT } from "./menu.ts";
-import { androidScreenParams, screenParams, withPicture } from "./optics.ts";
-import { phone, posing } from "./platform.ts";
+import { showOneEye } from "./one-eye.ts";
+import { androidScreenParams, screenParams, usualScreenParams, withPicture } from "./optics.ts";
+import { oneEye, phone, posing } from "./platform.ts";
 import { guardVertexArray } from "./render-fixes.ts";
 import { storage } from "./storage.ts";
 import { type Display, findDisplay, warnOnce } from "./vr-internals.ts";
@@ -32,8 +33,9 @@ function measureScreen(display: Display): void {
   list.calcDeviceParams_ = () => {
     const { width, height } = screen;
     const ratio = window.devicePixelRatio;
-    const params =
-      phone === "android"
+    const params = oneEye
+      ? usualScreenParams(width, height, ratio)
+      : phone === "android"
         ? (fromList.call(list) ?? androidScreenParams(width, height, ratio))
         : (screenParams(width, height, ratio) ?? fromList.call(list));
     return params && withPicture(params, picturePercent());
@@ -82,6 +84,7 @@ export async function readyDisplay(): Promise<Display | undefined> {
     measureScreen(display);
     drawSharply(display);
     hideGear(display);
+    if (oneEye) showOneEye(display);
   }
   return display;
 }

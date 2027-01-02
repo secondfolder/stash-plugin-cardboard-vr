@@ -30,6 +30,7 @@ const TESTS_FOR: Record<string, string[]> = {
   "markers.ts": ["render/timeline"],
   "menu-item.ts": ["stash/vr-page"],
   "mouse-head.ts": ["stash/on-computer"],
+  "one-eye.ts": ["stash/on-computer"],
   "motion-permission.ts": ["render/modes", "stash/plugin"],
   "optics.ts": ["render/lenses", "render/menu"],
   "page-chrome.ts": ["render/modes", "stash/plugin"],

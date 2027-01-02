@@ -12,15 +12,17 @@ import {
   coverScreen,
   fillWindowOnce,
   keepScreenOn,
+  leaveOnEscape,
   mayKeepScreenOn,
   releaseWindow,
   showMessage,
   showOnlyVideo,
 } from "./page-chrome.ts";
-import { phone, posing } from "./platform.ts";
+import { oneEye, phone, posing } from "./platform.ts";
 import type { Quaternion } from "./quaternion.ts";
 import { addGetInverse, keepColours, showVideoNotPoster } from "./render-fixes.ts";
 import { labelOf, LENSES_MM } from "./menu.ts";
+import { throughOneEye } from "./one-eye.ts";
 import { throughLens } from "./optics.ts";
 import { play } from "./play.ts";
 import { type Resume, stayAt, takeResume, tapMessage } from "./resume.ts";
@@ -119,9 +121,12 @@ export class PlayerSession {
   );
   private readonly taps = new ScreenTaps(
     (canvas, x, y) => this.turned.inPicture(canvas, x, y),
-    ({ x, y, width, height }) =>
+    (at) => {
+      const info = this.display?.deviceInfo_;
+      const facing = oneEye ? throughOneEye(info, at) : throughLens(info, at.x / at.width, at.y / at.height);
       // Failing that, whatever's being looked at
-      this.headControls.tap(throughLens(this.display?.deviceInfo_, x / width, y / height) ?? [0, 0, 0, 1]),
+      this.headControls.tap(facing ?? [0, 0, 0, 1]);
+    },
   );
   private recentring?: ReturnType<typeof setTimeout>;
   private tracker = new HeadTracker();
@@ -588,7 +593,7 @@ export class PlayerSession {
       if (stopMouse) this.undo.push(stopMouse);
       if (phone === "android") {
         this.undo.push(
-          fillScreen(this.player, () => this.exit()),
+          oneEye ? leaveOnEscape(() => this.exit()) : fillScreen(this.player, () => this.exit()),
           this.checkForMotion(),
         );
       }

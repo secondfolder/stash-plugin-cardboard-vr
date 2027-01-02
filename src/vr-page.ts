@@ -94,7 +94,14 @@ function makePhoneNeededPage({ React }: PluginApi) {
       ),
       h("p", { className: "cardboard-vr-address" }, address),
       hasCode && drawCode(address),
-      isDev && h("button", { type: "button", onClick: poseAsPhone }, "Open it here anyway (test builds only)"),
+      isDev &&
+        h(
+          "div",
+          { className: "cardboard-vr-here" },
+          h("p", null, "As this is a test build, you can also open it here. Escape leaves. Show it as:"),
+          h("button", { type: "button", onClick: () => poseAsPhone("screen") }, "The phone's screen, in fullscreen"),
+          h("button", { type: "button", onClick: () => poseAsPhone("one-eye") }, "What one eye sees in the headset"),
+        ),
     );
   };
 }

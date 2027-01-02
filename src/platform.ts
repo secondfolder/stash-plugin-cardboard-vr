@@ -11,17 +11,21 @@ export function phoneFrom({ platform, userAgent }: Pick<Navigator, "platform" | 
 
 const POSE_KEY = "cardboard-vr-pose-as-phone";
 
-function wantsToPose(): boolean {
+/** What to show on a computer: the phone's whole screen, or what one eye sees of it through its lens */
+export type Pose = "screen" | "one-eye";
+
+function wantedPose(): Pose | undefined {
   try {
-    return sessionStorage.getItem(POSE_KEY) !== null;
+    const wanted = sessionStorage.getItem(POSE_KEY);
+    return wanted === null ? undefined : wanted === "one-eye" ? wanted : "screen";
   } catch {
-    return false;
+    return undefined;
   }
 }
 
 /** Loads the page again with this computer taken for a phone, to try changes out on. For this tab only */
-export function poseAsPhone(): void {
-  sessionStorage.setItem(POSE_KEY, "1");
+export function poseAsPhone(as: Pose): void {
+  sessionStorage.setItem(POSE_KEY, as);
   location.reload();
 }
 
@@ -36,7 +40,8 @@ function pose(): void {
 
 const real = phoneFrom(navigator);
 /** Whether it's really a computer */
-export const posing = !real && wantsToPose();
+export const posing = !real && wantedPose() !== undefined;
+export const oneEye = posing && wantedPose() === "one-eye";
 if (posing) pose();
 
 export const phone: Phone | undefined = posing ? "android" : real;

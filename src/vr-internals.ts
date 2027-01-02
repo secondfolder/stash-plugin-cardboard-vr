@@ -189,6 +189,11 @@ export interface Display {
   requestPresent?(layers: Layer[]): Promise<void>;
   /** Makes what draws the picture for the lenses, and the display's own buttons over it */
   beginPresent_?(): void;
+  /** What bends the picture for the lenses, from points that it works out again whenever the phone or the headset changes */
+  distorter_?: {
+    computeMeshVertices_?(across: number, down: number, info: Display["deviceInfo_"]): Float32Array;
+    updateDeviceInfo?(info: Display["deviceInfo_"]): void;
+  } | null;
   cardboardUI_?: { gearVertexCount: number; onResize(): void } | null;
   /** Undoes what was done to start, apart from fullscreen */
   endPresent_?(): void;
@@ -196,14 +201,14 @@ export interface Display {
   /** Puts the canvas in what's to be made fullscreen. On iPhones it's left as it is */
   wrapForFullscreen?(canvas: HTMLCanvasElement): HTMLElement;
   /** How many pixels are drawn for each of the screen's, across and down. The second is a copy, for some of it */
-  config?: { BUFFER_SCALE?: number };
+  config?: { BUFFER_SCALE?: number; CARDBOARD_UI_DISABLED?: boolean };
   bufferScale_?: number;
   submitFrame(...args: unknown[]): void;
   exitPresent(): Promise<void>;
   poseSensor_?: { getOrientation(): ArrayLike<number> | null };
   deviceInfo_?: {
     constructor: { Viewers?: Record<string, Viewer> };
-    getFieldOfViewLeftEye?(): { upDegrees: number; downDegrees: number };
+    getFieldOfViewLeftEye?(): Record<"leftDegrees" | "rightDegrees" | "upDegrees" | "downDegrees", number>;
     device?: { widthMeters: number; heightMeters: number; bevelMeters: number };
     viewer?: Viewer;
     /** What the lenses do, as how far out things look for how far out they are on the screen */
