@@ -1,20 +1,17 @@
 # Cardboard VR for Stash
 
-A plugin for [Stash](https://github.com/stashapp/stash) that makes its VR player work with a phone in a Google Cardboard style headset.
+A plugin for [Stash](https://github.com/stashapp/stash) that makes its VR player work with a phone in a Google Cardboard style headset as well as adds some nicites like video controls using head motion.
 
 ![On the phone, a lake at sunset once for each eye, and next to it the single picture that makes in the headset. In front of it is a menu, with Pause being chosen](docs/images/menu.webp)
 
-- Tap the player's VR button to go straight into Cardboard mode. It works out what kind of VR the video is by itself.
-- Or go to [a page of its own](#all-your-vr-videos-in-a-random-order) that plays all your VR videos in a random order. It can be added to the Home Screen as an app.
-- Press and hold the VR button for Stash's usual menu, to choose the kind yourself or turn VR off.
-- The picture follows your head, including when you lean it.
-- Non-VR videos can be shown on a big screen in front of you.
-- You can control the video with your head: flick to skip, or nod for a menu. Or tap the screen for the menu, or use a gamepad.
-- It works with the phone's rotation locked.
-- On 180° video, looking past the edge pulls the video along. Use that to move it to wherever is comfortable. Looking past any edge of the big screen moves that too.
-- The picture lines up with the lenses, and you can adjust that while you're looking through them.
-- Cardboard mode works on Stash v0.32.0, where the screen is otherwise black. It also keeps going when the video changes, and leaves the page as it was.
-- The screen stays on.
+- Fixes Cardboard VR which is currently broken in Stash
+- Access though the normal VR button in the video toolbar or via a new `/vr` page
+- Allows you to navigate with head movement alone, nod left/right to skip around and nod up/down to show more options
+- Auto-detects the video’s VR format (180°, 360°, etc)
+- View non-VR videos on a big VR screen
+- Rotates the screen itself so you can leave rotation lock on and not have the screen flip around as you move the headset around
+- Auto-detects the primary subject’s distance from the camara to match the menu’s distance and make it feel more comfortable to look at
+- Use a connected game controller to move around the video
 
 It works on iPhones. It should work on Android phones too, but hasn't been tried on a real one yet, so please [say how it goes](https://github.com/secondfolder/stash-plugin-cardboard-vr/issues). On other devices it leaves Stash as it is, apart from **VR** in its menu, so it's safe to have on a Stash that's also used from a computer.
 
