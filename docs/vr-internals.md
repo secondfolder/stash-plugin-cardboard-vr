@@ -127,6 +127,7 @@ No real Android phone has been tried. This is from reading the libraries, and fr
 - **The Home Screen.** iPhones open the manifest's `start_url` and not the page that was added. They take the manifest that the page had from the start: changing the link, replacing it or removing it afterwards makes no difference (iOS 27.3's simulator). The `apple-touch-icon` can be changed, but the name still comes from the manifest and the app still opens its `start_url`. So changing only the icon on `/vr` would give Stash's home page our icon. Stash's pages all have Stash's. So there's a separate page to add it from, `public/assets/install.html`, which has the plugin's own.
 - **Manifests** have to be `.json`, as Stash serves `.webmanifest` as plain text.
 - **The app's icon** is written into that page and the manifest. As a file of its own it didn't show on the Home Screen of a Stash with a login. It's drawn in `scripts/app-icon.svg`, and `yarn make:icon` puts it in them.
+- **The status bar's colour** in the app isn't the manifest's. It follows the page as that changes, so the page is made black while it's covered or in Cardboard mode (`blackAround`), and apps that were added earlier get it too.
 - **The app has its own login**, and asks for motion access itself, whatever Safari's been given.
 
 ## Upright pages

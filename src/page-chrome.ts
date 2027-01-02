@@ -34,11 +34,41 @@ export function leaveOnEscape(leave: () => void): () => void {
   return () => window.removeEventListener("keydown", pressed, { capture: true });
 }
 
+let blackFor = 0;
+let putColourBack = doNothing;
+/**
+ * Has what's around the page be black, such as an iPhone's status bar, rather than the colour of Stash's pages. Several
+ * things can want it at a time. Returns what puts the colour back, once none of them do
+ */
+export function blackAround(): () => void {
+  if (blackFor++ === 0) {
+    const root = document.documentElement;
+    const tags = [...document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')];
+    const before = tags.map(({ content }) => content);
+    root.classList.add("cardboard-vr-black");
+    for (const tag of tags) tag.content = "#000000";
+    putColourBack = () => {
+      root.classList.remove("cardboard-vr-black");
+      for (const [i, tag] of tags.entries()) tag.content = before[i] ?? "";
+    };
+  }
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    if (--blackFor === 0) putColourBack();
+  };
+}
+
 /** Lets the stylesheet know that Cardboard mode is on */
 export function showOnlyVideo(): () => void {
   const root = document.documentElement;
+  const putBack = blackAround();
   root.classList.add("cardboard-vr-on");
-  return () => root.classList.remove("cardboard-vr-on");
+  return () => {
+    root.classList.remove("cardboard-vr-on");
+    putBack();
+  };
 }
 
 /** Only what's in the element that's fullscreen shows, if there is one */

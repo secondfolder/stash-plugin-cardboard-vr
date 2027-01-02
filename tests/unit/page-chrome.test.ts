@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  blackAround,
   coverScreen,
   fillWindowOnce,
   keepScreenOn,
   mayKeepScreenOn,
   releaseWindow,
+  showOnlyVideo,
   withViewportCover,
 } from "../../src/page-chrome.ts";
 import type { Player } from "../../src/vr-internals.ts";
@@ -34,6 +36,39 @@ describe("coverScreen", () => {
   it("copes without a viewport tag", () => {
     document.head.innerHTML = "";
     expect(() => coverScreen()()).not.toThrow();
+  });
+});
+
+describe("blackAround", () => {
+  beforeEach(() => {
+    document.head.innerHTML = '<meta name="theme-color" content="#202b33">';
+  });
+  const colour = () => document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.content;
+  const black = () => document.documentElement.classList.contains("cardboard-vr-black");
+
+  it("is black until it's put back", () => {
+    const putBack = blackAround();
+    expect([colour(), black()]).toEqual(["#000000", true]);
+    putBack();
+    expect([colour(), black()]).toEqual(["#202b33", false]);
+  });
+
+  it("stays black from the cover to Cardboard mode, until neither needs it", () => {
+    const uncover = blackAround();
+    const leave = showOnlyVideo();
+    uncover();
+    uncover();
+    expect([colour(), black()]).toEqual(["#000000", true]);
+    leave();
+    expect([colour(), black()]).toEqual(["#202b33", false]);
+  });
+
+  it("copes without a colour to change", () => {
+    document.head.innerHTML = "";
+    const putBack = blackAround();
+    expect(black()).toBe(true);
+    putBack();
+    expect(black()).toBe(false);
   });
 });
 

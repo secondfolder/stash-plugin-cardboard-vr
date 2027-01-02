@@ -1,3 +1,4 @@
+import { blackAround } from "./page-chrome.ts";
 import { phone } from "./platform.ts";
 import { PLUGIN_ID } from "./settings.ts";
 
@@ -102,9 +103,11 @@ export function coverPage(session: () => Startable | undefined, goesOn = false):
     start.setAttribute("aria-disabled", String(!canTap));
   };
   const timer = setInterval(look, LOOK_EVERY_MS);
+  const putColourBack = blackAround();
   const remove = () => {
     clearInterval(timer);
     cover.remove();
+    putColourBack();
   };
   start.addEventListener("click", () => {
     // The player loses its video for a moment as Stash sets it up. Then it starts once that's back

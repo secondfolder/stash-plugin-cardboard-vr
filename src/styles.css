@@ -50,12 +50,14 @@
   display: none !important;
 }
 
-/* Nor is there any of the page, which would show around the picture as the phone's turned. Not `display`, as what's there
-   is still read and clicked. Browsers can stop a video that's hidden */
-.cardboard-vr-on {
+/* What's around the page goes by these. See blackAround */
+.cardboard-vr-black,
+.cardboard-vr-black body {
   background: #000 !important;
 }
 
+/* Nor is there any of the page, which would show around the picture as the phone's turned. Not `display`, as what's there
+   is still read and clicked. Browsers can stop a video that's hidden */
 .cardboard-vr-on body,
 .cardboard-vr-on body * {
   visibility: hidden !important;
@@ -161,7 +163,7 @@
   display: flex;
   flex-direction: column;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-  background: #10161a;
+  background: #000;
   color: white;
 }
 
