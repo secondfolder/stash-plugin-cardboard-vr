@@ -54,8 +54,8 @@ export function takeResume(): Resume | undefined {
   return resume;
 }
 
-/** What our own page is to show for the player to go on with. Leaves it for the player to take */
-export const linkToResume = (): string | undefined => left()?.link;
+/** What's there for the player to go on with, which is left for it to take. Our own page has to show the link */
+export const toBeResumed = left;
 
 /** Any further from where it should be, in seconds, and it isn't there */
 const NEAR_S = 5;

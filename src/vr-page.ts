@@ -2,10 +2,10 @@ import { addMenuItem } from "./menu-item.ts";
 import { phone, poseAsPhone } from "./platform.ts";
 import { type PluginApi, pluginApi, type RouteProps } from "./plugin-api.ts";
 import { isOnlyHere, qrCode } from "./qr-code.ts";
-import { linkToResume } from "./resume.ts";
+import { toBeResumed } from "./resume.ts";
 import { showScenesHere, shownHere } from "./scene-links.ts";
 import { type Shuffled, shuffleVr } from "./shuffle.ts";
-import { coverUntilTapped, type Startable } from "./start-cover.ts";
+import { coverPage, type Startable } from "./start-cover.ts";
 import { isDevBuild } from "./test-builds.ts";
 import { warnOnce } from "./vr-internals.ts";
 
@@ -99,8 +99,8 @@ function makePage(api: PluginApi, session: () => Startable | undefined) {
     const [problem, setProblem] = useState<Problem | undefined>(undefined);
     const [broken, setBroken] = useState(false);
     const [tries, setTries] = useState(0);
-    /** A new one for each shuffle that's to start with a tap */
-    const [round, setRound] = useState<object | undefined>(undefined);
+    /** A new one for each shuffle, and for going on after the page is reloaded. There's a cover for as long as there's one */
+    const [round, setRound] = useState<{ goesOn: boolean } | undefined>(undefined);
 
     useEffect(() => showScenesHere(setLink), []);
     useEffect(() => void shownHere(link), [link]);
@@ -119,17 +119,18 @@ function makePage(api: PluginApi, session: () => Startable | undefined) {
     // Coming here again, such as by the menu while it's open, is for another shuffle
     useEffect(() => {
       let wanted = true;
-      const show = (found: Shuffled | { problem: "failed" }, resumed = false) => {
+      const show = (found: Shuffled | { problem: "failed" }) => {
         if (!wanted) return;
-        if ("problem" in found) return setProblem(found);
-        setLink(found.link);
-        if (!resumed) setRound({});
+        if ("link" in found) return setLink(found.link);
+        setRound(undefined);
+        setProblem(found);
       };
       setLink(undefined);
       setProblem(undefined);
-      setRound(undefined);
-      const left = linkToResume();
-      if (left) show({ link: left }, true);
+      const left = toBeResumed();
+      // Playing outside Cardboard mode, it was the page that was being used
+      setRound(left?.link && !left.as && !left.paused ? undefined : { goesOn: !!left?.link && !!left.as });
+      if (left?.link) show({ link: left.link });
       else {
         shuffleVr().then(show, (error) => {
           warnOnce(`Couldn't get the videos: ${error}`);
@@ -141,7 +142,7 @@ function makePage(api: PluginApi, session: () => Startable | undefined) {
       };
     }, [location.key, tries]);
 
-    useEffect(() => (round ? coverUntilTapped(session) : undefined), [round]);
+    useEffect(() => (round ? coverPage(session, round.goesOn) : undefined), [round]);
 
     // Failing that, Stash's own address for it still works
     useEffect(() => {

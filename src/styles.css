@@ -50,6 +50,26 @@
   display: none !important;
 }
 
+/* Nor is there any of the page, which would show around the picture as the phone's turned. Not `display`, as what's there
+   is still read and clicked. Browsers can stop a video that's hidden */
+.cardboard-vr-on {
+  background: #000 !important;
+}
+
+.cardboard-vr-on body,
+.cardboard-vr-on
+  body
+  *:not(
+    canvas,
+    video,
+    .cardboard-vr-message,
+    .cardboard-vr-back,
+    .vjs-modal-dialog:not(.vjs-hidden),
+    .vjs-modal-dialog:not(.vjs-hidden) *
+  ) {
+  visibility: hidden !important;
+}
+
 .cardboard-vr-on .top-nav {
   z-index: 0 !important;
 }
@@ -132,7 +152,7 @@
   height: 100vw !important;
 }
 
-/* Over everything until it's tapped. See coverUntilTapped */
+/* Over everything but Cardboard mode, which hides it. See coverPage */
 .cardboard-vr-start {
   position: fixed;
   inset: 0;

@@ -36,7 +36,7 @@ test("plays the VR videos in a random order, all at its own address", async ({ p
 
   await tapStart(page);
   await cardboard.poll(() => cardboard.presenting()).toBe(true);
-  await expect(cover(page)).toHaveCount(0);
+  await expect(cover(page)).toBeHidden();
   // It goes on to the next when it ends, which is soon enough from here
   await page.evaluate(() => {
     const { player } = window as unknown as { player: { currentTime(to: number): void; duration(): number } };
@@ -85,7 +85,21 @@ test("browsing from there stays there, in Cardboard mode", async ({ page, stash 
 
   await cardboard.pressBackArrow();
   await cardboard.poll(() => cardboard.presenting()).toBe(false);
-  await expect(cover(page)).toHaveCount(0);
+  // The cover's there again, rather than the page
+  await expect(page.getByRole("button", { name: "Tap to continue" })).toBeEnabled();
+  await picture(page, "continue");
+  const paused = () => page.evaluate(() => window.player.paused());
+  await cardboard.poll(paused).toBe(true);
+  await page.getByText("Tap to continue").click({ delay: 200 });
+  await cardboard.poll(() => cardboard.presenting()).toBe(true);
+  await cardboard.poll(paused).toBe(false);
+  await expect(cover(page)).toBeHidden();
+  // Nor is there any of the page behind the picture
+  await expect(page.locator(".scene-header")).toBeHidden();
+  await expect(page.locator(".video-js > video")).toBeVisible();
+
+  await cardboard.pressBackArrow();
+  await page.getByRole("button", { name: "Show the page" }).click();
   await expect(page.locator(".scene-header")).toBeVisible();
   expect(cardboard.errors).toEqual([]);
 });
@@ -297,6 +311,6 @@ test("goes on with the same video there after reloading for a new test build", a
   await cardboard.poll(() => cardboard.presenting()).toBe(true);
   expect(await sceneIn(page)).toBe(scene);
   await expect(page.locator(".queue-scene-title")).toHaveText(before);
-  await expect(cover(page)).toHaveCount(0);
+  await expect(cover(page)).toBeHidden();
   expect(pathOf(page)).toBe("/vr");
 });

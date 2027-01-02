@@ -40,7 +40,7 @@ test("only test builds can be opened on a computer anyway", async ({ page, stash
       return (await getVRDisplays.call(navigator))[0]?.isPresenting;
     });
   await expect.poll(presenting).toBe(true);
-  await expect(page.locator(".cardboard-vr-start")).toHaveCount(0);
+  await expect(page.locator(".cardboard-vr-start")).toBeHidden();
 
   // The mouse stands in for the head
   const facing = () =>

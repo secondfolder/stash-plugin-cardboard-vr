@@ -285,6 +285,16 @@ export class PlayerSession {
     return !this.disposed && this.scene() !== undefined;
   }
 
+  /** Call from a tap. Unlike the VR button, it also goes on with a video that's been paused */
+  startFromTap(): Promise<void> {
+    if (this.player.hasStarted?.() && this.player.paused()) this.player.play()?.catch(doNothing);
+    return this.enterFromTap();
+  }
+
+  pause(): void {
+    if (!this.disposed && !this.player.paused()) this.player.pause();
+  }
+
   /** Goes into Cardboard mode in one tap. Shows the video as its most likely kind, and then makes sure of it */
   async enterFromTap(): Promise<void> {
     this.askForMotion();
@@ -294,7 +304,7 @@ export class PlayerSession {
     if (this.isOn() && this.chosenFor === sceneOf(video) && !this.guessed) return this.enter();
     // Now, while it's still the viewer's tap. It may also be needed for there to be a picture to look at
     this.startPlaying();
-    if (await this.showAsGuessed()) void this.enter();
+    if (await this.showAsGuessed()) await this.enter();
   }
 
   /** @returns Whether it did, rather than something else being chosen meanwhile */
@@ -408,7 +418,7 @@ export class PlayerSession {
     await this.showAsGuessed();
   }
 
-  private isInCardboardMode(): boolean {
+  isInCardboardMode(): boolean {
     return this.state !== "idle" && !this.disposed;
   }
 
@@ -508,7 +518,7 @@ export class PlayerSession {
     const parts = { "the page's display": this.display, "the player's display": vrDisplay, controls: controls3d };
     const missing = Object.entries(parts).flatMap(([name, part]) => (part ? [] : [name]));
     warnOnce(`Cardboard mode couldn't start, without ${missing.join(", ")}.`);
-    showMessage("Couldn't start Cardboard mode. Tap the VR button to try again.");
+    showMessage("Couldn't start Cardboard mode. Try again.");
   }
 
   /** Waits for a VR player that's just started to be able to go into Cardboard mode */
