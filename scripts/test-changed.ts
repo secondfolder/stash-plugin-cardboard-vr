@@ -9,7 +9,7 @@ import { existsSync, readdirSync } from "node:fs";
 
 const VERSION = "v0.32.0";
 
-/** The tests in browsers that each file in src matters most to. For one that isn't here, it's all of them */
+/** The tests in browsers that each file in src matters most to */
 const TESTS_FOR: Record<string, string[]> = {
   "all-videos.ts": ["stash/plugin", "stash/vr-page"],
   "android.ts": ["render/modes", "stash/plugin"],
@@ -31,6 +31,7 @@ const TESTS_FOR: Record<string, string[]> = {
   "optics.ts": ["render/lenses", "render/menu"],
   "page-chrome.ts": ["render/modes", "stash/plugin"],
   "panel.ts": ["render/lists", "render/menu", "render/timeline"],
+  "platform.ts": ["render/modes", "stash/plugin", "stash/vr-page"],
   "plugin-api.ts": ["stash/vr-page"],
   "previews.ts": ["render/timeline"],
   "quaternion.ts": ["render/head", "render/menu"],
@@ -58,6 +59,18 @@ const TESTS_FOR: Record<string, string[]> = {
   "winder.ts": ["render/winding"],
 };
 
+/** Those that matter to all of them */
+const MATTERS_TO_ALL = [
+  "do-nothing.ts",
+  "head-controls.ts",
+  "main.ts",
+  "menu.ts",
+  "player-session.ts",
+  "render-fixes.ts",
+  "three-parts.ts",
+  "vr-internals.ts",
+];
+
 const inBrowsers = ["render", "stash"].flatMap((kind) =>
   readdirSync(`tests/${kind}`)
     .filter((file) => file.endsWith(".test.ts"))
@@ -83,10 +96,17 @@ function run(command: string, ...args: string[]): void {
   if (status !== 0) process.exit(status ?? 1);
 }
 
-const wrong = Object.entries(TESTS_FOR).filter(
+const wrong = [...Object.entries(TESTS_FOR), ...MATTERS_TO_ALL.map((file) => [file, []] as const)].filter(
   ([file, tests]) => !existsSync(`src/${file}`) || tests.some((test) => !inBrowsers.includes(test)),
 );
 if (wrong.length) throw new Error(`Out of date in scripts/test-changed.ts: ${wrong.map(([file]) => file).join(", ")}`);
+
+const unlisted = readdirSync("src").filter(
+  (file) => !(file.endsWith(".d.ts") || file in TESTS_FOR || MATTERS_TO_ALL.includes(file)),
+);
+if (unlisted.length) {
+  console.warn(`Not in scripts/test-changed.ts, so a change to it runs every test in browsers: ${unlisted.join(", ")}`);
+}
 
 const [base = "HEAD"] = git("merge-base", "HEAD", "origin/develop");
 const changed = [...git("diff", "--name-only", base), ...git("ls-files", "--others", "--exclude-standard")];
