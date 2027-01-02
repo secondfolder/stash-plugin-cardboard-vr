@@ -152,4 +152,4 @@ Pushing to `main` releases a new version once every check passes, if there's bee
 
 ## Licence
 
-[Apache 2.0](LICENSE). Some of the menu's icons are from [Font Awesome Free](https://fontawesome.com) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), and some from Google's [Material icons](https://github.com/google/material-design-icons) (Apache 2.0), as Stash's own are.
+[Apache 2.0](LICENSE). Some of the menu's icons are from [Font Awesome Free](https://fontawesome.com) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), and some from Google's [Material icons](https://github.com/google/material-design-icons) (Apache 2.0), as Stash's own are. QR codes are made with [uqr](https://github.com/unjs/uqr) ([MIT](public/uqr-licence.txt)).

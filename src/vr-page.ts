@@ -1,6 +1,7 @@
 import { addMenuItem } from "./menu-item.ts";
 import { phone, poseAsPhone } from "./platform.ts";
 import { type PluginApi, pluginApi, type RouteProps } from "./plugin-api.ts";
+import { isOnlyHere, qrCode } from "./qr-code.ts";
 import { linkToResume } from "./resume.ts";
 import { showScenesHere, shownHere } from "./scene-links.ts";
 import { type Shuffled, shuffleVr } from "./shuffle.ts";
@@ -58,7 +59,17 @@ function makeProblemPage({ React, libraries }: PluginApi) {
 /** For what has no Cardboard mode to start, such as a computer. Test builds can be tried there all the same */
 function makePhoneNeededPage({ React }: PluginApi) {
   const { createElement: h, useState, useEffect } = React;
+  const drawCode = (address: string) => {
+    const { size, path } = qrCode(address);
+    return h(
+      "svg",
+      { className: "cardboard-vr-code", viewBox: `0 0 ${size} ${size}`, role: "img", "aria-label": "QR code" },
+      h("path", { d: path }),
+    );
+  };
   return () => {
+    const address = location.origin + location.pathname;
+    const hasCode = !isOnlyHere(location.hostname);
     const [isDev, setIsDev] = useState(false);
     useEffect(() => void isDevBuild().then(setIsDev), []);
     return h(
@@ -68,9 +79,10 @@ function makePhoneNeededPage({ React }: PluginApi) {
       h(
         "p",
         null,
-        "It plays your VR videos in a Cardboard headset, which needs an iPhone or an Android phone. There, go to:",
+        `It plays your VR videos in a Cardboard headset, which needs an iPhone or an Android phone. There, ${hasCode ? "scan this code or " : ""}go to:`,
       ),
-      h("p", { className: "cardboard-vr-address" }, location.origin + location.pathname),
+      h("p", { className: "cardboard-vr-address" }, address),
+      hasCode && drawCode(address),
       isDev && h("button", { type: "button", onClick: poseAsPhone }, "Open it here anyway (test builds only)"),
     );
   };

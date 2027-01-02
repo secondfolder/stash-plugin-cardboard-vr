@@ -198,6 +198,15 @@
   font-size: 1.8rem;
 }
 
+.cardboard-vr-code {
+  display: block;
+  width: 12rem;
+  margin: 0 auto 1rem;
+  background: #fff;
+  fill: #000;
+  shape-rendering: crispEdges;
+}
+
 .cardboard-vr-address {
   font-weight: bold;
   overflow-wrap: anywhere;

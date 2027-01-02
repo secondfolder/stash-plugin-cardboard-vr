@@ -1,4 +1,6 @@
 import type { Page } from "@playwright/test";
+import jsQR from "jsqr";
+import { PNG } from "pngjs";
 import { CardboardPage, isAndroid, picture, poseAsPhone } from "../render/fixtures.ts";
 import { expect, findPlayer, hasPlayed, sceneIn, test, untilReloaded } from "./fixtures.ts";
 
@@ -224,7 +226,22 @@ test("on a computer it says to open it on a phone", async ({ page, stash }) => {
   await page.goto(`${stash.url}/vr`);
   await expect(page.getByRole("heading", { name: "Open this on your phone" })).toBeVisible();
   await expect(page.getByText(`${stash.url}/vr`, { exact: true })).toBeVisible();
+  // That address is only for this computer
+  const code = page.getByRole("img", { name: "QR code" });
+  await expect(code).toHaveCount(0);
+
+  const elsewhere = "http://stash.test";
+  await page.route(`${elsewhere}/**`, async (route) => {
+    // Stash goes by the host for the addresses of plugins
+    const headers = { ...route.request().headers(), host: new URL(elsewhere).host };
+    const response = await route.fetch({ url: route.request().url().replace(elsewhere, stash.url), headers });
+    await route.fulfill({ response });
+  });
+  await page.goto(`${elsewhere}/vr`);
+  await expect(code).toBeVisible();
   await picture(page, "computer");
+  const { data, width, height } = PNG.sync.read(await code.screenshot());
+  expect(jsQR(new Uint8ClampedArray(data), width, height)?.data).toBe(`${elsewhere}/vr`);
   await expect(cover(page)).toHaveCount(0);
   await expect(page.locator(".video-js")).toHaveCount(0);
   expect(pathOf(page)).toBe("/vr");

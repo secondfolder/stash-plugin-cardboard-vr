@@ -35,6 +35,7 @@ const TESTS_FOR: Record<string, string[]> = {
   "platform.ts": ["render/modes", "stash/plugin", "stash/vr-page", "stash/on-computer"],
   "plugin-api.ts": ["stash/vr-page"],
   "previews.ts": ["render/timeline"],
+  "qr-code.ts": ["stash/vr-page"],
   "quaternion.ts": ["render/head", "render/menu"],
   "queue.ts": ["render/lists", "stash/plugin"],
   "resume.ts": ["stash/plugin", "stash/vr-page"],
