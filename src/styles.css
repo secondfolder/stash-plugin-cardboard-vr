@@ -57,17 +57,18 @@
 }
 
 .cardboard-vr-on body,
-.cardboard-vr-on
-  body
-  *:not(
-    canvas,
-    video,
-    .cardboard-vr-message,
-    .cardboard-vr-back,
-    .vjs-modal-dialog:not(.vjs-hidden),
-    .vjs-modal-dialog:not(.vjs-hidden) *
-  ) {
+.cardboard-vr-on body * {
   visibility: hidden !important;
+}
+
+/* They'd be hidden along with what they're in */
+.cardboard-vr-on body canvas,
+.cardboard-vr-on body video,
+.cardboard-vr-on body .cardboard-vr-message,
+.cardboard-vr-on body .cardboard-vr-back,
+.cardboard-vr-on body .vjs-modal-dialog:not(.vjs-hidden),
+.cardboard-vr-on body .vjs-modal-dialog:not(.vjs-hidden) * {
+  visibility: visible !important;
 }
 
 .cardboard-vr-on .top-nav {
