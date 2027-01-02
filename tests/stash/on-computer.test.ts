@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { isAndroid, picture } from "../render/fixtures.ts";
+import { installPageClock } from "../render/page-clock.ts";
 import { expect, findPlayer, test } from "./fixtures.ts";
 
 test.use({ file: "on-computer" });
@@ -36,6 +37,7 @@ async function startIt(page: Page): Promise<void> {
 test("only test builds can be opened on a computer anyway", async ({ page, stash }) => {
   if (isAndroid(page)) return;
   let version = "1.1.0";
+  await page.addInitScript(installPageClock);
   await beComputer(page, () => version);
   const open = page.getByRole("button", { name: "The phone's screen" });
   const answered = page.waitForResponse(
@@ -63,7 +65,11 @@ test("only test builds can be opened on a computer anyway", async ({ page, stash
   await page.mouse.down();
   await page.mouse.move(200, 200, { steps: 5 });
   await page.mouse.up();
-  await expect.poll(async () => Math.abs((await facing()) - before)).toBeGreaterThan(0.1);
+  const turned = async () => Math.abs((await facing()) - before);
+  await expect.poll(turned).toBeGreaterThan(0.1);
+  // A phone is recentred once it's settled in the headset, which would undo that
+  await page.evaluate(() => window.pageClock.passTime(1500));
+  expect(await turned()).toBeGreaterThan(0.1);
 
   // As the Escape key does. Left like that, the next test's page would be hidden behind it
   await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);

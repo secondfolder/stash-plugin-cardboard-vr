@@ -748,7 +748,8 @@ export class PlayerSession {
   private recentreAsItSettles(): () => void {
     this.centred = false;
     this.turned.start();
-    this.recentreIn(SETTLE_AFTER_ENTERING_MS);
+    // A mouse has nothing to settle, and the viewer may already have looked around with it
+    if (!this.mouse) this.recentreIn(SETTLE_AFTER_ENTERING_MS);
     return () => {
       clearTimeout(this.recentring);
       this.turned.stop();
