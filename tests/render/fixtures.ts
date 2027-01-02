@@ -458,8 +458,17 @@ export class CardboardPage {
   async tapTile(eye: "left" | "right", menu: MenuPage, label: string, status: Partial<Status> = {}): Promise<void> {
     const [right, up] = this.placeOf(menu, label, status);
     const place = await this.page.evaluate(
-      ({ right, up, side }) => {
+      ({ right, up, side, flat }) => {
         const { device, viewer, distortion } = window.player.vr().vrDisplay.deviceInfo_;
+        // Each eye sees it a little to the other side, and more so the nearer it is
+        type Part = { visible: boolean; renderOrder: number; position: { x: number; y: number; z: number } };
+        const { scene } = window.player.vr() as unknown as { scene: { traverse(look: (part: Part) => void): void } };
+        let away = 1;
+        scene.traverse(({ visible, renderOrder, position: { x, y, z } }) => {
+          if (renderOrder === 10 && visible) away = Math.hypot(x, y, z);
+        });
+        const aside = (side * viewer.interLensDistance) / 2 / away;
+        right -= flat ? aside : aside * Math.hypot(1, right);
         const seen = Math.hypot(right, up);
         // In metres on the screen, from the middle of the eye's lens
         const scale = (distortion.distortInverse(seen) / seen) * viewer.screenLensDistance;
@@ -467,7 +476,7 @@ export class CardboardPage {
         const y = device.heightMeters - (viewer.baselineLensDistance - device.bevelMeters) - up * scale;
         return [x / device.widthMeters, y / device.heightMeters] as const;
       },
-      { right, up, side: eye === "left" ? -1 : 1 },
+      { right, up, side: eye === "left" ? -1 : 1, flat: !!sizeOf(menu).flat },
     );
     await this.tap(...place);
   }

@@ -1,7 +1,9 @@
 import { USUAL } from "./depth.ts";
-import { aboutX, aboutZ, DEGREES, forward, inverse, multiply, type Quaternion } from "./quaternion.ts";
+import { aboutX, aboutY, aboutZ, DEGREES, forward, inverse, multiply, type Quaternion } from "./quaternion.ts";
 import type { ThreeParts } from "./three-parts.ts";
 import type { Mesh, Vr } from "./vr-internals.ts";
+
+type Direction = { x: number; y: number; z: number /** How much of it is straight at the panel */; ahead: number };
 
 /** What its shape is made for, in metres. It's made bigger or smaller for others, to look the same size */
 const DISTANCE = 1;
@@ -133,7 +135,7 @@ export class Panel {
   }
 
   /** Which way the camera's looking, from facing its middle, and how much of that is straight at the panel */
-  private towards(camera: Quaternion): { x: number; y: number; z: number; ahead: number } {
+  private towards(camera: Quaternion): Direction {
     const [x, y, z] = forward(multiply(inverse(this.facing), camera));
     return { x, y, z, ahead: this.flat ? -z : Math.hypot(x, z) };
   }
@@ -144,12 +146,32 @@ export class Panel {
     return z > 0 ? undefined : Math.atan2(y, ahead) / DEGREES;
   }
 
-  /** Where on it the camera is looking, which may be off its edges. Undefined if it's looking away from it */
-  lookedAt(camera: Quaternion): { x: number; y: number } | undefined {
-    const { x, y, z, ahead } = this.towards(camera);
-    if (z > 0 || ahead < 0.2) return undefined;
+  /**
+   * Where on it the camera is looking, which may be off its edges. Undefined if it's looking away from it
+   *
+   * @param eye For where it is in one eye's picture, as each sees something near in another place: how far that eye is to
+   *   the right of the middle of the head, in metres, and which way the head's facing
+   */
+  lookedAt(camera: Quaternion, eye?: { right: number; head: Quaternion }): { x: number; y: number } | undefined {
+    const toward = this.towards(camera);
+    if (toward.z > 0 || toward.ahead < 0.2) return undefined;
+    const { x, y, z, ahead } = eye ? this.fromEye(toward, eye) : toward;
     const reach = DISTANCE / this.scale;
     const across = this.flat ? x / ahead : Math.atan2(x, -z);
     return { x: this.width / 2 + across * reach, y: this.height / 2 - (y / ahead) * reach };
+  }
+
+  /** Which way it is from between the eyes to what's that way from one of them */
+  private fromEye({ x, y, z }: Direction, { right, head }: { right: number; head: Quaternion }): Direction {
+    const aside = forward(multiply(multiply(inverse(this.facing), head), aboutY(-Math.PI / 2)));
+    const [ex, ey, ez] = aside.map((part) => (part * right) / this.distance) as [number, number, number];
+    // How far along it gets to the panel, which is 1 away all around, or only straight ahead if it's flat
+    const across = x * x + z * z;
+    const along = ex * x + ez * z;
+    const reach = this.flat
+      ? (-1 - ez) / z
+      : (Math.sqrt(Math.max(0, along * along - across * (ex * ex + ez * ez - 1))) - along) / across;
+    const at = { x: ex + reach * x, y: ey + reach * y, z: ez + reach * z };
+    return { ...at, ahead: this.flat ? -at.z : Math.hypot(at.x, at.z) };
   }
 }

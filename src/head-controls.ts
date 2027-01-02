@@ -99,6 +99,8 @@ const NOTE_MS = 1000;
 const BACK_MS = 120;
 const NEEDS_TAP = "Tap the screen to play";
 /** What's chosen from the menu may take some reading, such as markers' names */
+/** Which way from straight ahead it was, and in which eye's picture: the left's, the right's, or neither */
+type Tapped = { toward: Quaternion; eye: -1 | 1 | 0 };
 const RESULT_MS = 3000;
 /** These say what's just been done in their middle, where the title is, as a note would be over their buttons */
 const SAYS_ITSELF: (Page | undefined)[] = ["main", "more", "display", "timeline", "skipped", "kept", "stuck"];
@@ -188,7 +190,7 @@ export class HeadControls {
   /** Which side of ahead that was. Below 0 is right */
   private windSide?: number;
   /** Where the screen's been tapped, as a turn from where the camera faces. It's for the next frame */
-  private tapped?: Quaternion;
+  private tapped?: Tapped;
   private readonly view = new StillView();
   private readonly depth = new MenuDepth();
   private note?: Note & { until: number };
@@ -274,11 +276,11 @@ export class HeadControls {
   }
 
   /** The screen's been tapped. Opens the menu, or chooses what's there */
-  tap(toward: Quaternion): void {
+  tap(toward: Quaternion, eye: Tapped["eye"] = 0): void {
     const { player } = this.actions;
     // Now, as it has to be during the tap. The viewer's been asked for one, so it's for nothing else
     if (needsTap(player)) return play(player);
-    if (this.panels) this.tapped = toward;
+    if (this.panels) this.tapped = { toward, eye };
   }
 
   close(): void {
@@ -346,7 +348,7 @@ export class HeadControls {
     if (this.page === "wind") this.wind(head, now);
     if (this.recentring) this.recentre(this.recentring, head, toCamera, now, !!tapped);
     else if (tapped && !this.page) this.open("main", head, camera);
-    else if (this.page) this.look(camera, now, tapped && multiply(camera, tapped));
+    else if (this.page) this.look(camera, now, tapped);
     this.gamepad.frame(now);
     this.showNote(camera, now);
     const { player } = this.actions;
@@ -623,8 +625,7 @@ export class HeadControls {
     return count ? undefined : "No videos match the filters";
   }
 
-  /** @param tapped Which way the camera would face to look at what's been tapped */
-  private look(camera: Quaternion, now: number, tapped?: Quaternion): void {
+  private look(camera: Quaternion, now: number, tapped?: Tapped): void {
     const { panels, page } = this;
     if (!panels || !page) return;
     const { player } = this.actions;
@@ -693,7 +694,11 @@ export class HeadControls {
     const status = page === "timeline" && said ? { words: said, isIssue: false } : waitStatus;
     // Those over the video have no title or other place for it
     const middle = (isAside(page) && !isAbove ? waits : undefined) ?? said ?? fitted ?? title;
-    if (tapped) return this.choose(panels.menu.lookedAt(tapped), tiles, aimedAt, camera);
+    if (tapped) {
+      const right = (tapped.eye * this.showing.fit().lensesMm) / 2000;
+      const on = panels.menu.lookedAt(multiply(camera, tapped.toward), { right, head: camera });
+      return this.choose(on, tiles, aimedAt, camera);
+    }
     const aim = at && hasTimeline(page) ? this.aimAt(at.x, at.y) : undefined;
     const part = aim?.part;
     if (isAside(page)) {

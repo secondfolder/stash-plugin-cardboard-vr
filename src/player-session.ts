@@ -125,7 +125,8 @@ export class PlayerSession {
       const info = this.display?.deviceInfo_;
       const facing = oneEye ? throughOneEye(info, at) : throughLens(info, at.x / at.width, at.y / at.height);
       // Failing that, whatever's being looked at
-      this.headControls.tap(facing ?? [0, 0, 0, 1]);
+      if (!facing) return this.headControls.tap([0, 0, 0, 1]);
+      this.headControls.tap(facing, oneEye || at.x < at.width / 2 ? -1 : 1);
     },
   );
   private recentring?: ReturnType<typeof setTimeout>;

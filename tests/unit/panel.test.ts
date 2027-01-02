@@ -60,3 +60,37 @@ describe("a flat panel", () => {
     expect(hung.distanceAt(aside)).toBeGreaterThan(hung.distanceAt([0, 0, 0, 1]));
   });
 });
+
+describe.each([false, true])("what one eye sees of it, if it's flat: %s", (flat) => {
+  // Where the eye is, and where that spot on the panel is, from the middle of the head
+  const spot = (x: number, y: number, distance: number, turned: number) => {
+    const reach = 1000 / (80 * DEGREES);
+    const [across, up] = [(x - 500) / reach, (250 - y) / reach];
+    const angle = across - turned;
+    if (!flat) return [Math.sin(angle) * distance, up * distance, -Math.cos(angle) * distance] as const;
+    const [cos, sin] = [Math.cos(turned), Math.sin(turned)];
+    return [(across * cos - sin) * distance, up * distance, (-cos - across * sin) * distance] as const;
+  };
+  it.each([0.15, 0.5, 1.5])("knows where that is at %f m away", (distance) => {
+    const hung = panel(flat);
+    hung.distance = distance;
+    for (const turned of [0, 15 * DEGREES]) {
+      for (const right of [-0.032, 0.032]) {
+        for (const [x, y] of [
+          [500, 250],
+          [300, 400],
+          [700, 100],
+        ] as const) {
+          const [px, py, pz] = spot(x, y, distance, turned);
+          const aside = px - right;
+          const toward = multiply(aboutY(-Math.atan2(aside, -pz)), aboutX(Math.atan2(py, Math.hypot(aside, pz))));
+          // All as the head has it, which is turned to the right
+          const head = aboutY(-turned);
+          const at = hung.lookedAt(multiply(head, toward), { right, head });
+          expect(at?.x).toBeCloseTo(x, 3);
+          expect(at?.y).toBeCloseTo(y, 3);
+        }
+      }
+    }
+  });
+});

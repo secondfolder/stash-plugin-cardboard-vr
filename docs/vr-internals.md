@@ -138,7 +138,7 @@ No real Android phone has been tried. This is from reading the libraries, and fr
 - **Which way the phone's turned** comes from gravity, `accelerationIncludingGravity`, which on iPhones points towards the ground and not away from it as the standard says.
 - **The display's arrow** goes by where on the page a tap is, so taps are moved to where they'd be on a page that had turned. Its arrow can be under the status bar, and the plugin then adds its own.
 - **The VR library's controls cancel touches** on the picture, which stops the click that would follow, and clicks by a mouse pause the video. So `ScreenTaps` goes by the touches themselves, and makes the clicks that the display needs.
-- **What's been tapped** is worked out by undoing the lens correction (`throughLens`), as the picture on the screen is bent for the lenses.
+- **What's been tapped** is worked out by undoing the lens correction (`throughLens`), as the picture on the screen is bent for the lenses. That's from one eye, and the menu is only put in the same place for both if it's far away. So it's then followed from that eye to the menu (`Panel.lookedAt`). In a 3D video the menu can be 15 cm away, and it'd be 12° out otherwise.
 
 ## Non-VR videos, and what's drawn over the video
 
