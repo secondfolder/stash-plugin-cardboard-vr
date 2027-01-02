@@ -2,7 +2,6 @@ import { Panel } from "./panel.ts";
 import { DEGREES, type Quaternion } from "./quaternion.ts";
 import type { ThreeParts } from "./three-parts.ts";
 import type { Vr } from "./vr-internals.ts";
-import { isLoading } from "./waiting.ts";
 
 /** Most of the time it's loaded before this, and it'd only be a flash */
 const AFTER_MS = 1500;
@@ -39,8 +38,8 @@ export class Spinner {
    *
    * @param hidden Whether there's something else there
    */
-  frame(video: HTMLVideoElement | null, hidden: boolean, camera: Quaternion, distance: number, now: number): void {
-    if (video && isLoading(video)) this.since ??= now;
+  frame(isLoading: boolean, hidden: boolean, camera: Quaternion, distance: number, now: number): void {
+    if (isLoading) this.since ??= now;
     else this.since = undefined;
     this.slow = this.since !== undefined && now - this.since > AFTER_MS;
     this.panel.visible = !hidden && this.slow;

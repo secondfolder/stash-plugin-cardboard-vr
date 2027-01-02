@@ -1,4 +1,5 @@
 import { clock } from "./menu.ts";
+import type { TooSlow } from "./video-actions.ts";
 
 /** Any sooner, and there's nothing to say but that it's loading */
 const LONG_MS = 6000;
@@ -10,10 +11,14 @@ const TELLING_MS = 4000;
 const ARRIVING = 4;
 /** What's loaded to get to a place can start this much before it, in seconds, at the keyframe it's decoded from */
 const LEADS_UP_S = 15;
+/** What's being converted can stop for this long without the browser saying so. See docs/vr-internals.md */
+const HELD_MS = 2500;
+/** With no frames for this long there's no telling whether it went on meanwhile */
+const GAP_MS = 1000;
 /** This close to the start, in seconds, going there instead is no help */
 const START_S = 1;
 
-export const isLoading = (video: HTMLVideoElement): boolean =>
+const isLoading = (video: HTMLVideoElement): boolean =>
   !video.error &&
   (video.seeking || (!video.paused && !video.ended && video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA));
 
@@ -37,6 +42,13 @@ export class Waiting {
   private isConverted = false;
   /** Whether it's getting there that's slow, and not the connection. See docs/vr-internals.md */
   isSlowSeek = false;
+  /** Set while it's playing, but the server can't convert it fast enough for that to be any good */
+  tooSlow?: TooSlow;
+  /** Whether it ought to be playing, but has got no further for a while */
+  isHeld = false;
+  private moved = { time: 0, at: 0 };
+  private last = 0;
+  isLoading = false;
   private video?: HTMLVideoElement | null;
   /** How many times more of the video has arrived during this wait */
   private arrived = 0;
@@ -54,7 +66,9 @@ export class Waiting {
       this.video = video;
       this.since = undefined;
     }
-    if (!video || !isLoading(video)) {
+    this.isHeld = !!video && isConverted && this.hasStopped(video, now);
+    this.isLoading = !!video && (isLoading(video) || this.isHeld);
+    if (!video || !this.isLoading) {
       this.since = undefined;
       this.ms = 0;
       this.isSlowSeek = false;
@@ -62,16 +76,25 @@ export class Waiting {
     }
     // Going somewhere else is another wait, and so is having it converted
     if (this.since === undefined || isConverted !== this.isConverted || Math.abs(place - this.place) > START_S) {
-      this.since = now;
+      this.since = this.isHeld ? this.moved.at : now;
       this.place = place;
       this.isConverted = isConverted;
       this.arrived = 0;
       this.isSlowSeek = false;
     }
     this.ms = now - this.since;
-    this.isSeeking = video.seeking;
+    // What's converted from there on has its own times, from 0
+    this.isSeeking = video.seeking || (isConverted && !video.currentTime);
     // It stays so, as it can have loaded all there is by the time it gets there
     if (video.seeking && !isConverted && this.ms >= TELLING_MS) this.isSlowSeek ||= this.seemsSlowSeek(video);
+  }
+
+  private hasStopped(video: HTMLVideoElement, now: number): boolean {
+    const isMeantTo = !video.paused && !video.ended && !video.seeking && !video.error;
+    const isGap = now - this.last > GAP_MS;
+    this.last = now;
+    if (!isMeantTo || isGap || video.currentTime !== this.moved.time) this.moved = { time: video.currentTime, at: now };
+    return now - this.moved.at >= HELD_MS;
   }
 
   /** Either it has what it needs and still isn't there, or more keeps arriving and none of it's for there */
@@ -81,17 +104,21 @@ export class Waiting {
 
   /** Whether there's more to say than that it's loading */
   get isLong(): boolean {
-    return this.ms >= LONG_MS || this.isSlowSeek;
+    return this.ms >= LONG_MS || this.isSlowSeek || this.isHeld || !!this.tooSlow;
   }
 
   /** Whether to offer playing from the start. That's sooner if that's sure to be quicker */
   get isStuck(): boolean {
-    return this.place > START_S && (this.isSlowSeek || this.ms >= STUCK_MS);
+    return this.tooSlow === "play the original" || (this.place > START_S && (this.isSlowSeek || this.ms >= STUCK_MS));
   }
 
   get words(): string {
+    if (this.tooSlow === "lower the quality") return "Your server can't keep up. Try a lower quality in Stash's menu";
+    if (this.tooSlow) return "Your server can't convert this video fast enough to play it";
     if (!this.isLong) return "Loading...";
     const soFar = `(${howLong(this.ms)} so far)`;
+    if (this.isConverted && !this.isSeeking) return `Waiting for your server to convert more of the video ${soFar}`;
+    if (this.isConverted) return `Your server is converting the video from ${clock(this.place)} ${soFar}`;
     if (!this.isSeeking || this.place <= START_S) return `Still waiting for the video ${soFar}`;
     const place = clock(this.place);
     return this.isSlowSeek

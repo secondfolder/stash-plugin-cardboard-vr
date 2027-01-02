@@ -41,6 +41,20 @@ describe("Waiting", () => {
     expect(waited(8000, { seeking: true }).words).toBe("Still waiting for the video (8 s so far)");
   });
 
+  it("says so at once if the server's too slow, though the browser doesn't seem to be waiting", () => {
+    const waiting = waited(100, { readyState: 4, currentTime: 540 });
+    expect([waiting.isLong, waiting.isStuck]).toEqual([false, false]);
+    waiting.tooSlow = "play the original";
+    expect([waiting.isLong, waiting.isStuck]).toEqual([true, true]);
+    expect(waiting.words).toBe("Your server can't convert this video fast enough to play it");
+    // There's no use in the start if that has to be converted too
+    waiting.tooSlow = "nothing";
+    expect([waiting.isLong, waiting.isStuck]).toEqual([true, false]);
+    waiting.tooSlow = "lower the quality";
+    expect(waiting.isStuck).toBe(false);
+    expect(waiting.words).toBe("Your server can't keep up. Try a lower quality in Stash's menu");
+  });
+
   it("offers the start after a while, unless that's where it is", () => {
     expect(waited(13_000, seeking).isStuck).toBe(true);
     expect(waited(11_000, seeking).isStuck).toBe(false);
@@ -80,6 +94,38 @@ describe("Waiting", () => {
     expect([waiting.isSlowSeek, waiting.isStuck]).toEqual([false, false]);
     waiting.frame(video, 13_000, 540, true);
     expect(waiting.isStuck).toBe(true);
+  });
+
+  it("says it's the server that's being waited for, once it's being converted", () => {
+    const waiting = new Waiting();
+    const video = asVideo({ seeking: false });
+    for (const now of [0, 8000]) waiting.frame(video, now, 540, true);
+    expect(waiting.words).toBe("Your server is converting the video from 9:00 (8 s so far)");
+    Object.assign(video, { currentTime: 20 });
+    for (const now of [9000, 16_000]) waiting.frame(video, now, 560, true);
+    expect(waiting.words).toBe("Waiting for your server to convert more of the video (7 s so far)");
+  });
+
+  it("notices that what's being converted has stopped, though the browser says it's ready", () => {
+    const waiting = new Waiting();
+    const play = (video: HTMLVideoElement, from: number, ms: number, isConverted = true) => {
+      for (let now = from; now <= from + ms; now += 500) waiting.frame(video, now, 560, isConverted);
+      return waiting.isHeld;
+    };
+    const ready = { readyState: 4, currentTime: 20 };
+    const video = asVideo(ready);
+    expect(play(video, 0, 2000)).toBe(false);
+    expect(play(video, 2500, 1000)).toBe(true);
+    expect([waiting.isLoading, waiting.isLong, waiting.isStuck]).toEqual([true, true, false]);
+    expect(waiting.words).toBe("Waiting for your server to convert more of the video (3 s so far)");
+    Object.assign(video, { currentTime: 20.1 });
+    expect(play(video, 4000, 0)).toBe(false);
+    // Nor is it if it's paused, isn't being converted, or nothing was drawn meanwhile
+    expect(play(asVideo({ ...ready, paused: true }), 5000, 5000)).toBe(false);
+    expect(play(asVideo(ready), 10_500, 5000, false)).toBe(false);
+    waiting.frame(video, 20_000, 560, true);
+    waiting.frame(video, 30_000, 560, true);
+    expect(waiting.isHeld).toBe(false);
   });
 
   it("starts again once it's being converted", () => {

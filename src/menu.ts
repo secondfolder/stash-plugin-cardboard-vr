@@ -165,6 +165,8 @@ const DEGREES_WIDE = 78;
 /** Below the tiles, for the timeline and the close button. There's as much above them, as the menu opens on its middle */
 const EDGE = 232;
 export const GAP = 16;
+/** Where the first row of tiles starts. What the video's waiting for goes just above it */
+export const TILES_TOP = EDGE + GAP;
 const TILE_WIDTH = 236;
 const TILE_HEIGHT = 190;
 /** Between the rows, where nothing happens, so there's room for the time or a title. It's what's looked at as the menu opens */
@@ -177,7 +179,7 @@ export const MIDDLE: Box = {
 export const TIMELINE: Box = { x: (WIDTH - 860) / 2, y: HEIGHT - 202, width: 860, height: 28 };
 /** What's said when it's stuck is where notes are, so the video shows above it, and the button's below that */
 export const STUCK_WORDS_Y = 680;
-const STUCK_START: Box = { x: WIDTH / 2 - 270, y: 780, width: 540, height: 110 };
+const STUCK_START = { x: WIDTH / 2 - 270, width: 540, height: 110 };
 /** One above the other, if there are two */
 const STUCK_CHOICE = { x: WIDTH / 2 - 350, width: 700, height: 92 };
 /** The timeline is easier to look at than its line is high */
@@ -245,7 +247,7 @@ const BACK_TO: Partial<Record<Page, Page>> = {
   filter: "browse",
 };
 
-/** "timeline" has nothing else, so the video can be seen while going through it */
+/** "timeline" has nothing else unless it's stuck, so the video can be seen while going through it */
 export const hasTimeline = (page: Page): boolean => page === "main" || page === "timeline" || isAfterSkip(page);
 
 /** The timeline that's there by itself after skipping */
@@ -589,23 +591,28 @@ function choicesFor(page: Page, status: Status): Tile[] {
     );
   }
   if (isKinds(page)) return kindTiles(page, screening ?? "180 LR", status.detected);
-  if (page === "stuck") {
-    const start = { label: "Play from the start", icon: "reset", action: { do: "restart" }, leaves: true } as const;
-    if (!status.canKeepPlace) return [{ ...STUCK_START, ...start }];
-    const keep = {
-      label: "Keep my place, lower quality",
-      icon: "play",
-      action: { do: "keepPlace" },
-      leaves: true,
-    } as const;
-    return [
-      { ...STUCK_CHOICE, y: 772, ...start },
-      { ...STUCK_CHOICE, y: 878, ...keep },
-    ];
-  }
-  if (page === "timeline" || isAfterSkip(page)) return [];
+  if (page === "stuck") return waysOn(status, 772);
+  // At the top, as what's looked at on the timeline shows just above that
+  if (page === "timeline" || page === "kept") return status.stuck ? waysOn(status, TILES_TOP) : [];
+  if (page === "skipped") return [];
   const done = { x: WIDTH / 2 - 180, y: HEIGHT - EDGE - GAP - 130, width: 360, height: 130 };
   return [{ ...done, label: "Done", action: { do: "close" } }];
+}
+
+/** What can be done about a video that's stuck */
+function waysOn(status: Status, y: number): Tile[] {
+  const start = { label: "Play from the start", icon: "reset", action: { do: "restart" }, leaves: true } as const;
+  if (!status.canKeepPlace) return [{ ...STUCK_START, y: y + 8, ...start }];
+  const keep = {
+    label: "Keep my place, lower quality",
+    icon: "play",
+    action: { do: "keepPlace" },
+    leaves: true,
+  } as const;
+  return [
+    { ...STUCK_CHOICE, y, ...start },
+    { ...STUCK_CHOICE, y: y + 106, ...keep },
+  ];
 }
 
 export const contains = (box: Box, x: number, y: number) =>

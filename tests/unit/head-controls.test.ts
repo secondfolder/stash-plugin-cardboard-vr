@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { drawMenu, drawNote } from "../../src/draw.ts";
 import { HeadControls } from "../../src/head-controls.ts";
-import { type Status, tilesFor } from "../../src/menu.ts";
+import { type Status, TIMELINE, tilesFor } from "../../src/menu.ts";
 import { aboutX, aboutY, DEGREES, multiply, type Quaternion } from "../../src/quaternion.ts";
 import { VideoActions } from "../../src/video-actions.ts";
 import type { Player, Vr } from "../../src/vr-internals.ts";
@@ -328,6 +328,7 @@ describe("while it takes long to get to a part of the video", () => {
     const keepPlace = vi.spyOn(all.actions, "keepPlace").mockImplementation(() => {
       vi.spyOn(all.actions, "isConverted", "get").mockReturnValue(true);
       vi.spyOn(all.actions, "lighter", "get").mockReturnValue(undefined);
+      return "1080p";
     });
     Object.assign(gaze, { x: 0, y: 0 });
     return { ...all, keepPlace };
@@ -340,7 +341,7 @@ describe("while it takes long to get to a part of the video", () => {
     expect(keepPlace).not.toHaveBeenCalled();
     look(AHEAD, 200);
     expect(keepPlace).toHaveBeenCalledTimes(1);
-    expect(said()).toBe("Lowering the quality to get to 9:00 sooner");
+    expect(said()).toBe("Lowering the quality to 1080p to get to 9:00 sooner");
   });
 
   it("asks first if it might not be", () => {
@@ -356,6 +357,39 @@ describe("while it takes long to get to a part of the video", () => {
     controls.tap(AHEAD);
     look(AHEAD);
     expect(keepPlace).toHaveBeenCalledTimes(1);
+  });
+
+  it("says so and offers the same once a place on the timeline's been chosen", () => {
+    const { look, keepPlace, controls, video } = stuckWith(false);
+    const buffered = { length: 1, start: () => 0, end: () => 36_000 };
+    Object.assign(video, { seeking: false, readyState: 4, buffered });
+    Object.assign(gaze, { x: TIMELINE.x + TIMELINE.width / 2, y: TIMELINE.y + TIMELINE.height / 2 });
+    controls.tap(AHEAD);
+    look(AHEAD);
+    controls.tap(AHEAD);
+    look(AHEAD);
+    Object.assign(video, { seeking: true, readyState: 1 });
+    // Where the buttons will be, which aren't chosen by having looked there already
+    const offered = tilesFor("timeline", { ...STATUS, stuck: true, canKeepPlace: true });
+    const button = offered.find(({ action }) => action.do === "keepPlace");
+    if (!button) throw new Error("There's no button for it");
+    Object.assign(gaze, { x: button.x + button.width / 2, y: button.y + button.height / 2 });
+    look(AHEAD, 6000);
+    const drawn = vi.mocked(drawMenu).mock.lastCall;
+    expect(drawn?.[1]).toBe("timeline");
+    expect(drawn?.[2]).toEqual(offered);
+    expect(drawn?.[10]).toEqual({ words: expect.stringMatching(/^Your browser is slow to get to/), isIssue: true });
+    expect(keepPlace).not.toHaveBeenCalled();
+    // By now
+    vi.spyOn(performance, "now").mockReturnValue(6100);
+    controls.tap(AHEAD);
+    look(AHEAD);
+    expect(keepPlace).toHaveBeenCalledTimes(1);
+    look(AHEAD);
+    expect(vi.mocked(drawMenu).mock.lastCall?.[10]).toMatchObject({
+      words: expect.stringMatching(/^Lowering the quality/),
+      isIssue: false,
+    });
   });
 });
 

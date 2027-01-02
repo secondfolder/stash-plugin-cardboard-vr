@@ -101,9 +101,9 @@ const NEEDS_TAP = "Tap the screen to play";
 /** What's chosen from the menu may take some reading, such as markers' names */
 const RESULT_MS = 3000;
 /** These say what's just been done in their middle, where the title is, as a note would be over their buttons */
-const SAYS_ITSELF: (Page | undefined)[] = ["main", "more", "display", "skipped", "kept", "stuck"];
+const SAYS_ITSELF: (Page | undefined)[] = ["main", "more", "display", "timeline", "skipped", "kept", "stuck"];
 /** These say above their buttons what the video's waiting for */
-const HAS_STATUS: (Page | undefined)[] = ["main", "more", "display"];
+const HAS_STATUS: (Page | undefined)[] = ["main", "more", "display", "timeline"];
 /** The rest are for changing what the video looks like or where it's up to, so that has to be seen */
 const DIMMED: (Page | undefined)[] = ["main", "more", "queue", "browse", "filter"];
 /** The timeline goes away by itself this long after skipping, unless it's looked at */
@@ -310,9 +310,15 @@ export class HeadControls {
     const isCovered = !!this.page && !isAside(this.page) && this.page !== "wind";
     this.waiting.frame(this.actions.video, now, this.actions.player.currentTime(), this.actions.isConverted);
     if (this.waiting.isSlowSeek && this.actions.lighter?.isQuick) this.keepPlace(now);
+    const lowered = this.actions.keepUp(now);
+    if (lowered) {
+      const words = `Your server can't keep up, so lowering the quality${lowered.size ? ` to ${lowered.size}` : ""}`;
+      this.say(words, now, undefined, undefined, RESULT_MS);
+    }
+    this.waiting.tooSlow = this.actions.tooSlow;
     // Or it'd go round the pointer
     const isChoosing = this.page === "stuck" && now - this.aimedAt < LOOKED_AT_MS;
-    this.panels.spinner.frame(this.actions.video, isCovered || isChoosing, camera, this.depth.now, now);
+    this.panels.spinner.frame(this.waiting.isLoading, isCovered || isChoosing, camera, this.depth.now, now);
     const found = flicks ? this.flicks.add(head, now) : undefined;
     const watching = !this.recentring && (!this.page || isAside(this.page));
     const glanced = isAside(this.page) && now - this.aimedAt < GLANCED_MS;
@@ -418,8 +424,14 @@ export class HeadControls {
   /** Has Stash convert the video from here on */
   private keepPlace(now: number): void {
     const place = clock(this.actions.player.currentTime());
-    this.actions.keepPlace();
-    this.say(`Lowering the quality to get to ${place} sooner`, now, undefined, undefined, RESULT_MS);
+    const size = this.actions.keepPlace();
+    this.say(
+      `Lowering the quality${size ? ` to ${size}` : ""} to get to ${place} sooner`,
+      now,
+      undefined,
+      undefined,
+      RESULT_MS,
+    );
   }
 
   /** Has the button for playing from the start over the video, for as long as it's stuck and there's nothing else there */
@@ -632,7 +644,9 @@ export class HeadControls {
     const list = isList(page) ? this.list(page, now) : undefined;
     const { isStuck } = this.waiting;
     // Whoever's staring at the one that was there didn't choose the one that's taking its place
-    const swapped = isStuck !== this.offersStart && (this.staredAt === "wind" || this.staredAt === "restart");
+    const isOnlyTimeline = page === "timeline" || page === "kept";
+    const swapped =
+      isStuck !== this.offersStart && (isOnlyTimeline || this.staredAt === "wind" || this.staredAt === "restart");
     if (swapped) this.stareAfresh();
     this.offersStart = isStuck;
     const tiles = tilesFor(page, {
@@ -646,7 +660,7 @@ export class HeadControls {
       zoom: this.showing.zoom(),
       fit,
       stuck: isStuck,
-      canKeepPlace: page === "stuck" && this.waiting.isSlowSeek && !!this.actions.lighter,
+      canKeepPlace: (page === "stuck" || isOnlyTimeline) && this.waiting.isSlowSeek && !!this.actions.lighter,
       paused: player.paused(),
       playWaits: this.stare.waits && this.staredAt === "pause",
       muted: player.muted(),
@@ -670,17 +684,21 @@ export class HeadControls {
     const said = this.note && now <= this.note.until ? this.note.words : undefined;
     const fitted = fit && `Lenses ${fit.lensesMm} mm apart, picture ${fit.picturePercent}%`;
     const title = page === "browse" ? this.browseSays : isAside(page) ? undefined : this.actions.title;
-    const waits = needsTap(player) ? NEEDS_TAP : isSlow ? this.waiting.words : undefined;
+    const waits = needsTap(player) ? NEEDS_TAP : isSlow || this.waiting.isLong ? this.waiting.words : undefined;
     const isIssue = !needsTap(player) && this.waiting.isLong;
-    const status = waits && HAS_STATUS.includes(page) ? { words: waits, isIssue } : undefined;
+    // Above the buttons for it
+    const isAbove = HAS_STATUS.includes(page) || (page === "kept" && isStuck);
+    const waitStatus = waits && isAbove ? { words: waits, isIssue } : undefined;
+    // That page has no middle to say what's just been done in
+    const status = page === "timeline" && said ? { words: said, isIssue: false } : waitStatus;
     // Those over the video have no title or other place for it
-    const middle = (isAside(page) ? waits : undefined) ?? said ?? fitted ?? title;
+    const middle = (isAside(page) && !isAbove ? waits : undefined) ?? said ?? fitted ?? title;
     if (tapped) return this.choose(panels.menu.lookedAt(tapped), tiles, aimedAt, camera);
     const aim = at && hasTimeline(page) ? this.aimAt(at.x, at.y) : undefined;
     const part = aim?.part;
     if (isAside(page)) {
       if (aim || tile) this.aimedAt = now;
-      const inUse = page === "stuck" || this.jumped || now - this.aimedAt < LOOKED_AT_MS;
+      const inUse = page === "stuck" || isAbove || this.jumped || now - this.aimedAt < LOOKED_AT_MS;
       panels.menu.opacity = inUse ? 1 : ASIDE_OPACITY;
       const isLooking = angleBetween(this.head, this.skippedFrom) > LOOKING_FOR * DEGREES;
       if (isLooking && now - this.skippedAt > FLICK_OVER_MS) this.pointing = true;
@@ -855,6 +873,8 @@ export class HeadControls {
         this.closesOnPlay = true;
         return actions.playFromStart();
       case "keepPlace":
+        // As playing from the start does
+        this.closesOnPlay = true;
         return this.keepPlace(performance.now());
       case "mute":
         return actions.toggleMuted();

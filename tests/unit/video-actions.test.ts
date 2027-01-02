@@ -74,3 +74,86 @@ it("has Stash convert the video from the same place, and plays the original from
   expect(now).toEqual(original);
   expect([time, selector.selectedIndex]).toEqual([0, 0]);
 });
+
+/** A 3840 × 1920 video at 60 fps, that's being played in one of Stash's qualities */
+async function converting(sizes: string[], hasOriginal = true) {
+  const findScene = {
+    ...{ id: "1", title: "", paths: {}, scene_markers: [] },
+    files: [{ basename: "a.mp4", width: 3840, height: 1920, frame_rate: 60, video_codec: "hevc" }],
+  };
+  vi.stubGlobal("fetch", async () => ({ json: async () => ({ data: { findScene } }) }));
+  const kept = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => kept.get(key) ?? null,
+    setItem: (key: string, value: string) => void kept.set(key, value),
+  });
+  const as = (end: string) => ({ src: `http://x/scene/1/${end}`, offset: end !== "stream" });
+  const sources = [...(hasOriginal ? ["stream"] : []), ...sizes.map((size) => `stream.mp4?resolution=${size}`)].map(as);
+  let now = sources[0];
+  const loaded = { s: 0 };
+  const buffered = { length: 1, end: () => loaded.s };
+  const video = { currentSrc: "http://x/scene/1/stream", currentTime: 0, playbackRate: 1, buffered };
+  const listeners = new Map<string, () => void>();
+  const player = {
+    ...{ el: () => ({ querySelector: () => video }), usingPlugin: () => true, sourceSelector: () => ({ sources }) },
+    ...{ currentSource: () => now, currentTime: () => 540, one: () => {}, play: async () => {}, paused: () => false },
+    on: (event: string, listener: () => void) => void listeners.set(event, listener),
+    src: (stream: typeof now) => {
+      now = stream;
+    },
+  };
+  const actions = new VideoActions(player as unknown as Player);
+  await actions.prepare();
+  let at = 0;
+  /** @returns What it lowered the quality to */
+  const play = (speed: number, seconds = 13) => {
+    Object.assign(video, { currentTime: 0.1 });
+    loaded.s = 0;
+    const lowered: (string | undefined)[] = [];
+    for (let i = 0; i < seconds * 10; i++) {
+      at += 100;
+      video.currentTime += speed / 10;
+      loaded.s = video.currentTime;
+      const found = actions.keepUp(at);
+      if (found) lowered.push(found.size);
+    }
+    return lowered;
+  };
+  const choose = (size: string) => player.src(as(`stream.mp4?resolution=${size}`));
+  return { actions, play, choose, seek: () => listeners.get("seeking")?.(), size: () => now?.src.split("=")[1] };
+}
+
+it("lowers the quality if the server can't keep up, and then remembers what it managed", async () => {
+  const { actions, play, size } = await converting(["FULL_HD", "STANDARD_HD", "STANDARD"]);
+  expect(actions.keepPlace()).toBe("480p");
+  expect(play(1)).toEqual([]);
+  expect(actions.tooSlow).toBeUndefined();
+  expect(play(0.5)).toEqual([]);
+  expect([size(), actions.tooSlow]).toEqual(["STANDARD", "play the original"]);
+  // Now that it's known, it isn't offered again
+  actions.playFromStart();
+  expect(actions.lighter).toBeUndefined();
+});
+
+it("goes down to a size the server should manage", async () => {
+  const { actions, play, size } = await converting(["FULL_HD", "STANDARD"]);
+  vi.spyOn(actions, "lighter", "get").mockReturnValue({
+    ...{ stream: { src: "http://x/scene/1/stream.mp4?resolution=FULL_HD", offset: true }, isQuick: false },
+  });
+  actions.keepPlace();
+  expect(play(0.75)).toEqual(["480p"]);
+  expect([size(), actions.tooSlow]).toEqual(["STANDARD", undefined]);
+});
+
+it("leaves the quality to the viewer if they chose it, and says what would help", async () => {
+  const { actions, play, choose, seek, size } = await converting(["FULL_HD", "STANDARD"]);
+  choose("FULL_HD");
+  expect(play(0.75)).toEqual([]);
+  expect([size(), actions.tooSlow]).toEqual(["FULL_HD", "lower the quality"]);
+  seek();
+  expect(actions.tooSlow).toBeUndefined();
+
+  const other = await converting(["STANDARD"], false);
+  other.play(0.5);
+  expect(other.actions.tooSlow).toBe("nothing");
+});

@@ -16,6 +16,7 @@ import {
   type Page,
   REASONS,
   STUCK_WORDS_Y,
+  TILES_TOP,
   TIMELINE,
   type Tile,
   WIDTH,
@@ -427,7 +428,7 @@ export type VideoStatus = { words: string; isIssue: boolean };
 function drawStatus(context: CanvasRenderingContext2D, { words, isIssue }: VideoStatus, tiles: readonly Tile[]): void {
   const { size, line, room } = STATUS;
   const forIcon = isIssue ? 80 : 0;
-  const bottom = Math.min(...tiles.map((tile) => tile.y)) - GAP;
+  const bottom = Math.min(TILES_TOP, ...tiles.map((tile) => tile.y)) - GAP;
   context.font = `600 ${size}px ${FONT}`;
   // Some pages only have room for one line above their tiles
   const lines = bottom > 2 * line + 28 ? noteLines(context, words, room) : [words];

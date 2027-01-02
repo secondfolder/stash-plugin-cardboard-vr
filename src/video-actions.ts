@@ -1,14 +1,25 @@
-import { isConverted, isOriginal, lighterStream } from "./lighter-stream.ts";
+import { KeepingUp } from "./keeping-up.ts";
+import { isConverted, isOriginal, lighterStream, managedWith, sizeOf, slowerServerStream } from "./lighter-stream.ts";
 import { groupMarkers, type MarkerGroup, markerFrom } from "./markers.ts";
 import { play } from "./play.ts";
 import { Queue } from "./queue.ts";
 import { loadScene, loadSprites, type SceneInfo, type SpriteSheet, sceneOf } from "./scenes.ts";
+import { serverSpeed } from "./server-speed.ts";
 import { graphql } from "./settings.ts";
 import type { Player, Stream } from "./vr-internals.ts";
 
 /** Flicks closer together than this are shown added up */
 const SAME_SKIP_MS = 1500;
 const SKIP_MINUTES = 1;
+
+/** Which size and kind of stream it is, whatever part of the video it starts from */
+function sizeIn(src: string): string {
+  const { pathname, searchParams } = new URL(src, location.href);
+  return `${pathname} ${searchParams.get("resolution")}`;
+}
+
+/** What there is to do about a server that can't convert the video as fast as it plays */
+export type TooSlow = "lower the quality" | "play the original" | "nothing";
 
 /** What the head controls can do to the video. What's worth telling the viewer is returned */
 export class VideoActions {
@@ -24,7 +35,18 @@ export class VideoActions {
   hasMoved = false;
   private skipped = { minutes: 0, at: 0, direction: 1 };
 
-  constructor(readonly player: Player) {}
+  /** Which of Stash's streams this changed to, as the viewer may also have chosen one */
+  private changedTo?: Stream;
+  private readonly keepingUp = new KeepingUp();
+  /** Set while the server can't convert the video as fast as it plays */
+  tooSlow?: TooSlow;
+
+  constructor(readonly player: Player) {
+    player.on?.("seeking", () => {
+      this.keepingUp.startAfresh();
+      this.tooSlow = undefined;
+    });
+  }
 
   /** Loads what's needed about the scene that's playing */
   async prepare(): Promise<void> {
@@ -111,14 +133,62 @@ export class VideoActions {
   }
   /** What could be played instead, if the browser's slow to get to part of the video */
   get lighter(): ReturnType<typeof lighterStream> {
-    return this.isConverted ? undefined : lighterStream(this.streams, this.scene?.files[0]);
+    return this.isConverted ? undefined : lighterStream(this.streams, this.file, serverSpeed.managed);
+  }
+  private get file(): SceneInfo["files"][number] | undefined {
+    return this.scene?.files[0];
   }
 
-  /** Goes on from the same place, with Stash converting the video. The browser then has nothing to look for in it */
-  keepPlace(): void {
+  /**
+   * Goes on from the same place, with Stash converting the video. The browser then has nothing to look for in it
+   *
+   * @returns The size it's converted to, if that's known
+   */
+  keepPlace(): string | undefined {
     const { lighter } = this;
     this.hasMoved = true;
-    if (lighter) this.changeStream(lighter.stream, this.player.currentTime());
+    if (!lighter) return undefined;
+    this.changeStream(lighter.stream, this.player.currentTime());
+    return sizeOf(lighter.stream, this.file);
+  }
+
+  /**
+   * Call for every frame. Lowers the quality again if the server can't keep up with converting it. If it's the viewer
+   * who chose the quality, that's left to them
+   *
+   * @returns Whether it did, and the new size if that's known
+   */
+  keepUp(now: number): { size?: string } | undefined {
+    const { player, video, changedTo, file } = this;
+    const src = player.currentSource?.().src;
+    if (!video || !src || !isConverted({ src })) {
+      this.tooSlow = undefined;
+      return undefined;
+    }
+    const isSame = (one: Stream) => sizeIn(one.src) === sizeIn(src);
+    const isOurs = !!changedTo && isSame(changedTo);
+    const { buffered, currentTime: time } = video;
+    const found = this.keepingUp.frame(
+      {
+        ...{ src, time },
+        loaded: buffered.length ? buffered.end(buffered.length - 1) : 0,
+        rate: video.paused || video.ended || video.seeking ? 0 : video.playbackRate,
+      },
+      now,
+    );
+    if (!found) return undefined;
+    this.tooSlow = undefined;
+    if (!found.isSlow) return undefined;
+    const stream = isOurs ? changedTo : this.streams.find(isSame);
+    const slower = stream && slowerServerStream(this.streams, file, stream, found.speed);
+    if (isOurs && file) serverSpeed.remember(managedWith(changedTo, file, found.speed));
+    if (isOurs && slower) {
+      this.changeStream(slower, player.currentTime());
+      return { size: sizeOf(slower, file) };
+    }
+    if (slower) this.tooSlow = "lower the quality";
+    else this.tooSlow = this.streams.some(isOriginal) ? "play the original" : "nothing";
+    return undefined;
   }
 
   /**
@@ -127,6 +197,8 @@ export class VideoActions {
    */
   private changeStream(stream: Stream, time: number): void {
     const { player } = this;
+    this.changedTo = stream;
+    this.tooSlow = undefined;
     const selector = player.sourceSelector?.();
     if (selector?.sources) selector.selectedIndex = selector.sources.indexOf(stream);
     selector?.menu?.setSelectedSource?.(stream);

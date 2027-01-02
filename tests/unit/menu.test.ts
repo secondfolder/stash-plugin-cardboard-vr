@@ -302,6 +302,16 @@ describe("the menu", () => {
     expect(tilesFor("kept", STATUS).map(({ label }) => label)).toEqual(["Hide timeline"]);
   });
 
+  it("has what to do about a video that's stuck along with only the timeline", () => {
+    const labels = (page: Page, more: Partial<Status>) =>
+      tilesFor(page, { ...STATUS, ...more }).map(({ label }) => label);
+    expect(labels("timeline", {})).toEqual(["Back", "Close menu"]);
+    expect(labels("timeline", { stuck: true })).toEqual(["Play from the start", "Back", "Close menu"]);
+    const both = ["Play from the start", "Keep my place, lower quality"];
+    expect(labels("timeline", { stuck: true, canKeepPlace: true })).toEqual([...both, "Back", "Close menu"]);
+    expect(labels("kept", { stuck: true, canKeepPlace: true })).toEqual([...both, "Hide timeline"]);
+  });
+
   it("finds the place on the timeline", () => {
     const y = TIMELINE.y + 10;
     expect(timelineAt(TIMELINE.x + TIMELINE.width / 4, y)).toBeCloseTo(0.25);

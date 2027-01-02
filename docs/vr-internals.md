@@ -102,6 +102,9 @@ No real Android phone has been tried. This is from reading the libraries, and fr
   | AV1 4K, 24 fps           | 720p         | over 13 s    | not measured |
 
 - **The constants in `src/lighter-stream.ts`** come from those. At 1× it only just keeps up, so it has to leave some to spare. Anything else, or anything unknown, is asked about first.
+- **The original's size matters more than what it's converted to** for how soon it starts, and for a big one just reading it takes most of the server's time. So lowering the quality of those only helps so far. For smaller ones it makes a lot of difference to whether the server then keeps up.
+- **When the server can't keep up, the browser needn't say so.** In Firefox `readyState` stayed at 4 with nothing left in `buffered`. The sound and `currentTime` went on a little as each piece came, and nearly every picture was too late to be shown (22,065 of 22,310). So `KeepingUp` goes by how far it's got over 12 s, and `Waiting` by `currentTime` not having changed for 2.5 s.
+- **How fast it was** is taken from when it began playing, as starting can take longer than all the rest. That picks the next quality to try, and `src/server-speed.ts` keeps it for an hour as what the server manages in all, whatever the video. The plugin only changes a quality that it chose itself.
 - **Stash's own quality menu isn't used for the switch**, as it would have the video converted from the start, and then again from the right place. Setting `currentTime` on `loadstart` asks for the right place first. The menu is still told, so it shows what's playing.
 - **In Safari** Stash only offers HLS, which wasn't timed enough to count on, so it's always asked about.
 
