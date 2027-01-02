@@ -122,22 +122,24 @@ test("goes to the next and previous markers, and says what they are", { tag: "@o
       },
     }),
   );
-  await cardboard.page.evaluate(() => {
-    const video = document.querySelector("video") as HTMLVideoElement;
-    Object.defineProperty(video, "currentSrc", { value: `${location.origin}/scene/1/stream` });
-    let time = 600;
-    Object.assign(window.player, {
-      duration: () => 3600,
-      currentTime: (to?: number) => {
-        time = to ?? time;
-        return time;
-      },
-    });
-  });
+  await cardboard.untilAnswered("scene_markers", () =>
+    cardboard.page.evaluate(() => {
+      const video = document.querySelector("video") as HTMLVideoElement;
+      Object.defineProperty(video, "currentSrc", { value: `${location.origin}/scene/1/stream` });
+      let time = 600;
+      Object.assign(window.player, {
+        duration: () => 3600,
+        currentTime: (to?: number) => {
+          time = to ?? time;
+          return time;
+        },
+      });
+    }),
+  );
   const time = () => cardboard.page.evaluate(() => window.player.currentTime());
   await cardboard.wearHeadset();
   const has = { hasMarkers: true, nextMarker: true, previousMarker: true };
-  await cardboard.untilAnswered("scene_markers", () => cardboard.tap(0.3, 0.3));
+  await cardboard.tap(0.3, 0.3);
   await cardboard.picture("first");
   // There isn't one yet, so it's greyed out
   await cardboard.tapTile("left", "main", "Previous marker", has);
@@ -203,13 +205,15 @@ test("shows what's at each place on the timeline, and a marker's own picture if 
       },
     }),
   );
-  await page.evaluate(() => {
-    const video = document.querySelector("video") as HTMLVideoElement;
-    Object.defineProperty(video, "currentSrc", { value: `${location.origin}/scene/1/stream` });
-    Object.assign(window.player, { duration: () => 3600, currentTime: () => 600 });
-  });
+  await cardboard.untilAnswered("scene_markers", () =>
+    page.evaluate(() => {
+      const video = document.querySelector("video") as HTMLVideoElement;
+      Object.defineProperty(video, "currentSrc", { value: `${location.origin}/scene/1/stream` });
+      Object.assign(window.player, { duration: () => 3600, currentTime: () => 600 });
+    }),
+  );
   await cardboard.wearHeadset();
-  await cardboard.untilAnswered("scene_markers", () => cardboard.tap(0.3, 0.3));
+  await cardboard.tap(0.3, 0.3);
   /** How many of the left eye's pixels are this colour, out of a thousand */
   const shown = async (red: number, green: number, blue: number) => {
     const { data, width, height } = PNG.sync.read(await page.screenshot({ scale: "css" }));

@@ -1,5 +1,11 @@
 import { expect, it } from "vitest";
-import { isConverted, lighterStream, qualitiesOf, slowerServerStream } from "../../src/lighter-stream.ts";
+import {
+  isConverted,
+  lighterStream,
+  playableStream,
+  qualitiesOf,
+  slowerServerStream,
+} from "../../src/lighter-stream.ts";
 
 const SIZES = ["ORIGINAL", "FOUR_K", "FULL_HD", "STANDARD_HD", "STANDARD", "LOW"];
 const as = (kind: string, sizes = SIZES) =>
@@ -54,6 +60,18 @@ it("uses what Safari has, and nothing if there's nothing", () => {
   const { stream, isQuick } = lighterStream(safari, file("hevc", 2560, 1440, 30)) ?? {};
   expect([stream?.src, isQuick]).toEqual(["http://x/scene/1/stream.m3u8?resolution=FULL_HD", false]);
   expect(lighterStream(STREAMS.slice(0, 1), file("hevc", 1920, 1080, 30))).toBeUndefined();
+});
+
+it("has the video only moved to another type of file if that's all it needs, and otherwise converted", () => {
+  const size = (streams: typeof STREAMS, codec: string, width: number, height: number) =>
+    playableStream(streams, file(codec, width, height, 30))?.src.replace("http://x/scene/1/", "");
+  expect(size(STREAMS, "h264", 7680, 3840)).toBe("stream.mp4?resolution=ORIGINAL");
+  expect(size(STREAMS, "hevc", 2560, 1440)).toBe("stream.mp4?resolution=FULL_HD");
+  expect(size(STREAMS, "wmv3", 7680, 3840)).toBe("stream.mp4?resolution=STANDARD");
+  // Stash always converts for that
+  const safari = [{ src: "http://x/scene/1/stream" }, ...as("stream.m3u8")];
+  expect(size(safari, "h264", 7680, 3840)).toBe("stream.m3u8?resolution=STANDARD");
+  expect(size(STREAMS.slice(0, 1), "hevc", 1920, 1080)).toBeUndefined();
 });
 
 it("only takes what Stash makes for converted", () => {

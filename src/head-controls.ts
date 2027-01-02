@@ -123,6 +123,9 @@ const SAYS_ITSELF: (Page | undefined)[] = [
   "kept",
   "stuck",
 ];
+/** For saying what the quality's being changed to, if that's known */
+const upTo = (size: string | undefined): string => (size ? ` to ${size}` : "");
+
 /** These say above their buttons what the video's waiting for */
 const HAS_STATUS: (Page | undefined)[] = ["main", "more", "display", "quality", "rate", "timeline"];
 /** The rest are for changing what the video looks like or where it's up to, so that has to be seen */
@@ -350,10 +353,15 @@ export class HeadControls {
     const camera = toCamera(seen);
     const isCovered = !!this.page && !isAside(this.page) && this.page !== "wind";
     this.waiting.frame(this.actions.video, now, this.actions.player.currentTime(), this.actions.isConverted);
-    if (this.waiting.isSlowSeek && !this.actions.hasChosen && this.actions.lighter?.isQuick) this.keepPlace(now);
+    if (this.waiting.isBrowsers && !this.actions.hasChosen && this.actions.lighter?.isQuick) this.keepPlace(now);
+    const skipped = this.actions.skipUnplayable();
+    if (skipped) {
+      const words = `Your browser can't play this type of file, so your server is converting it${upTo(skipped.size)}`;
+      this.say(words, now, undefined, undefined, RESULT_MS);
+    }
     const lowered = this.actions.keepUp(now);
     if (lowered) {
-      const words = `Your server can't keep up, so lowering the quality${lowered.size ? ` to ${lowered.size}` : ""}`;
+      const words = `Your server can't keep up, so lowering the quality${upTo(lowered.size)}`;
       this.say(words, now, undefined, undefined, RESULT_MS);
     }
     this.waiting.tooSlow = this.actions.tooSlow;
@@ -518,14 +526,12 @@ export class HeadControls {
   /** Has Stash convert the video from here on */
   private keepPlace(now: number): void {
     const place = clock(this.actions.player.currentTime());
-    const size = this.actions.keepPlace();
-    this.say(
-      `Lowering the quality${size ? ` to ${size}` : ""} to get to ${place} sooner`,
-      now,
-      undefined,
-      undefined,
-      RESULT_MS,
-    );
+    const { hasNoPicture } = this.waiting;
+    const size = upTo(this.actions.keepPlace());
+    const words = hasNoPicture
+      ? `Lowering the quality${size}, as your browser can't show this part`
+      : `Lowering the quality${size} to get to ${place} sooner`;
+    this.say(words, now, undefined, undefined, RESULT_MS);
   }
 
   /** Has the button for playing from the start over the video, for as long as it's stuck and there's nothing else there */
@@ -776,7 +782,7 @@ export class HeadControls {
       fit,
       qualities,
       stuck: isStuck,
-      canKeepPlace: (page === "stuck" || isOnlyTimeline) && this.waiting.isSlowSeek && !!this.actions.lighter,
+      canKeepPlace: (page === "stuck" || isOnlyTimeline) && this.waiting.isBrowsers && !!this.actions.lighter,
       paused: player.paused(),
       playWaits: this.stare.waits && staredAt === "pause",
       muted: player.muted(),

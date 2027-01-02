@@ -621,6 +621,47 @@ test("plays a video that's stuck from the start, and stays in Cardboard mode", a
   expect(cardboard.errors).toEqual([]);
 });
 
+test("has Stash convert a type of file that the browser says it can't play, without waiting for it", async ({
+  page,
+  stash,
+}) => {
+  await poseAsPhone(page);
+  await page.addInitScript(() => {
+    const { canPlayType } = HTMLMediaElement.prototype;
+    HTMLMediaElement.prototype.canPlayType = function (type) {
+      return type === "video/webm" ? "" : canPlayType.call(this, type);
+    };
+  });
+  // As in Safari, which loads all of it before it says so
+  await page.route(/\/scene\/\d+\/stream(\?|$)/, (route) =>
+    route.request().headers().range === "bytes=0-0" ? route.continue() : undefined,
+  );
+  // Stash gives Safari the second of these. The tests' Chrome can't play the first, so that gets the original for it
+  const converted: URL[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (/\/stream\.(mp4|m3u8)$/.test(url.pathname)) converted.push(url);
+  });
+  await page.route(/\/scene\/\d+\/stream\.mp4/, (route) => {
+    const url = route.request().url();
+    return route.continue({ url: url.replace(/\/stream\.mp4.*/, "/stream") });
+  });
+  const cardboard = new CardboardPage(page, stash.url, { videoJs: "", videoJsVr: "" });
+  await page.goto(`${stash.url}/scenes/${stash.sceneId}`);
+  await findPlayer(page);
+  await page.evaluate(() => (window.player as unknown as { currentTime(to: number): void }).currentTime(2));
+  await tapVrButton(page);
+  await cardboard.poll(() => cardboard.presenting()).toBe(true);
+  await cardboard.poll(() => converted.length).toBeGreaterThan(0);
+  // From where it was, which is only in the address of the first kind
+  expect(converted[0]?.search.replace(/.*start=/, "")).toBe(
+    converted[0]?.pathname.endsWith(".mp4") ? "2" : "?resolution=ORIGINAL",
+  );
+  await cardboard.poll(() => hasPlayed(page)).toBe(true);
+  expect(await cardboard.presenting()).toBe(true);
+  expect(cardboard.errors).toEqual([]);
+});
+
 test("saves the distance between lenses in Stash's settings, and leaves the others alone", async ({ page, stash }) => {
   await stash.configure({ allVideos: true, lensDistance: 60, addedToMenu: true });
   await poseAsPhone(page);

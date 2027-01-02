@@ -86,6 +86,7 @@ No real Android phone has been tried. This is from reading the libraries, and fr
 
 - **Firefox on Macs** only starts decoding HEVC from IDR keyframes. Many videos have one at the start and then only CRA ones ("open GOP"). Going anywhere in those has it read through the whole file and decode from the start: 17 s rather than 24 ms in a 10-minute test video (Firefox 162), and minutes in a long 8K one.
 - **Meanwhile** `seeking` is true, `currentTime` is already where it's going and `readyState` is 1. If the video's small enough to be kept whole (188 MB), `buffered` soon has all of it and `networkState` is idle. If not (2 GB), `progress` events keep coming, but `buffered` has nothing near there for most of a minute.
+- **It can already have what it needs while it goes on loading.** One of 691 MB had 10 s either side of the place within a second, and `networkState` stayed at loading for the 32 s it took to read the rest. So having 3 s from there on, for a second, counts as having enough.
 - **Over a slow connection**, a video without that problem had some of what's there in `buffered` within 3 s, even at 50 KB a second. So `Waiting` can tell the two apart after 4 s without knowing what's in the file.
 - **Going to 0 can have to wait for it too.** In the small video that took 11 ms, but in the big one 36 s. Loading the video again (`load()`) had it playing from the start within 40 ms in both, so that's what **Play from the start** does. The VR player then starts again, as it does for another video. Going anywhere else afterwards is as slow as before.
 - **Having Stash convert it avoids the problem**, as what it sends starts with a keyframe. Only copying the video into another file doesn't help. Stash does that for H.264 that's no bigger than what was asked for, so `lighterStream` leaves those sizes out.
@@ -106,7 +107,24 @@ No real Android phone has been tried. This is from reading the libraries, and fr
 - **When the server can't keep up, the browser needn't say so.** In Firefox `readyState` stayed at 4 with nothing left in `buffered`. The sound and `currentTime` went on a little as each piece came, and nearly every picture was too late to be shown (22,065 of 22,310). So `KeepingUp` goes by how far it's got over 12 s, and `Waiting` by `currentTime` not having changed for 2.5 s.
 - **How fast it was** is taken from when it began playing, as starting can take longer than all the rest. That picks the next quality to try, and `src/server-speed.ts` keeps it for an hour as what the server manages in all, whatever the video. The plugin only changes a quality that it chose itself.
 - **Stash's own quality menu isn't used for the switch**, as it would have the video converted from the start, and then again from the right place. Setting `currentTime` on `loadstart` asks for the right place first. The menu is still told, so it shows what's playing.
-- **In Safari** Stash only offers HLS, which wasn't timed enough to count on, so it's always asked about.
+- **In Safari** Stash only offers HLS, which wasn't timed enough to count on, so it's always asked about. That's unless Safari can't play the original at all.
+
+## Videos that play with no picture
+
+- **The same videos can go on with sound and no picture.** In a Matroska file, Firefox 162 on a Mac then got there in the end, but never decoded any of it: the clock went on, `readyState` was 4 and there was no error. It's the same if that had already happened before Cardboard mode. From the start it's fine.
+- **`totalVideoFrames` can't be used to notice.** It stayed at 0 or 7 on an iPhone (the iOS 27.3 simulator) for all of an ordinary MP4, and at 0 in Playwright's WebKit.
+- **`requestVideoFrameCallback` is better**, but on the iPhone it said nothing of an HLS video in Cardboard mode, as the video's hidden then. So `PictureWatch` only trusts it alone once it's called back a while into Cardboard mode. The picture must also not have changed for 3 s. Otherwise it takes 10 s of black.
+- **What Firefox draws for no picture** is nothing at all at first, and then not quite black (2, 0, 2).
+- **Having it converted helps** here too, so that's done or offered as it is for slow seeking.
+
+## Types of file that the browser can't play
+
+- **Safari loads all of a Matroska file before it says it can't play it.** For 691 MB that was 23 s on a fast network. Meanwhile `readyState` is 0, `seeking` is false and there's no error. Only then does Stash go on to the next stream.
+- **`canPlayType` says so straight away.** For each type that Stash tells apart, `""` was right in Chrome, Firefox and WebKit. Chrome also says it of `video/quicktime` and then plays it, but Stash calls those MP4, which isn't asked about.
+- **Stash labels every original as `video/mp4`**, so it has to go by the file's `format`.
+- **The original may not be that file.** If Stash has generated a transcode, it sends that from the same address. So the size of what it sends is compared with the file's first. Stash doesn't answer `HEAD`, so that's from asking for one byte.
+- **It's never asked about**, even if the server may be slow, as the original wouldn't play and Stash would end up converting it anyway. H.264 is only copied into an MP4, where there is one, as then it's only the type of file that's wrong.
+- **It's only skipped while nothing of it has loaded**, in case the browser can play it after all.
 
 ## The page of VR videos
 

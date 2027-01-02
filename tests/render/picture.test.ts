@@ -290,6 +290,48 @@ test("offers the start while it's stuck getting to another part", async ({ cardb
   expect(cardboard.errors).toEqual([]);
 });
 
+test("says so if the video plays with no picture, and not for one that has it", async ({ cardboard }) => {
+  const { page } = cardboard;
+  await cardboard.open();
+  await cardboard.chooseAndEnter("360");
+  await cardboard.wearHeadset();
+  // By the page's own clock, as the video may play at any speed here
+  await page.evaluate(() => {
+    const video = document.querySelector("video");
+    if (!video) return;
+    const from = performance.now();
+    const plays = {
+      currentTime: { get: () => 540 + (performance.now() - from) / 1000, set: () => {} },
+      ...{ seeking: { value: false }, readyState: { value: 4 }, paused: { value: false }, ended: { value: false } },
+      requestVideoFrameCallback: { value: (shown: () => void) => requestAnimationFrame(shown) },
+    };
+    for (const [name, as] of Object.entries(plays)) Object.defineProperty(video, name, { ...as, configurable: true });
+  });
+  // Long enough for it to be known that the browser says when there's a new picture
+  await cardboard.wait(4000);
+  expect(await cardboard.menuIsShowing()).toBe(false);
+  const seeks = (seeking: boolean) =>
+    page.evaluate((value) => {
+      const video = document.querySelector("video");
+      if (video) Object.defineProperty(video, "seeking", { value, configurable: true });
+    }, seeking);
+  await page.evaluate(() => {
+    const video = document.querySelector("video");
+    if (video) Object.defineProperty(video, "requestVideoFrameCallback", { value: () => 0, configurable: true });
+    const { drawImage } = CanvasRenderingContext2D.prototype;
+    CanvasRenderingContext2D.prototype.drawImage = function (...args: unknown[]) {
+      if (args[0] !== video) (drawImage as (...args: unknown[]) => void).apply(this, args);
+    };
+  });
+  await seeks(true);
+  await cardboard.wait(50);
+  await seeks(false);
+  await cardboard.wait(3600);
+  expect(await cardboard.menuIsShowing()).toBe(true);
+  await cardboard.picture("no-picture");
+  expect(cardboard.errors).toEqual([]);
+});
+
 test("shows that the video's loading, if that takes a while", async ({ cardboard }) => {
   const { page } = cardboard;
   await cardboard.open();

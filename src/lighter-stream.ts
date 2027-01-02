@@ -116,6 +116,20 @@ export function lighterStream(
   return likely && { stream: likely, isQuick: false };
 }
 
+/** Whether Stash would only put the video in another type of file, which takes the server next to nothing */
+export const isOnlyMoved = (stream: Stream, file: File): boolean =>
+  endsWith(stream, "/stream.mp4") && isCopied(stream, file, linesOf(stream, file));
+
+/**
+ * Which of Stash's streams to play if the browser can't play the original's type of file. Then there's nothing to ask
+ * about, as the original would never play
+ *
+ * @param managed As for `lighterStream`
+ */
+export function playableStream(streams: readonly Stream[], file: File, managed?: number): Stream | undefined {
+  return streams.find((stream) => isOnlyMoved(stream, file)) ?? lighterStream(streams, file, managed)?.stream;
+}
+
 /**
  * What to go on with if the server can't keep up with converting to this one, going by how fast it was
  *

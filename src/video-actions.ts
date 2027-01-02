@@ -5,8 +5,10 @@ import { KeepingUp } from "./keeping-up.ts";
 import {
   isConverted,
   isOriginal,
+  isOnlyMoved,
   lighterStream,
   managedWith,
+  playableStream,
   type Quality,
   qualitiesOf,
   sizeIn,
@@ -15,6 +17,7 @@ import {
 } from "./lighter-stream.ts";
 import { groupMarkers, type MarkerGroup, markerFrom } from "./markers.ts";
 import { play } from "./play.ts";
+import { isUnplayable } from "./playable.ts";
 import { Queue, type Queued } from "./queue.ts";
 import { type RatingSystem, ratingWords, USUAL_SYSTEM } from "./rating.ts";
 import { stayAt } from "./resume.ts";
@@ -26,6 +29,7 @@ import {
   saveRating,
   type SceneInfo,
   type SpriteSheet,
+  sceneIn,
   sceneOf,
 } from "./scenes.ts";
 import { serverSpeed } from "./server-speed.ts";
@@ -66,6 +70,10 @@ export class VideoActions {
   /** Whether it was the viewer who chose the quality from the menu, which is then only changed if they ask */
   hasChosen = false;
   private readonly keepingUp = new KeepingUp();
+  /** The scene that the browser can't play the original of, if that's known of this one */
+  private unplayable?: string;
+  /** The scene that was last made sure of for that */
+  private looked?: string;
   /** Set while the server can't convert the video as fast as it plays */
   tooSlow?: TooSlow;
 
@@ -100,6 +108,7 @@ export class VideoActions {
       // Not after the sprites, which take longer
       this.scene = scene;
       this.markers = groupMarkers(scene?.scene_markers ?? []);
+      void this.findUnplayable(id);
       const sprites = scene && (await loadSprites(scene));
       if (this.asked !== id) return;
       this.sprites = sprites;
@@ -107,6 +116,13 @@ export class VideoActions {
       // Unless it's another video's turn by now
       if (this.asked === id) this.asked = undefined;
     }
+  }
+
+  private async findUnplayable(id: string): Promise<void> {
+    const original = this.streams.find(isOriginal);
+    // It can still be the last scene's as this one's being loaded
+    if (!this.file || !original || sceneIn(original.src) !== id) return;
+    if (await isUnplayable(this.file, original.src)) this.unplayable = id;
   }
 
   private get skipButtons() {
@@ -265,8 +281,11 @@ export class VideoActions {
     clips.stop();
     this.hasMoved = true;
     this.moves++;
-    const original = this.isConverted && this.streams.find(isOriginal);
-    if (original) return this.changeStream(original, 0);
+    const { src } = this.player.currentSource?.() ?? {};
+    const plays = (stream: Stream) =>
+      this.hasUnplayable ? !!src && sizeIn(stream.src) === sizeIn(src) : isOriginal(stream);
+    const playable = this.isConverted && this.streams.find(plays);
+    if (playable) return this.changeStream(playable, 0);
     this.video?.load();
     play(this.player);
   }
@@ -285,6 +304,34 @@ export class VideoActions {
   }
   private get file(): SceneInfo["files"][number] | undefined {
     return this.scene?.files[0];
+  }
+
+  /** Whether it's known that the browser can't play the original */
+  private get hasUnplayable(): boolean {
+    return !!this.asked && this.unplayable === this.asked;
+  }
+
+  /**
+   * Call for every frame. Has Stash convert the video if the browser can't play that type of file. Otherwise some would
+   * first load all of it, and only then say so
+   *
+   * @returns Whether it did, and the size if that's known
+   */
+  skipUnplayable(): { size?: string } | undefined {
+    const { video, file } = this;
+    const id = video ? sceneOf(video) : undefined;
+    if (!video || !id) return undefined;
+    if (id !== this.looked) {
+      this.looked = id;
+      void this.prepare();
+    }
+    // Whatever it says it can't play, there's no arguing with one that's playing
+    if (id !== this.unplayable || !file || this.isConverted || this.hasChosen || video.readyState) return undefined;
+    const stream = playableStream(this.streams, file, serverSpeed.managed);
+    if (!stream) return undefined;
+    // The viewer hasn't gone anywhere, so whatever's seeing that it gets to the right place goes on doing that
+    this.changeStream(stream, this.player.currentTime());
+    return { size: sizeOf(stream, file) };
   }
 
   get qualities(): Quality[] {
@@ -347,13 +394,15 @@ export class VideoActions {
     if (!found.isSlow) return undefined;
     const stream = isOurs ? changedTo : this.streams.find(isSame);
     const slower = stream && slowerServerStream(this.streams, file, stream, found.speed);
-    if (isOurs && file) serverSpeed.remember(managedWith(changedTo, file, found.speed));
+    // Otherwise it was only how fast it could be sent
+    if (isOurs && file && !isOnlyMoved(changedTo, file))
+      serverSpeed.remember(managedWith(changedTo, file, found.speed));
     if (isOurs && slower) {
       this.changeStream(slower, player.currentTime());
       return { size: sizeOf(slower, file) };
     }
     if (slower) this.tooSlow = "lower the quality";
-    else this.tooSlow = this.streams.some(isOriginal) ? "play the original" : "nothing";
+    else this.tooSlow = this.streams.some(isOriginal) && !this.hasUnplayable ? "play the original" : "nothing";
     return undefined;
   }
 

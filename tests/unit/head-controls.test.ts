@@ -405,6 +405,24 @@ describe("while it takes long to get to a part of the video", () => {
     expect(said()).toBe("Lowering the quality to 1080p to get to 9:00 sooner");
   });
 
+  it("says why if it's that there's no picture", () => {
+    const { controls, look, keepPlace, video } = stuckWith(true);
+    Object.assign(video, { seeking: false, readyState: 4 });
+    const { waiting } = controls as unknown as { waiting: { picture: { frame(): boolean } } };
+    vi.spyOn(waiting.picture, "frame").mockReturnValueOnce(true).mockReturnValue(false);
+    vi.mocked(drawNote).mockClear();
+    look(AHEAD, 50);
+    expect(keepPlace).toHaveBeenCalledTimes(1);
+    expect(said()).toBe("Lowering the quality to 1080p, as your browser can't show this part");
+  });
+
+  it("says so if the browser can't play the file at all", () => {
+    const { look, actions } = stuckWith(false);
+    vi.spyOn(actions, "skipUnplayable").mockReturnValueOnce({ size: "480p" });
+    look(AHEAD);
+    expect(said()).toBe("Your browser can't play this type of file, so your server is converting it to 480p");
+  });
+
   it("only offers that if it's the viewer who chose the original", () => {
     const { look, keepPlace, actions } = stuckWith(true);
     actions.hasChosen = true;

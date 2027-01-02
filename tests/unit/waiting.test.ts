@@ -79,12 +79,57 @@ describe("Waiting", () => {
       15,
     ],
     ["what leads up to there is still arriving", false, { loaded: [[532, 535]] }, 15],
+    [
+      "there's enough there, and the rest of the file is still arriving",
+      true,
+      {
+        loaded: [
+          [0, 87],
+          [533, 544],
+        ],
+      },
+      15,
+    ],
+    ["there's enough there, as it's near the end", true, { loaded: [[533, 541]], duration: 541 }, 15],
     ["nothing's arriving", false, { loaded: [[0, 0.7]] }, 1],
   ])("offers the start sooner only if it's the seeking that's slow: %s", (_, isSlow, state, arrivals) => {
     expect(waited(3900, { ...seeking, ...state }, arrivals).isStuck).toBe(false);
     expect(waited(4100, { ...seeking, ...state }, arrivals).isStuck).toBe(isSlow);
     const { words } = waited(4100, { ...seeking, ...state }, arrivals);
     expect(words).toBe(isSlow ? "Your browser is slow to get to 9:00 in this video (4 s so far)" : "Loading...");
+  });
+
+  it("gives the browser a moment to get there once there's enough", () => {
+    const waiting = new Waiting();
+    const connecting = { ...seeking, loaded: [[533, 541]] as [number, number][] };
+    const video = asVideo(connecting);
+    waiting.frame(video, 0, 540);
+    waiting.frame(video, 3900, 540);
+    Object.assign(video, { buffered: asVideo({ loaded: [[533, 544]] }).buffered });
+    for (const now of [3950, 4900]) waiting.frame(video, now, 540);
+    expect(waiting.isSlowSeek).toBe(false);
+    waiting.frame(video, 4960, 540);
+    expect(waiting.isSlowSeek).toBe(true);
+  });
+
+  it("says so if the browser plays it with no picture, unless it's being converted", () => {
+    const play = (isConverted: boolean) => {
+      const waiting = new Waiting();
+      const video = asVideo({ readyState: 4, currentTime: 540, videoWidth: 960 });
+      Object.assign(video, { requestVideoFrameCallback: () => {} });
+      const canvas = { getContext: () => ({ drawImage: () => {}, getImageData: () => ({ data: [2, 0, 2, 255] }) }) };
+      const make = vi.spyOn(document, "createElement").mockReturnValue(canvas as unknown as HTMLCanvasElement);
+      for (let now = 0; now <= 11_000; now += 100) {
+        Object.assign(video, { currentTime: 540 + now / 1000 });
+        waiting.frame(video, now, video.currentTime, isConverted);
+      }
+      make.mockRestore();
+      return waiting;
+    };
+    const waiting = play(false);
+    expect([waiting.isBrowsers, waiting.isLong, waiting.isStuck, waiting.isLoading]).toEqual([true, true, true, false]);
+    expect(waiting.words).toBe("Your browser can't show the picture for this part of the video");
+    expect(play(true).isBrowsers).toBe(false);
   });
 
   it("never puts it down to the seeking once it's being converted", () => {

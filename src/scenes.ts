@@ -7,7 +7,17 @@ export type SceneInfo = {
   title?: string;
   /** From 0 to 100 */
   rating100?: number | null;
-  files: { basename: string; width: number; height: number; video_codec?: string; frame_rate?: number }[];
+  files: {
+    basename: string;
+    width: number;
+    height: number;
+    video_codec?: string;
+    frame_rate?: number;
+    /** What type of file it is, such as "matroska" */
+    format?: string;
+    /** In bytes */
+    size?: number;
+  }[];
   tags?: { name: string }[];
   paths: { sprite?: string; vtt?: string };
   scene_markers: { seconds: number; title: string; primary_tag?: { name: string }; screenshot?: string }[];
@@ -19,14 +29,17 @@ export type SpriteSheet = {
   frames: { from: number; x: number; y: number; width: number; height: number }[];
 };
 
+/** Which of Stash's scenes a stream's address is for */
+export const sceneIn = (src: string): string | undefined => /\/scene\/(\d+)\/stream/.exec(src)?.[1];
+
 /** Which of Stash's scenes the player's video is */
-export const sceneOf = (video: HTMLVideoElement): string | undefined =>
-  /\/scene\/(\d+)\/stream/.exec(video.currentSrc || video.src)?.[1];
+export const sceneOf = (video: HTMLVideoElement): string | undefined => sceneIn(video.currentSrc || video.src);
 
 export async function loadScene(id: string): Promise<SceneInfo | undefined> {
   const query = `query ($id: ID!) {
     findScene(id: $id) {
-      id title rating100 files { basename width height video_codec frame_rate } tags { name } paths { sprite vtt }
+      id title rating100 tags { name } paths { sprite vtt }
+      files { basename width height video_codec frame_rate format size }
       scene_markers { seconds title screenshot primary_tag { name } }
     }
   }`;

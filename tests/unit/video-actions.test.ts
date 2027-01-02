@@ -1,6 +1,9 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { isUnplayable } from "../../src/playable.ts";
 import { VideoActions } from "../../src/video-actions.ts";
 import type { Player } from "../../src/vr-internals.ts";
+
+vi.mock("../../src/playable.ts", () => ({ isUnplayable: vi.fn(async () => false) }));
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -92,7 +95,7 @@ async function converting(sizes: string[], hasOriginal = true) {
   let now = sources[0];
   const loaded = { s: 0 };
   const buffered = { length: 1, end: () => loaded.s };
-  const video = { currentSrc: "http://x/scene/1/stream", currentTime: 0, playbackRate: 1, buffered };
+  const video = { currentSrc: "http://x/scene/1/stream", currentTime: 0, playbackRate: 1, readyState: 0, buffered };
   const listeners = new Map<string, () => void>();
   const player = {
     ...{ el: () => ({ querySelector: () => video }), usingPlugin: () => true, sourceSelector: () => ({ sources }) },
@@ -120,7 +123,7 @@ async function converting(sizes: string[], hasOriginal = true) {
     return lowered;
   };
   const choose = (size: string) => player.src(as(`stream.mp4?resolution=${size}`));
-  return { actions, play, choose, seek: () => listeners.get("seeking")?.(), size: () => now?.src.split("=")[1] };
+  return { actions, video, play, choose, seek: () => listeners.get("seeking")?.(), size: () => now?.src.split("=")[1] };
 }
 
 it("lowers the quality if the server can't keep up, and then remembers what it managed", async () => {
@@ -170,4 +173,49 @@ it("keeps to the quality that's chosen", async () => {
   expect([size(), actions.tooSlow]).toEqual(["FULL_HD", "lower the quality"]);
   choose(0);
   expect([size(), actions.isConverted]).toEqual([undefined, false]);
+});
+
+describe("a type of file that the browser can't play", () => {
+  const unplayable = async () => {
+    vi.mocked(isUnplayable).mockResolvedValueOnce(true);
+    const all = await converting(["FULL_HD", "STANDARD"]);
+    await Promise.resolve();
+    return all;
+  };
+
+  it("is converted without asking, and once", async () => {
+    const { actions, size } = await unplayable();
+    expect(isUnplayable).toHaveBeenLastCalledWith(expect.objectContaining({ width: 3840 }), "http://x/scene/1/stream");
+    expect(actions.lighter?.isQuick).toBe(false);
+    expect(actions.skipUnplayable()).toEqual({ size: "480p" });
+    expect(size()).toBe("STANDARD");
+    expect(actions.skipUnplayable()).toBeUndefined();
+  });
+
+  it("isn't gone back to for playing from the start, or when the server can't keep up", async () => {
+    const { actions, play, size } = await unplayable();
+    actions.skipUnplayable();
+    actions.playFromStart();
+    expect(size()).toBe("STANDARD");
+    play(0.5);
+    expect(actions.tooSlow).toBe("nothing");
+  });
+
+  it("is left alone if it's playing after all, or the viewer chose it", async () => {
+    const playing = await unplayable();
+    playing.video.readyState = 1;
+    expect(playing.actions.skipUnplayable()).toBeUndefined();
+    const chosen = await unplayable();
+    chosen.actions.hasChosen = true;
+    expect(chosen.actions.skipUnplayable()).toBeUndefined();
+  });
+
+  it("isn't taken for the next scene's", async () => {
+    const { actions, video } = await unplayable();
+    video.currentSrc = "http://x/scene/2/stream";
+    const prepare = vi.spyOn(actions, "prepare").mockResolvedValue();
+    expect(actions.skipUnplayable()).toBeUndefined();
+    actions.skipUnplayable();
+    expect(prepare).toHaveBeenCalledTimes(1);
+  });
 });
