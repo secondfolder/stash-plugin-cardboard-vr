@@ -41,6 +41,7 @@ import {
   warnOnce,
 } from "./vr-internals.ts";
 import { applyViewer, chooseHeadset, headset } from "./viewers.ts";
+import { zoomedAngle, zoomLibraryShape, type ZoomRange, zoomRange, zoomStep } from "./zoom.ts";
 import { VrButton } from "./vr-button.ts";
 import { partsOf, type Screening } from "./vr-kind.ts";
 
@@ -67,6 +68,7 @@ const GUESS_WITHIN_MS = 200;
 const CHANGED_EXTRA_MS = 2000;
 const DRIFT_KEY = "cardboard-vr-drift";
 const SCREEN_SIZE_KEY = "cardboard-vr-screen-size";
+const ZOOM_KEY = "cardboard-vr-zoom";
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -102,6 +104,8 @@ export class PlayerSession {
   /** The scene that the video's centre was last put in front for */
   private centredFor?: string;
   private screenSize = Number(storage.get(SCREEN_SIZE_KEY)) || 1;
+  /** How far VR videos are zoomed in, which a 3D one may not go all the way to */
+  private vrZoom = Number(storage.get(ZOOM_KEY)) || 1;
   /** What the viewer said each scene is, from the menu in Cardboard mode */
   private readonly picked = new Map<string, Screening>();
   /** How many times the VR player has started */
@@ -150,7 +154,8 @@ export class PlayerSession {
         this.chosenByViewer();
         this.show(as);
       },
-      resize: (by) => this.resizeScreen(by),
+      zoomBy: (step) => this.zoomBy(step),
+      zoom: () => ({ now: this.zoom, ...this.zoomRange }),
       hold: (head) => {
         // What the viewer chooses counts for more than where they happened to be facing
         clearTimeout(this.recentring);
@@ -442,20 +447,35 @@ export class PlayerSession {
     return this.state !== "idle" && !this.disposed;
   }
 
-  private resizeScreen(by: number): void {
-    this.screenSize = Math.max(SMALLEST_SIZE, Math.min(BIGGEST_SIZE, this.screenSize * by));
-    storage.set(SCREEN_SIZE_KEY, this.screenSize.toFixed(3));
-    this.putUpScreen();
+  private get zoomRange(): ZoomRange {
+    return this.isFlat() ? { least: SMALLEST_SIZE, most: BIGGEST_SIZE } : zoomRange(this.screening());
   }
 
-  private putUpScreen(): void {
+  private get zoom(): number {
+    const { least, most } = this.zoomRange;
+    return Math.max(least, Math.min(most, this.isFlat() ? this.screenSize : this.vrZoom));
+  }
+
+  private zoomBy(step: 1 | -1 | "normal"): void {
+    const zoom = Number(zoomStep(this.zoom, step, this.zoomRange).toFixed(3));
+    if (this.isFlat()) this.screenSize = zoom;
+    else this.vrZoom = zoom;
+    storage.set(this.isFlat() ? SCREEN_SIZE_KEY : ZOOM_KEY, String(zoom));
+    this.putUpVideo();
+  }
+
+  /** Puts the video on the shape it's to be shown on, as big as it's to be */
+  private putUpVideo(): void {
     const video = this.video();
     const { shaped } = this;
+    // On the page there's no menu to change it back with
+    const zoom = this.state === "idle" && !this.isFlat() ? 1 : this.zoom;
+    if (!shaped && this.isOn()) zoomLibraryShape(this.vr, zoom);
     if (!shaped || !video) return;
     // Before it's loaded there's no telling. The VR player starts again once it has
     const shape = video.videoWidth / video.videoHeight || 16 / 9;
-    this.edges = edgesOf(shaped, shape, this.screenSize);
-    if (!makeShape(this.vr, shaped, shape, this.screenSize)) {
+    this.edges = edgesOf(shaped, shape, zoom);
+    if (!makeShape(this.vr, shaped, shape, zoom)) {
       warnOnce("The VR library has changed, so this type of video can't be shown.");
     }
   }
@@ -483,7 +503,7 @@ export class PlayerSession {
     if (canvas && !this.canvases.has(canvas)) {
       this.canvases.set(canvas, canvas.getAttribute("style"));
     }
-    this.putUpScreen();
+    this.putUpVideo();
     this.headControls.attach(this.vr);
     void this.useDisplay().then(() => this.ready());
     this.look();
@@ -555,6 +575,7 @@ export class PlayerSession {
   private entered(): void {
     if (this.state === "presenting") return;
     this.state = "presenting";
+    if (this.zoom !== 1) this.putUpVideo();
     this.undoWhenEntering?.();
     this.takeOverControls();
     this.setLenses();
@@ -582,6 +603,7 @@ export class PlayerSession {
   private left(): void {
     if (this.state === "idle") return;
     this.state = "idle";
+    if (!this.disposed && this.zoom !== 1) this.putUpVideo();
     for (const undo of this.undo.splice(0)) undo();
     this.headControls.stop();
     this.keepCanvasStyle();
@@ -688,7 +710,10 @@ export class PlayerSession {
       this.tracker.dragScreen(shown, this.edges, now);
     const draggable = this.vr.currentProjection_?.startsWith("180") && !this.headControls.busy;
     const seen = draggable && this.display?.deviceInfo_?.getFieldOfViewLeftEye?.();
-    return this.tracker.camera(shown, seen ? { up: seen.upDegrees, down: seen.downDegrees } : undefined);
+    return this.tracker.camera(
+      shown,
+      seen ? { up: seen.upDegrees, down: seen.downDegrees, edge: zoomedAngle(90, this.zoom) } : undefined,
+    );
   }
 
   private recentre(): void {

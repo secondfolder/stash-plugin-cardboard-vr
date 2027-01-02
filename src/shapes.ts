@@ -1,6 +1,7 @@
 import { BOTH_SIDES } from "./three-parts.ts";
 import { DEGREES } from "./quaternion.ts";
 import type { Mesh, Vr } from "./vr-internals.ts";
+import { zoomed, zoomedAngle } from "./zoom.ts";
 import { degreesOf, eyesOf, type Layout, partsOf, type Screening } from "./vr-kind.ts";
 
 /** How far away it is, in metres. Close enough to feel like a room, and far enough for easy looking */
@@ -99,14 +100,23 @@ const highOf = (wide: number, aspect: number, layout: Layout): number =>
 
 /**
  * @param aspect How many times as wide as high the whole video is
- * @param size How many times its normal size a big screen is
+ * @param size How many times its normal size a big screen is, or how far anything else is zoomed in
  */
 export function formOf(screening: Screening, aspect: number, size = 1): Form {
   const { shape, layout } = partsOf(screening);
   const wide = degreesOf(shape);
   if (!wide) return bigScreen(screenAspect(aspect, layout), size);
-  if (shape.startsWith("Fisheye")) return fisheye(wide, layout === "Mono" ? aspect : 1);
-  return shape === "360" ? ball(360, 180) : ball(wide, highOf(wide, aspect, layout));
+  if (shape.startsWith("Fisheye")) return zoomedForm(fisheye(wide, layout === "Mono" ? aspect : 1), size);
+  return zoomedForm(shape === "360" ? ball(360, 180) : ball(wide, highOf(wide, aspect, layout)), size);
+}
+
+const AHEAD = [0, 0, -1] as const;
+function zoomedForm(form: Form, zoom: number): Form {
+  if (zoom === 1) return form;
+  return {
+    place: (across, up) => zoomed(form.place(across, up), AHEAD, zoom).point,
+    find: (direction) => form.find(zoomed(direction, AHEAD, 1 / zoom).point),
+  };
 }
 
 /** How far the edges are from the middle, in degrees */
@@ -115,7 +125,8 @@ export function edgesOf(screening: Screening, aspect: number, size: number): { s
   const wide = degreesOf(shape);
   if (!wide) return screenEdges(screenAspect(aspect, layout), size);
   // Nothing's further up than straight up
-  return { side: wide / 2, top: shape === "360" ? 90 : Math.min(90, highOf(wide, aspect, layout) / 2) };
+  const top = shape === "360" ? 90 : highOf(wide, aspect, layout) / 2;
+  return { side: zoomedAngle(wide / 2, size), top: Math.min(90, zoomedAngle(top, size)) };
 }
 
 /** What the right eye sees, for each that the left eye has been given */

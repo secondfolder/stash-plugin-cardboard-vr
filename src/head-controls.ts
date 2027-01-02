@@ -56,7 +56,10 @@ export interface Showing {
   /** What it seems to be, which may not be what it's shown as */
   detected(): Guess | undefined;
   show(as: Screening): void;
-  resize(by: number): void;
+  /** In or out by a step, or back to normal */
+  zoomBy(step: 1 | -1 | "normal"): void;
+  /** How far in it's zoomed, where 1 is normal, and how far it can be */
+  zoom(): { now: number; least: number; most: number };
   /** Has the video go along with the head, until it's let go or that's cancelled */
   hold(head: Quaternion): void;
   /** Leaves it where the head is, which is straight ahead for the viewer from now on */
@@ -112,7 +115,6 @@ const LOOKING_FOR = 3;
 const FLICK_OVER_MS = 300;
 /** Looking down at the timeline and back up is much like a nod, and along it like a flick. So neither counts for so long */
 const GLANCED_MS = 700;
-const RESIZE_STEP = 1.1;
 /** Winding's Done button is this far down, and looking down at it plays normally */
 const DONE_BELOW = 23;
 const LOOKING_DOWN = -12;
@@ -418,7 +420,8 @@ export class HeadControls {
 
   private lookingAt(camera: Quaternion): Looking {
     const eyesApart = this.showing.fit().lensesMm / 1000;
-    return { video: this.actions.video, screening: this.showing.screening(), camera, eyesApart };
+    const zoom = this.showing.zoom().now;
+    return { video: this.actions.video, screening: this.showing.screening(), camera, zoom, eyesApart };
   }
 
   private setDepth(): void {
@@ -590,6 +593,7 @@ export class HeadControls {
       cantExit: isOurPageOpen(),
       noMotion: !this.hasHead,
       drifts: this.showing.drifts(),
+      zoom: this.showing.zoom(),
       fit,
       paused: player.paused(),
       playWaits: this.stare.waits && this.staredAt === "pause",
@@ -797,10 +801,9 @@ export class HeadControls {
         return say(actions.toMarker(action.direction));
       case "o":
         return void actions.toggleO().then(say);
-      case "bigger":
-        return showing.resize(RESIZE_STEP);
-      case "smaller":
-        return showing.resize(1 / RESIZE_STEP);
+      case "zoom":
+        showing.zoomBy(action.by);
+        return say(`Zoom ${Math.round(showing.zoom().now * 100)}%`);
       case "find":
         this.scrollers.browse.start(0);
         return this.browse.change({ show: action.show }, performance.now());

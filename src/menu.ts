@@ -7,7 +7,9 @@ import { type Layout, partsOf, type Screening, type Shape, screeningOf } from ".
 
 /** What can be done from the menu */
 export type Action =
-  | { do: "pause" | "next" | "previous" | "recentre" | "exit" | "o" | "mute" | "bigger" | "smaller" | "drift" }
+  | { do: "pause" | "next" | "previous" | "recentre" | "exit" | "o" | "mute" | "drift" }
+  /** In or out, or back to normal */
+  | { do: "zoom"; by: 1 | -1 | "normal" }
   | { do: "open"; page: Page }
   | { do: "marker"; direction: 1 | -1 }
   /** By so many mm */
@@ -98,6 +100,8 @@ export type Status = {
   detected?: Guess;
   /** How the picture's lined up with the lenses */
   fit?: Fit;
+  /** How far the video's zoomed in, where 1 is normal, and how far it can be */
+  zoom?: { now: number; least: number; most: number };
   hasQueue?: boolean;
   /** On a page of ours there's only the video, and nothing to go back to */
   cantExit?: boolean;
@@ -456,12 +460,13 @@ function choicesFor(page: Page, status: Status): Tile[] {
     );
   }
   if (page === "more") {
-    const flat = !!screening && partsOf(screening).shape === "Screen";
+    const { now, least, most } = status.zoom ?? { now: 1, least: 1, most: 1 };
     return place(
       [
         { label: "Browse", icon: "browse", action: { do: "open", page: "browse" } },
-        flat ? { label: "Smaller screen", icon: "minus", action: { do: "smaller" }, repeats: true } : undefined,
-        flat ? { label: "Bigger screen", icon: "plus", action: { do: "bigger" }, repeats: true } : undefined,
+        { label: "Zoom out", icon: "minus", action: { do: "zoom", by: -1 }, repeats: true, disabled: now <= least },
+        { label: "Normal size", icon: "reset", action: { do: "zoom", by: "normal" }, disabled: now === 1 },
+        { label: "Zoom in", icon: "plus", action: { do: "zoom", by: 1 }, repeats: true, disabled: now >= most },
         { label: "Display settings", icon: "sliders", action: { do: "open", page: "display" } },
       ],
       [
@@ -556,14 +561,14 @@ function choicesFor(page: Page, status: Status): Tile[] {
         lenses("Lenses further apart", "plus", LENSES_MM.step, lensesMm >= LENSES_MM.most),
       ],
       [
-        picture("Smaller picture", "minus", -PICTURE_PERCENT.step, picturePercent <= PICTURE_PERCENT.least),
+        picture("Lens fit: smaller", "minus", -PICTURE_PERCENT.step, picturePercent <= PICTURE_PERCENT.least),
         {
-          label: "Normal picture",
+          label: "Lens fit: normal",
           icon: "reset",
           action: { do: "picture", by: "normal" },
           disabled: picturePercent === 100,
         },
-        picture("Bigger picture", "plus", PICTURE_PERCENT.step, picturePercent >= PICTURE_PERCENT.most),
+        picture("Lens fit: bigger", "plus", PICTURE_PERCENT.step, picturePercent >= PICTURE_PERCENT.most),
       ],
     );
   }

@@ -65,6 +65,14 @@ describe("head tracking", () => {
 });
 
 describe("dragging a 180° video by its edge", () => {
+  it("has its edge further out when it's zoomed in, and nearer when it's zoomed out", () => {
+    for (const edge of [70, 113]) {
+      const reach = { ...REACH, edge };
+      expect(sweep(new HeadTracker(), [0, 0], [150, 0], reach).left).toBeCloseTo(edge);
+      expect(sweep(new HeadTracker(), [0, 0], [0, 80], reach).up).toBeCloseTo(edge - REACH.up);
+    }
+  });
+
   it("stops at the edge sideways, and gives way at once when turning back", () => {
     const tracker = new HeadTracker();
     expect(sweep(tracker, [0, 0], [150, 0], REACH).left).toBeCloseTo(90);

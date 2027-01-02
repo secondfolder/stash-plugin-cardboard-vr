@@ -80,7 +80,7 @@ test("lines the picture up with the lenses from the menu, and remembers it", asy
   await cardboard.poll(() => saved).toEqual([{ lensDistance: 63 }]);
 
   // Each tap only lands if the picture, the lens correction and what's tapped all go by the same size
-  for (let i = 0; i < 10; i++) await cardboard.tapTile(i % 2 ? "left" : "right", "display", "Smaller picture");
+  for (let i = 0; i < 10; i++) await cardboard.tapTile(i % 2 ? "left" : "right", "display", "Lens fit: smaller");
   const smaller = await lenses(cardboard);
   expect(smaller.width).toBeCloseTo(before.width / 0.8, 4);
   expect(smaller).toMatchObject({ apart: 0.063, bezel: before.bezel });
@@ -96,7 +96,7 @@ test("lines the picture up with the lenses from the menu, and remembers it", asy
   await cardboard.tapTile("left", "main", "More");
   await cardboard.tapTile("left", "more", "Display settings");
   const fit = { lensesMm: 63, picturePercent: 80 };
-  await cardboard.tapTile("left", "display", "Normal picture", { fit });
+  await cardboard.tapTile("left", "display", "Lens fit: normal", { fit });
   expect((await lenses(cardboard)).width).toBeCloseTo(before.width, 4);
   expect(cardboard.errors).toEqual([]);
 });

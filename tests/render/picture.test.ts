@@ -126,13 +126,68 @@ test("makes the big screen bigger and smaller, and remembers it", { tag: "@once"
 
   await cardboard.tap(0.3, 0.3);
   await cardboard.tapTile("left", "main", "More");
-  await cardboard.tapTile("left", "more", "Bigger screen", screening);
+  await cardboard.tapTile("left", "more", "Zoom in", screening);
   await cardboard.poll(size).toBe(88);
-  await cardboard.tapTile("left", "more", "Smaller screen", screening);
-  await cardboard.tapTile("left", "more", "Smaller screen", screening);
+  await cardboard.tapTile("left", "more", "Zoom out", screening);
+  await cardboard.tapTile("left", "more", "Zoom out", screening);
   await cardboard.poll(size).toBe(73);
   const saved = await cardboard.page.evaluate(() => Object.values(localStorage));
   expect(saved).toContain("0.909");
+  expect(cardboard.errors).toEqual([]);
+});
+
+test("zooms VR videos without starting the player again, and remembers it", async ({ cardboard }) => {
+  /** How far round each of the library's shapes goes, in degrees from straight ahead */
+  const reaches = () =>
+    cardboard.page.evaluate(() => {
+      type Shape = {
+        material?: { map?: unknown };
+        geometry: { attributes: { position: { array: Float32Array } } };
+        matrixWorld: { elements: number[] };
+      };
+      const vr = window.player.vr() as unknown as {
+        videoTexture: unknown;
+        scene: { traverse(visit: (object: Shape) => void): void };
+      };
+      const found: number[] = [];
+      vr.scene.traverse(({ material, geometry, matrixWorld: { elements: m } }) => {
+        if (!material?.map || material.map !== vr.videoTexture) return;
+        const { array } = geometry.attributes.position;
+        let most = 0;
+        for (let i = 0; i < array.length; i += 3) {
+          const [x = 0, y = 0, z = 0] = array.slice(i, i + 3);
+          const to = (row: number) => (m[row] ?? 0) * x + (m[row + 4] ?? 0) * y + (m[row + 8] ?? 0) * z;
+          most = Math.max(most, Math.atan2(Math.hypot(to(0), to(1)), -to(2)));
+        }
+        found.push(Math.round((most * 180) / Math.PI));
+      });
+      return found;
+    });
+  const settings = { screening: "180 LR", zoom: { now: 1, least: 0.7, most: 1.5 } } as const;
+  await cardboard.open();
+  await cardboard.chooseAndEnter("180_LR");
+  await cardboard.wearHeadset();
+  expect(await reaches()).toEqual([90, 90]);
+  const canvas = await cardboard.page.evaluateHandle(() => window.player.vr().renderedCanvas);
+  await cardboard.tap(0.3, 0.3);
+  await cardboard.tapTile("left", "main", "More");
+  await cardboard.tapTile("left", "more", "Zoom out", settings);
+  await cardboard.tapTile("left", "more", "Zoom out", settings);
+  await cardboard.tapTile("left", "more", "Zoom out", settings);
+  await cardboard.poll(reaches).toEqual([74, 74]);
+  await cardboard.picture("zoom");
+  expect(await canvas.evaluate((before) => before === window.player.vr().renderedCanvas)).toBe(true);
+  await cardboard.tapTile("left", "more", "Close menu", settings);
+  await cardboard.expectBothEyes();
+  // Its edge is nearer, so looking past there brings it along
+  await cardboard.moveHead({ to: [100, 0], ms: 3000 }, { to: [100, 0], ms: 300 });
+  expect((await cardboard.cameraFacing()).left).toBe(74);
+  await cardboard.picture("edge");
+
+  await cardboard.pressBackArrow();
+  await cardboard.poll(reaches).toEqual([90, 90]);
+  await cardboard.enter();
+  await cardboard.poll(reaches).toEqual([74, 74]);
   expect(cardboard.errors).toEqual([]);
 });
 

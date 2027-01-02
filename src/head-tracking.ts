@@ -14,8 +14,8 @@ import {
   type Vector,
 } from "./quaternion.ts";
 
-/** How far the view reaches above and below where it's facing, in degrees */
-export type Reach = { up: number; down: number };
+/** How far the view reaches above and below where it's facing, in degrees, and how far the video's edge is from its middle */
+export type Reach = { up: number; down: number; edge?: number };
 /** How far a screen's edges are from its middle, in degrees */
 export type Edges = { side: number; top: number };
 
@@ -324,8 +324,9 @@ export class HeadTracker {
     const up = inPlane * Math.sin(pitch - this.tilt);
     const aside = Math.abs(Math.atan2(-x, -z)) / DEGREES;
     const fade = Math.max(0, Math.min(1, (aside - FADE_FROM) / (FADE_TO - FADE_FROM)));
+    const { edge: edgeAt = 90 } = reach;
     const limit = (seen: number) => {
-      const start = Math.max(90 - seen, 10);
+      const start = Math.max(10, Math.min(90, edgeAt - seen));
       return Math.sin((start + (90 - start) * fade) * DEGREES);
     };
     let tilt = this.tilt;
@@ -337,7 +338,8 @@ export class HeadTracker {
     const level = Math.hypot(x, z);
     if (level < 0.4) return;
     const turn = Math.atan2(-x, -z);
-    const edge = Math.acos(within((-y / level) * Math.tan(this.tilt), 1));
+    const across = (Math.cos(edgeAt * DEGREES) - y * Math.sin(this.tilt)) / (level * Math.cos(this.tilt));
+    const edge = Math.acos(within(across, 1));
     if (Math.abs(turn) > edge) this.heading += within(turn - Math.sign(turn) * edge, most / level);
   }
 }

@@ -49,7 +49,7 @@ describe("the shapes a video can be shown in", () => {
       "Screen LR",
     ];
     for (const screening of all) {
-      const form = formOf(screening, 1.9);
+      const form = formOf(screening, 1.9, screening === "360 LR" || screening === "180 LR" ? 1.4 : 1);
       for (const [across, up] of [
         [0, 0],
         [0.3, 0.2],
@@ -63,6 +63,11 @@ describe("the shapes a video can be shown in", () => {
         ).toEqual([across, up].map((at) => at.toFixed(4)));
       }
     }
+  });
+
+  it("has its edges further out when it's zoomed in", () => {
+    const { side, top } = edgesOf("180 Mono", 2, 1.5);
+    expect([Math.round(side), Math.round(top)]).toEqual([113, 64]);
   });
 
   it("unsqueezes 3D films that are only as wide as one picture", () => {

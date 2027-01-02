@@ -192,6 +192,29 @@ test("puts the menu just in front of what it's over in a 3D video", async ({ car
   expect(cardboard.errors).toEqual([]);
 });
 
+test("puts the menu in front of what it's over when that's been zoomed in on", { tag: "@once" }, async ({
+  cardboard,
+}) => {
+  cardboard.source = "depth.webm";
+  const { page } = cardboard;
+  await page.addInitScript(() => localStorage.setItem("cardboard-vr-zoom", "1.5"));
+  await cardboard.open();
+  await cardboard.chooseAndEnter("180_LR");
+  await cardboard.wearHeadset();
+  await page.evaluate(() => (window.player as unknown as { pause(): void }).pause());
+  await page.waitForFunction(() => {
+    const video = document.querySelector("video");
+    return !!video && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && !video.seeking;
+  });
+  // What was 40° to the left and four degrees apart is now further aside, and 1.3 times as big
+  await cardboard.moveHead({ to: [57, 0], ms: 1500 }, { to: [57, 0], ms: 300 });
+  await cardboard.tap(0.3, 0.3);
+  expect(await menuDistance(page)).toBeCloseTo(0.064 / ((4 * 1.31 + 0.3) * (Math.PI / 180)), 1);
+  await cardboard.wait(400);
+  await cardboard.picture("zoomed");
+  expect(cardboard.errors).toEqual([]);
+});
+
 test("draws the whole menu however close it is, and whichever way the head's turned", async ({ cardboard }) => {
   const { page } = cardboard;
   await cardboard.open();

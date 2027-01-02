@@ -63,6 +63,7 @@ const TESTS_FOR: Record<string, string[]> = {
   "vr-kind.ts": ["render/modes", "render/picture", "stash/plugin"],
   "vr-page.ts": ["stash/vr-page", "stash/on-computer"],
   "winder.ts": ["render/winding"],
+  "zoom.ts": ["render/picture"],
 };
 
 /** Those that matter to all of them */

@@ -1,5 +1,6 @@
 import { DEGREES, forward, type Quaternion } from "./quaternion.ts";
 import { degreesOf, eyesOf, partsOf, type Screening } from "./vr-kind.ts";
+import { zoomed } from "./zoom.ts";
 
 const PX_PER_DEGREE = 4;
 /** What's within this far of the middle of the view is what it's about, in degrees */
@@ -143,19 +144,23 @@ export function measure(
   video: HTMLVideoElement,
   screening: Screening | undefined,
   camera: Quaternion,
+  zoom = 1,
 ): Measured | undefined {
   const eyes = eyesIn(screening);
   const { videoWidth, videoHeight } = video;
   if (!eyes || !videoWidth || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return undefined;
   const startedAt = performance.now();
-  const [x, y, z] = forward(camera);
+  // Where that is in the video as it was, and how much smaller things are there
+  const { point, scale: shrunk } = zoomed(forward(camera), [0, 0, -1], 1 / zoom);
+  const [x, y, z] = point;
   const left = Math.atan2(-x, -z) / DEGREES;
   const up = Math.asin(Math.max(-1, Math.min(1, y))) / DEGREES;
   // Further up or down, the picture's stretched sideways, so there's more of it across the same view
   const stretch = 1 / Math.max(0.3, Math.cos(up * DEGREES));
   const eye = { width: videoWidth * eyes.part.x, height: videoHeight * eyes.part.y };
   // Of the video's, for each of the samples'
-  const scale = { x: (eye.width * stretch) / eyes.wide / PX_PER_DEGREE, y: eye.height / 180 / PX_PER_DEGREE };
+  const perDegree = shrunk / PX_PER_DEGREE;
+  const scale = { x: ((eye.width * stretch) / eyes.wide) * perDegree, y: (eye.height / 180) * perDegree };
   const from = {
     x: eye.width * (0.5 - left / eyes.wide) - (SIDE / 2) * scale.x,
     y: eye.height * (0.5 - up / 180) - (SIDE / 2) * scale.y,
@@ -214,6 +219,8 @@ export type Looking = {
   video: HTMLVideoElement | null;
   screening: Screening | undefined;
   camera: Quaternion;
+  /** How far it's zoomed in */
+  zoom?: number;
   /** In metres */
   eyesApart: number;
 };
@@ -277,10 +284,10 @@ export class MenuDepth {
     return !!video && !!eyesIn(screening);
   }
 
-  private look({ video, screening, camera }: Looking, now: number): number | undefined {
+  private look({ video, screening, camera, zoom }: Looking, now: number): number | undefined {
     let measured: Measured | undefined;
     try {
-      measured = video ? this.measuring(video, screening, camera) : undefined;
+      measured = video ? this.measuring(video, screening, camera, zoom) : undefined;
     } catch {
       // As if there was no telling
     }

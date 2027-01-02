@@ -65,7 +65,14 @@ export interface Layers {
 }
 export interface Scene {
   add(mesh: Mesh): void;
-  traverse(visit: (object: { material?: { map?: unknown; needsUpdate: boolean } }) => void): void;
+  traverse(
+    visit: (object: {
+      material?: { map?: unknown; needsUpdate: boolean };
+      geometry?: Geometry;
+      quaternion?: { x: number; y: number; z: number; w: number };
+      scale?: { x: number; y: number; z: number };
+    }) => void,
+  ): void;
 }
 export interface BufferAttribute {
   constructor: new (values: ArrayLike<number>, size: number) => BufferAttribute;

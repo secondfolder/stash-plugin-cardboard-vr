@@ -67,7 +67,8 @@ To take **VR** out of the menu, switch it off in Stash's settings, under **Inter
 - **Browse**, under **More**, has all of Stash's videos to choose from, with **Filter & sort** to narrow them down. As in the queue, stare at the play button on a picture to choose it, or tap the screen while looking anywhere on it. It starts with the newest VR videos, going by the VR tag in Stash's settings. The others around the one you choose become the queue.
 - To scroll through a list, look above or below its middle. The further you look the faster it scrolls, while the view follows your head less. Look back at the middle to stop.
 - **Centre what I watch**, under **More**, is for when the action moves to one side. Once you've kept looking at the same place there for a few seconds, it slowly comes round to the front. It's off until you turn it on, and that's remembered on your phone.
-- **More** also has the big screen's size, and the O count. Once you've added to the count, the same button takes it back.
+- **Zoom in** and **Zoom out**, under **More**, work on every type of video, and **Normal size** puts it back. It's remembered on your phone, separately for VR and the big screen. VR goes from 70% to 200%, or to 150% in 3D, as the two eyes' pictures stop lining up beyond that. In 3D, zooming in also makes things seem nearer.
+- **More** also has the O count. Once you've added to the count, the same button takes it back.
 
 ![Going forward at 18 times the speed, with a timeline of how far through the video it is](docs/images/winding.webp)
 
@@ -90,7 +91,7 @@ Under **More** in the menu, **Display settings** has:
 
 - **Lenses closer** and **Lenses further apart**, for the distance between your headset's lenses. Change it if you see double. It's the same as the one in Stash's settings.
 - **Headset**, for which of Google's two Cardboard designs yours is like. Most are like the one from 2015. Try the other if straight lines look bent. It's remembered on that phone only.
-- **Smaller picture** and **Bigger picture**, for when the picture is too big or small for the lenses. Your phone can give the wrong size for its screen, such as when it's set to show everything larger (Display Zoom). It's remembered on that phone only. **Normal picture** puts it back.
+- **Lens fit: smaller** and **Lens fit: bigger**, for when the picture is too big or small for the lenses. Your phone can give the wrong size for its screen, such as when it's set to show everything larger (Display Zoom). It's remembered on that phone only. **Lens fit: normal** puts it back.
 
 ### Settings
 

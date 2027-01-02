@@ -102,7 +102,13 @@ describe("the menu", () => {
       tilesFor(page, { ...STATUS, ...status }).map((t) => t.label);
     expect(labels("main", { hasQueue: false, hasNext: false, hasPrevious: false })).not.toContain("Next");
     expect(labels("main", { cantExit: true })).not.toContain("Exit VR");
-    expect(labels("more", { screening: "180 LR" })).not.toContain("Bigger screen");
+    const zoom = (now: number) => {
+      const tiles = tilesFor("more", { ...STATUS, zoom: { now, least: 0.7, most: 1.5 } });
+      return tiles.filter(({ action, disabled }) => action.do === "zoom" && !disabled).map(({ label }) => label);
+    };
+    expect(zoom(1)).toEqual(["Zoom out", "Zoom in"]);
+    expect(zoom(1.5)).toEqual(["Zoom out", "Normal size"]);
+    expect(zoom(0.7)).toEqual(["Normal size", "Zoom in"]);
     expect(labels("main", { paused: true })).toContain("Play");
   });
 
@@ -197,7 +203,7 @@ describe("the menu", () => {
     ]);
     expect(rows("main", { hasMarkers: false })[0]).toEqual(["Previous", "Pause", "Next"]);
     expect(rows("more")).toEqual([
-      ["Browse", "Smaller screen", "Bigger screen", "Display settings"],
+      ["Browse", "Zoom out", "Normal size", "Zoom in", "Display settings"],
       ["Queue", "Video type", "Add to O count", "Centre what I watch"],
     ]);
     expect(rows("more", { hasQueue: false, noMotion: true })[1]).toEqual(["Video type", "Add to O count"]);
@@ -215,9 +221,9 @@ describe("the menu", () => {
       tilesFor("display", { ...STATUS, fit: { lensesMm, picturePercent } })
         .filter((tile) => tile.disabled)
         .map(({ label }) => label);
-    expect(disabled(64, 100)).toEqual(["Normal picture"]);
-    expect(disabled(45, 70)).toEqual(["Lenses closer", "Smaller picture"]);
-    expect(disabled(80, 130)).toEqual(["Lenses further apart", "Bigger picture"]);
+    expect(disabled(64, 100)).toEqual(["Lens fit: normal"]);
+    expect(disabled(45, 70)).toEqual(["Lenses closer", "Lens fit: smaller"]);
+    expect(disabled(80, 130)).toEqual(["Lenses further apart", "Lens fit: bigger"]);
   });
 
   it("has what a list's been scrolled to in its middle", () => {
