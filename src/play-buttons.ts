@@ -1,6 +1,6 @@
 import { Stare } from "./menu.ts";
 import { Panel } from "./panel.ts";
-import { aboutX, aboutY, aboutZ, DEGREES, forward, multiply, type Quaternion, rollBetween } from "./quaternion.ts";
+import { aboutX, aboutY, aboutZ, DEGREES, forward, multiply, type Quaternion } from "./quaternion.ts";
 import type { ThreeParts } from "./three-parts.ts";
 import type { Vr } from "./vr-internals.ts";
 
@@ -12,6 +12,8 @@ const DEGREES_WIDE = 9;
 const BELOW = 20;
 const DIM = 0.6;
 const STARE_MS = 1000;
+/** Working out how far away one should seem takes a while, so they're done one at a time. All of them fit in AFTER_MS */
+const MEASURE_EVERY_MS = 50;
 /** Looking this near to a button shows where that is exactly, as a part of the button's width from its middle */
 const NEAR = 1.2;
 
@@ -41,6 +43,9 @@ type Frame = {
   camera: Quaternion;
   /** Where the viewer's really looking, if that's at something else for now, such as the menu */
   lookedFrom?: Quaternion;
+  /** Where the video's paused. What's there is only known once it isn't on its way */
+  time: number;
+  seeking: boolean;
   /** How far away what's there seems */
   distanceAt: (camera: Quaternion) => number;
   now: number;
@@ -50,14 +55,20 @@ type Looked = { progress?: number; chosen: boolean };
 
 /**
  * Buttons for playing a paused video, all around it. They stay put in it, and are far enough apart that there's about one
- * in view wherever the viewer looks
+ * in view wherever the viewer looks.
+ *
+ * Where each goes, and how far away it seems, is worked out before they show. Any later, and they'd jump
  */
 export class PlayButtons {
   private readonly panels: Panel[];
   private places: Quaternion[] = [];
   private since?: number;
   private stare = new Stare<number>(STARE_MS);
-  private nearest?: number;
+  private nearest = 0;
+  /** How many have been put as far away as what they're over */
+  private measured = 0;
+  private measuredAt = 0;
+  private time = 0;
 
   constructor(parts: ThreeParts, vr: Vr, order: number) {
     this.panels = AROUND.map(() => new Panel(parts, vr, PX, PX, DEGREES_WIDE, order));
@@ -79,7 +90,7 @@ export class PlayButtons {
   }
 
   /** Call for every frame */
-  frame({ paused, hidden, camera, lookedFrom = camera, distanceAt, now }: Frame): Looked {
+  frame({ paused, hidden, camera, lookedFrom = camera, time, seeking, distanceAt, now }: Frame): Looked {
     if (!paused) {
       this.stop();
       return { chosen: false };
@@ -87,33 +98,41 @@ export class PlayButtons {
     if (this.since === undefined) {
       this.since = now;
       this.places = spreadFrom(lookedFrom);
+      this.measured = 0;
     }
-    const shows = !hidden && now - this.since > AFTER_MS;
+    if (time !== this.time) this.measured = 0;
+    this.time = time;
+    const isMeasured = this.measured === this.panels.length;
+    if (!isMeasured && !seeking && now - this.measuredAt >= MEASURE_EVERY_MS) this.measure(distanceAt, now);
+    const shows = !hidden && isMeasured && now - this.since > AFTER_MS;
     // Whatever's under the gaze as they come up wasn't chosen
     if (shows && !this.visible) this.stare.hold();
     this.visible = shows;
     if (!shows) return { chosen: false };
-    return this.look(camera, distanceAt, now);
+    return this.look(camera, now);
   }
 
-  private look(camera: Quaternion, distanceAt: Frame["distanceAt"], now: number): Looked {
+  private measure(distanceAt: Frame["distanceAt"], now: number): void {
+    const panel = this.panels[this.measured];
+    const place = this.places[this.measured];
+    if (panel && place) {
+      panel.distance = distanceAt(place);
+      panel.place(place);
+    }
+    this.measured++;
+    this.measuredAt = now;
+  }
+
+  private look(camera: Quaternion, now: number): Looked {
     const offs = this.panels.map((each) => {
       const at = each.lookedAt(camera);
       return at ? Math.hypot(at.x - PX / 2, at.y - PX / 2) / PX : Infinity;
     });
     const off = Math.min(...offs);
-    const nearest = offs.indexOf(off);
-    const panel = this.panels[nearest];
-    const place = this.places[nearest];
-    if (panel && place && nearest !== this.nearest) {
-      this.nearest = nearest;
-      panel.distance = distanceAt(place);
-    }
-    // Upright for the viewer, who may be lying down
-    if (panel && place) panel.spin(rollBetween(place, camera) ?? 0);
+    this.nearest = offs.indexOf(off);
     const isOn = off < 0.5;
-    for (const each of this.panels) each.opacity = isOn && each === panel ? 1 : DIM;
-    const { progress, chosen } = this.stare.look(isOn ? nearest : undefined, now);
+    for (const [i, panel] of this.panels.entries()) panel.opacity = isOn && i === this.nearest ? 1 : DIM;
+    const { progress, chosen } = this.stare.look(isOn ? this.nearest : undefined, now);
     return { progress: off < NEAR ? progress : undefined, chosen };
   }
 
@@ -128,20 +147,14 @@ export class PlayButtons {
 
   /** How far away the nearest one seems */
   get distance(): number | undefined {
-    return this.panels[this.nearest ?? 0]?.distance;
+    return this.panels[this.nearest]?.distance;
   }
 
   private get visible(): boolean {
     return this.panels[0]?.visible ?? false;
   }
   private set visible(visible: boolean) {
-    if (visible === this.visible) return;
-    for (const [i, panel] of this.panels.entries()) {
-      const place = this.places[i];
-      if (visible && place) panel.place(place);
-      panel.visible = visible;
-    }
-    this.nearest = undefined;
+    for (const panel of this.panels) panel.visible = visible;
   }
 
   stop(): void {

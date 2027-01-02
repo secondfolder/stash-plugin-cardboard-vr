@@ -207,6 +207,7 @@ export class HeadControls {
   private tapped?: Tapped;
   private readonly view = new StillView();
   private readonly depth = new MenuDepth();
+  private readonly buttonDepth = new MenuDepth();
   private note?: Note & { until: number };
   /** What the note shows, to draw only what's changed */
   private noteDrawn = "";
@@ -376,9 +377,12 @@ export class HeadControls {
       hidden: isTold,
       camera,
       lookedFrom: this.page && this.panels.menu.placedFrom,
+      time: player.currentTime(),
+      seeking: !!this.actions.video?.seeking,
       distanceAt: (toward) => {
-        this.depth.match(this.lookingAt(toward), now);
-        return this.depth.now;
+        this.buttonDepth.forget();
+        this.buttonDepth.match(this.lookingAt(toward), now);
+        return this.buttonDepth.now;
       },
       now,
     });
