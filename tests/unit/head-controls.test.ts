@@ -175,6 +175,34 @@ describe("playing", () => {
     expect(controls.busy).toBe(false);
   });
 
+  it("plays by staring at a button that's in the video, once it's been looked away from", () => {
+    const { controls, state, look } = setUp();
+    state.paused = true;
+    Object.assign(gaze, { x: 96, y: 96 });
+    look(AHEAD, 3000);
+    expect(state.paused).toBe(true);
+    Object.assign(gaze, { x: 900, y: 96 });
+    look(AHEAD, 100);
+    Object.assign(gaze, { x: 96, y: 96 });
+    look(AHEAD, 900);
+    expect(state.paused).toBe(true);
+    look(AHEAD, 200);
+    expect(state.paused).toBe(false);
+    expect(controls.busy).toBe(false);
+  });
+
+  it("plays when one of those is tapped, and opens the menu beside them", () => {
+    for (const x of [96, 900]) {
+      const { controls, state, look } = setUp();
+      state.paused = true;
+      Object.assign(gaze, { x, y: 96 });
+      look(AHEAD, 1000);
+      controls.tap(AHEAD);
+      look(AHEAD);
+      expect([state.paused, controls.busy]).toEqual(x === 96 ? [false, false] : [true, true]);
+    }
+  });
+
   it("has a tap only play, if the browser wouldn't without one", async () => {
     const { controls, player, state, look } = setUp();
     const play = vi.spyOn(player, "play");

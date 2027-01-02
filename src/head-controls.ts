@@ -41,7 +41,7 @@ import { aboutX, angleBetween, DEGREES, multiply, type Quaternion, rollBetween }
 import { Recentring } from "./recentring.ts";
 import { isOurPageOpen } from "./scene-links.ts";
 import { beyondBand, type Range, Scroller, viewBeyond } from "./scroller.ts";
-import { PausedSign } from "./paused-sign.ts";
+import { PlayButtons } from "./play-buttons.ts";
 import { needsTap, play } from "./play.ts";
 import { Spinner } from "./spinner.ts";
 import { StillView, turnFrom } from "./still-view.ts";
@@ -167,7 +167,7 @@ type Panels = {
   note: Panel;
   dimmer: Dimmer;
   spinner: Spinner;
-  pausedSign: PausedSign;
+  playButtons: PlayButtons;
 };
 
 /** Controls the video by moving the head: flicks to skip, and a menu worked by staring */
@@ -269,7 +269,7 @@ export class HeadControls {
       pointer: new Panel(parts, vr, POINTER_PX, POINTER_PX, 3.5, 12),
       dimmer: new Dimmer(parts, vr, 9),
       spinner: new Spinner(parts, vr, 8),
-      pausedSign: new PausedSign(parts, vr, 7),
+      playButtons: new PlayButtons(parts, vr, 7),
     };
     if (vr.camera) vr.camera.near = NEAR;
     this.drawn = "";
@@ -357,16 +357,41 @@ export class HeadControls {
     this.offerStart(head, toCamera, now, !!tapped);
     if (this.page === "wind") this.wind(head, now);
     if (this.recentring) this.recentre(this.recentring, head, toCamera, now, !!tapped);
-    else if (tapped && !this.page) this.open("main", head, camera);
-    else if (this.page) this.look(camera, now, tapped);
+    else if (tapped && !this.page) {
+      if (this.isPlayButton(camera, tapped)) play(this.actions.player);
+      else this.open("main", head, camera);
+    } else if (this.page) this.look(camera, now, tapped);
     this.gamepad.frame(now);
     this.showNote(camera, now);
     const { player } = this.actions;
     const isTold =
       !!this.page || !!this.recentring || this.panels.note.visible || this.gamepad.active || this.panels.spinner.slow;
-    this.panels.pausedSign.frame(player.paused() && !this.actions.video?.ended, isTold, camera, this.depth.now, now);
+    const looked = this.panels.playButtons.frame({
+      paused: player.paused() && !this.actions.video?.ended,
+      hidden: isTold,
+      camera,
+      lookedFrom: this.page && this.panels.menu.placedFrom,
+      distanceAt: (toward) => {
+        this.depth.match(this.lookingAt(toward), now);
+        return this.depth.now;
+      },
+      now,
+    });
+    if (!this.page && !this.recentring) {
+      this.panels.pointer.visible = looked.progress !== undefined;
+      this.panels.pointer.distance = this.panels.playButtons.distance ?? this.depth.now;
+      this.point(camera, looked.progress ?? 0);
+      if (looked.chosen) play(player);
+    }
     this.panels.dimmer.frame(DIMMED.includes(this.page), camera, now);
     return seen;
+  }
+
+  /** Whether a tap is on a button for playing, or the viewer's looking at one. Headsets' own buttons tap anywhere */
+  private isPlayButton(camera: Quaternion, { toward, eye }: Tapped): boolean {
+    const buttons = this.panels?.playButtons;
+    const right = (eye * this.showing.fit().lensesMm) / 2000;
+    return !!buttons && (buttons.isAt(multiply(camera, toward), { right, head: camera }) || buttons.isAt(camera));
   }
 
   /** Call instead for every frame in which there's no telling where the head is. The menu can still be tapped */
@@ -382,7 +407,7 @@ export class HeadControls {
     this.close();
     this.panels?.dimmer.stop();
     this.panels?.spinner.stop();
-    this.panels?.pausedSign.stop();
+    this.panels?.playButtons.stop();
     this.gamepad.stop();
     this.status = undefined;
     this.note = undefined;
