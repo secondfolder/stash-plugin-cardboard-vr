@@ -59,6 +59,24 @@ test("puts what's pointed at straight ahead with Recentre", { tag: "@once" }, as
   expect(cardboard.errors).toEqual([]);
 });
 
+test("brings what's watched for a while round to the front", { tag: "@once" }, async ({ cardboard }) => {
+  await cardboard.page.addInitScript(() => localStorage.setItem("cardboard-vr-drift", "on"));
+  await cardboard.open();
+  await cardboard.chooseAndEnter("180_LR");
+  await cardboard.wearHeadset();
+  await cardboard.moveHead({ to: [30, 0], ms: 500 }, { to: [30, 0], ms: 3500 });
+  expect(await cardboard.cameraFacing()).toEqual({ left: 30, up: 0 });
+  await cardboard.keepStill(2200);
+  await cardboard.picture("drifting");
+  const { left } = await cardboard.cameraFacing();
+  expect(left).toBeGreaterThan(31);
+  // It isn't being followed
+  await cardboard.keepStill(3000);
+  const { left: stopped } = await cardboard.cameraFacing();
+  expect(stopped).toBeLessThan(42);
+  expect(cardboard.errors).toEqual([]);
+});
+
 test("turns the video with a viewer who lies on their side", { tag: "@once" }, async ({ cardboard }) => {
   await cardboard.open();
   await cardboard.chooseAndEnter("180_LR");

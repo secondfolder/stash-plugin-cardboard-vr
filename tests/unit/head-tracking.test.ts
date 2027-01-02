@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { HeadTracker } from "../../src/head-tracking.ts";
-import { aboutX, aboutY, aboutZ, angleBetween, DEGREES, forward, levelOf, multiply } from "../../src/quaternion.ts";
+import {
+  aboutX,
+  aboutY,
+  aboutZ,
+  angleApart,
+  angleBetween,
+  DEGREES,
+  forward,
+  levelOf,
+  multiply,
+} from "../../src/quaternion.ts";
 
 /** What an iPhone 15 Pro shows of the video in a standard Cardboard */
 const REACH = { up: 52 };
@@ -400,7 +410,7 @@ describe("bringing what's watched round to the front", () => {
       watch(tracker, best.left, best.up, 3900, now);
       expect(angleBetween(tracker.camera(head(0)), before)).toBeCloseTo(0);
       watch(tracker, best.left, best.up, 5000, now + 3916);
-      expect(angleBetween(tracker.camera(head(0)), before) / DEGREES).toBeLessThan(10.1);
+      expect(angleBetween(tracker.camera(head(0)), before) / DEGREES).toBeLessThan(17.6);
       watch(tracker, best.left, best.up, 0, now + 8932);
       now += 8932;
       const seen = watch(tracker, best.left, best.up, 60_000, now);
@@ -408,6 +418,25 @@ describe("bringing what's watched round to the front", () => {
       expect(Math.hypot(...seen)).toBeLessThan(0.5);
       expect(Math.abs(leanOf(tracker.camera(head(0))))).toBeLessThan(0.3);
     }
+  });
+
+  it("says what's drifting and where to, and stops once it isn't followed", () => {
+    const tracker = new HeadTracker();
+    spot = { left: 40, up: 0 };
+    watch(tracker, 40, 0, 3900, 0);
+    expect(tracker.drifting).toBeUndefined();
+    watch(tracker, 40, 0, 3000, 3916);
+    const { at, to } = tracker.drifting ?? {};
+    expect(angleApart(at ?? [0, 0, 0], forward(head(40)))).toBeCloseTo(0);
+    // It's on its way there
+    expect(angleApart(to ?? [0, 0, 0], forward(head(0))) / DEGREES).toBeGreaterThan(4);
+
+    const still = new HeadTracker();
+    let now = stay(still, head(40), 6000, 0, true);
+    // The eyes go first
+    expect(still.drifting).toBeDefined();
+    now = stay(still, head(40), 2500, now, true);
+    expect(still.drifting).toBeUndefined();
   });
 
   it("doesn't unless it's turned on, or while looking about", () => {

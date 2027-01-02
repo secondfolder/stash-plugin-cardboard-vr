@@ -173,6 +173,7 @@ export class PlayerSession {
       cancelHold: () => this.tracker.cancelHold(),
       base: () => this.tracker.base,
       drifts: () => this.drifts,
+      drifting: () => this.tracker.drifting,
       toggleDrift: () => {
         this.drifts = !this.drifts;
         storage.set(DRIFT_KEY, this.drifts ? "on" : "off");

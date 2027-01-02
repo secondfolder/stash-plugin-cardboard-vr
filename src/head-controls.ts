@@ -2,6 +2,7 @@ import { Browse } from "./browse.ts";
 import { Covers } from "./covers.ts";
 import { type Looking, MenuDepth } from "./depth.ts";
 import { Dimmer } from "./dimmer.ts";
+import { type Drifting, DriftSign } from "./drift-sign.ts";
 import { drawMenu, drawNote, drawPointer, NOTE, type Note } from "./draw.ts";
 import { FlickDetector } from "./flick.ts";
 import { GamepadControls } from "./gamepad.ts";
@@ -73,6 +74,8 @@ export interface Showing {
   /** Whether what's looked at for a while comes round to the front */
   drifts(): boolean;
   toggleDrift(): void;
+  /** What's coming round to the front now */
+  drifting(): Drifting | undefined;
   /** How the picture's lined up with the lenses */
   fit(): Fit;
   moveLenses(byMm: number): void;
@@ -168,6 +171,7 @@ type Panels = {
   dimmer: Dimmer;
   spinner: Spinner;
   playButtons: PlayButtons;
+  driftSign: DriftSign;
 };
 
 /** Controls the video by moving the head: flicks to skip, and a menu worked by staring */
@@ -270,6 +274,7 @@ export class HeadControls {
       dimmer: new Dimmer(parts, vr, 9),
       spinner: new Spinner(parts, vr, 8),
       playButtons: new PlayButtons(parts, vr, 7),
+      driftSign: new DriftSign(parts, vr, 6),
     };
     if (vr.camera) vr.camera.near = NEAR;
     this.drawn = "";
@@ -383,6 +388,7 @@ export class HeadControls {
       this.point(camera, looked.progress ?? 0);
       if (looked.chosen) play(player);
     }
+    this.panels.driftSign.frame(this.showing.drifting(), isTold, this.depth.now, now);
     this.panels.dimmer.frame(DIMMED.includes(this.page), camera, now);
     return seen;
   }
@@ -408,6 +414,7 @@ export class HeadControls {
     this.panels?.dimmer.stop();
     this.panels?.spinner.stop();
     this.panels?.playButtons.stop();
+    this.panels?.driftSign.stop();
     this.gamepad.stop();
     this.status = undefined;
     this.note = undefined;

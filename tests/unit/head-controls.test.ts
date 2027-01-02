@@ -86,6 +86,7 @@ function setUp() {
     ...centring,
     base: () => AHEAD,
     drifts: () => false,
+    drifting: () => undefined,
     fit: () => ({ lensesMm: 64, picturePercent: 100 }),
     moveLenses: vi.fn(),
     changeHeadset: vi.fn(),

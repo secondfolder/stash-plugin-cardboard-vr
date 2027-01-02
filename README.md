@@ -42,7 +42,7 @@ To start with a particular video, put `/vr` before its address in Stash, such as
 To have it as an app of its own:
 
 1. Open `/vr` in Safari, or in Chrome on Android, rather than in Stash's own app.
-2. Press the **Add to Home Screen** button at the bottom, and follow what it says there. Use the Share menu only once you're on the page that opens: from any other, `/vr` included, the iPhone adds Stash itself.
+2. Press Share in Safari, or the menu at the top in Chrome, and choose **Add to Home Screen**. It may be under **View More**. The button at the bottom of the page says how.
 
 It's a separate app from Stash's. You may have to log in again in it, and choose anything again that's remembered on the phone, such as the size of the picture.
 
@@ -57,7 +57,7 @@ To take **VR** out of the menu, switch it off in Stash's settings, under **Inter
 ![Seen from above, they flick their head right and straight back, and the video skips forward a minute, with a timeline showing where that is. Then left, and it skips back a minute](docs/images/flick.webp)
 
 - **Flick your head left or right**, and straight back, to skip back or forward a minute. The timeline shows for a few seconds, near the bottom of the view, with the video showing through it. Look at it and it stays, until you stare at **Hide timeline**. Once you've used it to go somewhere, the video no longer shows through.
-- **Flick it up or down**, and straight back, for the menu. Stare at something in it for a second to choose it. To close it, look away or stare at **Close menu**. **Play** closes it too. While the video's paused and the menu's closed, a small sign below the middle says so.
+- **Flick it up or down**, and straight back, for the menu. Stare at something in it for a second to choose it. To close it, look away or stare at **Close menu**. **Play** closes it too. While the video's paused and the menu's closed, there are play buttons all around it, with about one in view wherever you look. Stare at one or tap it to play.
 - **Or tap the screen** for the menu, and tap what you want in it, in either eye's picture. A tap beside the menu chooses what you're looking at, for headsets with a button that touches the screen, or closes the menu if that's nothing.
 - **Fast / rewind**, in the menu, goes faster the further you look to the right, and backwards to the left. At its fastest, the whole video goes by in 10 seconds. A timeline shows how far through you are, and the view stays still meanwhile. Look ahead to play normally. Nod, tap the screen, or stare at Done below, when you've finished.
 - **If the video takes long to load**, a ring goes round, and after a few seconds it says what it's waiting for and for how long it has been. If that isn't at the start of the video, a **Play from the start** button then shows below it: after 12 seconds, or after 4 if it's the browser that's slow to get there and not the connection. Stare at it or tap it. It also takes the place of Fast / rewind in the menu, where what it's waiting for shows above the buttons, in yellow if it's taking long. After you've chosen a place on the timeline, both show above that.
@@ -72,7 +72,7 @@ To take **VR** out of the menu, switch it off in Stash's settings, under **Inter
 - **Browse**, under **More**, has all of Stash's videos to choose from, with **Filter & sort** to narrow them down. As in the queue, stare at the play button on a picture to choose it, or tap the screen while looking anywhere on it. It starts with the newest VR videos, going by the VR tag in Stash's settings. The others around the one you choose become the queue.
 - To scroll through a list, look above or below its middle. The further you look the faster it scrolls, while the view follows your head less. Look back at the middle to stop.
 - **Quality**, under **More**, plays the original file, or has Stash convert the video to a smaller size as it plays. That's for when the original is slow to load or to get around in, or your browser can't play it. What you choose is for that video only, and the plugin won't change it by itself.
-- **Centre what I watch**, under **More**, is for when the action moves to one side. Once you've kept looking at the same place there for a few seconds, it slowly comes round to the front. It's off until you turn it on, and that's remembered on your phone.
+- **Centre what I watch**, under **More**, is for when the action moves to one side. Once you've kept looking at the same place there for a few seconds, it slowly comes round to the front. A ring shows what to follow, with arrows for which way it's going. It keeps going until it's in front of you, or you look at something else. It's off until you turn it on, and that's remembered on your phone.
 - **Zoom in** and **Zoom out**, under **More**, work on every type of video, and **Normal size** puts it back. It's remembered on your phone, separately for VR and the big screen. VR goes from 70% to 200%, or to 150% in 3D, as the two eyes' pictures stop lining up beyond that. In 3D, zooming in also makes things seem nearer.
 - **More** also has the O count. Once you've added to the count, the same button takes it back.
 
