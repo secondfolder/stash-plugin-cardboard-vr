@@ -2,8 +2,14 @@ import { clock } from "./menu.ts";
 
 /** Any sooner, and there's nothing to say but that it's loading */
 const LONG_MS = 6000;
-/** Later than `stayAt` gives up, or it would put the video back where it's stuck */
+/** However slow the connection is, the start may be worth having instead by now */
 const STUCK_MS = 12_000;
+/** By now, some of what's there has come over even a slow connection, if that's what it's waiting for */
+const TELLING_MS = 4000;
+/** `progress` events come about three times a second while anything's arriving */
+const ARRIVING = 4;
+/** What's loaded to get to a place can start this much before it, in seconds, at the keyframe it's decoded from */
+const LEADS_UP_S = 15;
 /** This close to the start, in seconds, going there instead is no help */
 const START_S = 1;
 
@@ -11,7 +17,7 @@ export const isLoading = (video: HTMLVideoElement): boolean =>
   !video.error &&
   (video.seeking || (!video.paused && !video.ended && video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA));
 
-/** Firefox reads through the whole of some videos on Macs. See docs/vr-internals.md */
+/** Firefox reads through the whole of some videos on Macs, rather than going straight to a part of them. See docs/vr-internals.md */
 export const canBeSlowToSeek = (userAgent: string): boolean => /Macintosh.*Firefox\//.test(userAgent);
 
 function howLong(ms: number): string {
@@ -19,48 +25,76 @@ function howLong(ms: number): string {
   return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
 }
 
+const hasNear = ({ buffered }: HTMLVideoElement, place: number): boolean =>
+  Array.from({ length: buffered.length }).some(
+    (_, i) => buffered.start(i) <= place + START_S && buffered.end(i) >= place - LEADS_UP_S,
+  );
+
 /** What the viewer's told while the video's taking long to load, or to get to another part of it */
 export class Waiting {
   private since?: number;
   private ms = 0;
-  /** Where in the video it's going, in seconds, if it is */
-  private to?: number;
+  /** Where in the video it is or is going, in seconds */
+  private place = 0;
+  private isSeeking = false;
+  /** Whether it's getting there that's slow, and not the connection */
+  private isSlowSeek = false;
+  private video?: HTMLVideoElement | null;
+  /** How many times more of the video has arrived during this wait */
+  private arrived = 0;
+  private readonly countArrived = () => void this.arrived++;
 
-  constructor(private readonly slowToSeek = canBeSlowToSeek(navigator.userAgent)) {}
+  constructor(private readonly isSlowFirefox = canBeSlowToSeek(navigator.userAgent)) {}
 
   /** Call for every frame */
   frame(video: HTMLVideoElement | null, now: number): void {
-    const loading = !!video && isLoading(video);
-    const to = loading && video.seeking ? video.currentTime : undefined;
+    if (video !== this.video) {
+      this.video?.removeEventListener("progress", this.countArrived);
+      video?.addEventListener("progress", this.countArrived);
+      this.video = video;
+      this.since = undefined;
+    }
+    if (!video || !isLoading(video)) {
+      this.since = undefined;
+      this.ms = 0;
+      this.isSlowSeek = false;
+      return;
+    }
     // Going somewhere else is another wait
-    if (!loading || to !== this.to) this.since = undefined;
-    this.to = to;
-    if (loading) this.since ??= now;
-    this.ms = this.since === undefined ? 0 : now - this.since;
+    if (this.since === undefined || Math.abs(video.currentTime - this.place) > START_S) {
+      this.since = now;
+      this.place = video.currentTime;
+      this.arrived = 0;
+      this.isSlowSeek = false;
+    }
+    this.ms = now - this.since;
+    this.isSeeking = video.seeking;
+    // It stays so, as it can have loaded all there is by the time it gets there
+    if (video.seeking && this.ms >= TELLING_MS) this.isSlowSeek ||= this.seemsSlowSeek(video);
+  }
+
+  /** Either it has what it needs and still isn't there, or more keeps arriving and none of it's for there */
+  private seemsSlowSeek(video: HTMLVideoElement): boolean {
+    return hasNear(video, this.place) ? video.networkState === HTMLMediaElement.NETWORK_IDLE : this.arrived >= ARRIVING;
   }
 
   /** Whether there's more to say than that it's loading */
   get isLong(): boolean {
-    return this.ms >= LONG_MS;
+    return this.ms >= LONG_MS || this.isSlowSeek;
   }
 
-  /** Whether to offer playing from the start. That's quick even while the browser's still looking for another part */
+  /** Whether to offer playing from the start. That's sooner if that's sure to be quicker */
   get isStuck(): boolean {
-    return this.ms >= STUCK_MS && this.isSeeking;
+    return this.place > START_S && (this.isSlowSeek || this.ms >= STUCK_MS);
   }
 
-  private get isSeeking(): boolean {
-    return this.to !== undefined && this.to > START_S;
-  }
-
-  /** Only what's known. Why it's slow isn't, so with Firefox it's what can happen */
   get words(): string {
     if (!this.isLong) return "Loading...";
     const soFar = `(${howLong(this.ms)} so far)`;
-    if (!this.isSeeking) return `Still waiting for the video ${soFar}`;
-    const place = clock(this.to ?? 0);
-    return this.slowToSeek && this.isStuck
-      ? `Firefox can take minutes to get to ${place} in some videos ${soFar}`
+    if (!this.isSeeking || this.place <= START_S) return `Still waiting for the video ${soFar}`;
+    const place = clock(this.place);
+    return this.isSlowSeek && this.isSlowFirefox
+      ? `Firefox can take minutes to get to ${place} in this video ${soFar}`
       : `Still getting to ${place} in the video ${soFar}`;
   }
 }

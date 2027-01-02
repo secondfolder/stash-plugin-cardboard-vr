@@ -19,6 +19,8 @@ export class VideoActions {
   /** Whether this has added to the scene's O count, so that it can be taken back */
   addedO = false;
   private changingO = false;
+  /** Whether the viewer has gone to another part of the video, which is then where it stays */
+  hasMoved = false;
   private skipped = { minutes: 0, at: 0, direction: 1 };
 
   constructor(readonly player: Player) {}
@@ -89,9 +91,11 @@ export class VideoActions {
     else this.player.pause();
   }
 
+  /** By loading it again, as going back to the start can have to wait for what it's stuck on. See docs/vr-internals.md */
   playFromStart(): void {
-    this.seek(0);
-    if (this.player.paused()) play(this.player);
+    this.hasMoved = true;
+    this.video?.load();
+    play(this.player);
   }
 
   toggleMuted(): void {
@@ -99,6 +103,7 @@ export class VideoActions {
   }
 
   seek(seconds: number): void {
+    this.hasMoved = true;
     const end = this.player.duration() || Infinity;
     this.player.currentTime(Math.max(0, Math.min(end - 0.5, seconds)));
   }

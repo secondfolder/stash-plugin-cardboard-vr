@@ -237,8 +237,14 @@ test("offers the start while it's stuck getting to another part", async ({ cardb
     const video = document.querySelector("video");
     if (!video) return;
     let time = 540;
+    video.addEventListener("emptied", () => {
+      time = 0;
+    });
     Object.defineProperties(video, {
       seeking: { get: () => time > 0, configurable: true },
+      // It has everything it needs, so it's not the connection that's slow
+      networkState: { value: HTMLMediaElement.NETWORK_IDLE, configurable: true },
+      buffered: { value: { length: 1, start: () => 0, end: () => 600 }, configurable: true },
       currentTime: {
         get: () => time,
         set: (to: number) => {
@@ -248,7 +254,7 @@ test("offers the start while it's stuck getting to another part", async ({ cardb
       },
     });
   });
-  await cardboard.wait(13_000);
+  await cardboard.wait(4200);
   await cardboard.picture("stuck");
   await cardboard.tapTile("right", "stuck", "Play from the start");
   await cardboard.wait(50);
@@ -260,7 +266,7 @@ test("offers the start while it's stuck getting to another part", async ({ cardb
     const video = document.querySelector("video");
     if (video) video.currentTime = 540;
   });
-  await cardboard.wait(13_000);
+  await cardboard.wait(4200);
   await cardboard.tap(0.3, 0.3);
   await cardboard.picture("stuck-menu");
   await cardboard.tapTile("left", "main", "Play from the start", { stuck: true });

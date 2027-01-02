@@ -85,8 +85,9 @@ No real Android phone has been tried. This is from reading the libraries, and fr
 ## Videos that take minutes to seek
 
 - **Firefox on Macs** only starts decoding HEVC from IDR keyframes. Many videos have one at the start and then only CRA ones ("open GOP"). Going anywhere in those has it read through the whole file and decode from the start: 17 s rather than 24 ms in a 10-minute test video (Firefox 162), and minutes in a long 8K one.
-- **Meanwhile** `seeking` is true, `currentTime` is already where it's going, `readyState` is 1, `networkState` is idle and `buffered` may have it all. So there's no telling how far it's got, or that this is why. `Waiting` says only how long it's been, and what Firefox can do.
-- **Going to 0 is still quick** (11 ms), even in the middle of that. So that's offered, over the video and in the menu. Going anywhere else afterwards is as slow as before.
+- **Meanwhile** `seeking` is true, `currentTime` is already where it's going and `readyState` is 1. If the video's small enough to be kept whole (188 MB), `buffered` soon has all of it and `networkState` is idle. If not (2 GB), `progress` events keep coming, but `buffered` has nothing near there for most of a minute.
+- **Over a slow connection**, a video without that problem had some of what's there in `buffered` within 3 s, even at 50 KB a second. So `Waiting` can tell the two apart after 4 s without knowing what's in the file.
+- **Going to 0 can have to wait for it too.** In the small video that took 11 ms, but in the big one 36 s. Loading the video again (`load()`) had it playing from the start within 40 ms in both, so that's what **Play from the start** does. The VR player then starts again, as it does for another video. Going anywhere else afterwards is as slow as before.
 
 ## The page of VR videos
 

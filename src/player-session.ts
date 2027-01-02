@@ -111,6 +111,7 @@ export class PlayerSession {
   /** How many times the VR player has started */
   private starts = 0;
   private readonly headControls: HeadControls;
+  private readonly actions: VideoActions;
   private entering = false;
   private readonly turned = new TurnedPicture(
     () => this.recentreIn(SETTLE_AFTER_TURNING_MS),
@@ -145,7 +146,8 @@ export class PlayerSession {
       this.look();
     };
     vr.on("initialized", () => this.started());
-    this.headControls = new HeadControls(new VideoActions(player), {
+    this.actions = new VideoActions(player);
+    this.headControls = new HeadControls(this.actions, {
       screening: () => this.screening(),
       detected: () => this.detected(),
       show: (as) => {
@@ -247,7 +249,8 @@ export class PlayerSession {
       player.muted(true);
       await player.play()?.catch(doNothing);
     }
-    void stayAt(player, left.time, () => !this.disposed && this.scene() === left.scene);
+    const isWanted = () => !this.disposed && !this.actions.hasMoved && this.scene() === left.scene;
+    void stayAt(player, left.time, isWanted);
     if (left.paused) player.pause();
     const access = left.as ? await askForMotion() : "granted";
     const sleeps = !!left.as && !(await mayKeepScreenOn());

@@ -200,7 +200,13 @@ describe("while it takes long to get to a part of the video", () => {
 
   const isStuck = () => {
     const all = setUp();
-    const video = { seeking: true, currentTime: 540, readyState: 1, paused: false, ended: false, error: null };
+    const video = Object.assign(new EventTarget(), {
+      ...{ seeking: true, currentTime: 540, readyState: 1, networkState: 2, paused: false, ended: false, error: null },
+      buffered: { length: 0 },
+      load: () => {
+        all.state.time = 0;
+      },
+    });
     vi.spyOn(all.actions, "video", "get").mockReturnValue(video as unknown as HTMLVideoElement);
     vi.spyOn(all.actions, "title", "get").mockReturnValue("The video's title");
     vi.spyOn(performance, "now").mockReturnValue(0);

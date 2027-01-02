@@ -394,6 +394,49 @@ test("reloads for a new test build, and goes on where it was", async ({ page, st
   expect(cardboard.errors).toEqual([]);
 });
 
+test("plays a video that's stuck from the start, and stays in Cardboard mode", async ({ page, stash }) => {
+  await stash.configure({ allVideos: true });
+  await poseAsPhone(page);
+  const cardboard = new CardboardPage(page, stash.url, { videoJs: "", videoJsVr: "" });
+  await page.goto(`${stash.url}/scenes/${stash.ordinaryId}`);
+  await findPlayer(page);
+  await tapVrButton(page);
+  await cardboard.poll(() => cardboard.presenting()).toBe(true);
+  await cardboard.wearHeadset();
+  await page.evaluate(() => {
+    const video = document.querySelector("video");
+    if (!video) return;
+    video.currentTime = 20;
+    // It has everything it needs, so it's not the connection that's slow
+    const stuck = {
+      seeking: true,
+      currentTime: 20,
+      networkState: HTMLMediaElement.NETWORK_IDLE,
+      buffered: { length: 1, start: () => 0, end: () => 60 },
+    };
+    for (const [name, value] of Object.entries(stuck)) {
+      Object.defineProperty(video, name, { value, configurable: true });
+    }
+    const recover = () => {
+      for (const name of Object.keys(stuck)) Reflect.deleteProperty(video, name);
+    };
+    video.addEventListener("emptied", recover, { once: true });
+  });
+  await cardboard.wait(4200);
+  await cardboard.poll(() => cardboard.menuIsShowing()).toBe(true);
+  await picture(page, "stuck");
+  await cardboard.tapTile("left", "stuck", "Play from the start");
+  await cardboard.poll(() => cardboard.menuIsShowing()).toBe(false);
+  await cardboard.poll(() => hasPlayed(page)).toBe(true);
+  await cardboard.poll(() => cardboard.showingOwnCanvas()).toBe(true);
+  // Long enough for anything that would put it back
+  await cardboard.wait(1000);
+  expect(await page.evaluate(() => window.player.currentTime())).toBeLessThan(15);
+  expect(await cardboard.presenting()).toBe(true);
+  await stash.configure({});
+  expect(cardboard.errors).toEqual([]);
+});
+
 test("saves the distance between lenses in Stash's settings, and leaves the others alone", async ({ page, stash }) => {
   await stash.configure({ allVideos: true, lensDistance: 60, addedToMenu: true });
   await poseAsPhone(page);
