@@ -52,6 +52,17 @@ test("plays the VR videos in a random order, all at its own address", async ({ p
   expect(cardboard.errors).toEqual([]);
 });
 
+test("tries again if Stash's scene page doesn't load", async ({ page, stash }) => {
+  await poseAsPhone(page);
+  let failed = 0;
+  // The browser asks for it ahead of time, and again when that fails
+  await page.route(/\/assets\/Scene-[^/]*\.js$/, (route) => (failed++ < 2 ? route.abort() : route.continue()));
+  await page.goto(`${stash.url}/vr`);
+  await expect(start(page)).toBeEnabled();
+  expect(failed).toBeGreaterThan(2);
+  expect(pathOf(page)).toBe("/vr");
+});
+
 test("browsing from there stays there, in Cardboard mode", async ({ page, stash }) => {
   await poseAsPhone(page);
   const cardboard = new CardboardPage(page, stash.url, { videoJs: "", videoJsVr: "" });

@@ -13,9 +13,20 @@ const PATH = "/vr";
 
 type Problem = Exclude<Shuffled, { link: string }> | { problem: "failed" };
 
+/** It's in many files, and one of them not coming is enough for it to fail. A moment later it often does */
+const TRY_AGAIN_AFTER_MS = [250, 1000, 3000];
+
 /** Stash's own page for a scene, which goes by the address it's given and not by the page's */
-async function loadScenePage({ loadableComponents }: PluginApi): Promise<unknown> {
-  const loaded = (await loadableComponents.Scene?.()) as { default?: unknown } | undefined;
+async function loadScenePage(api: PluginApi, tries = 0): Promise<unknown> {
+  let loaded: { default?: unknown } | undefined;
+  try {
+    loaded = (await api.loadableComponents.Scene?.()) as typeof loaded;
+  } catch (error) {
+    const wait = TRY_AGAIN_AFTER_MS[tries];
+    if (wait === undefined) throw error;
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    return loadScenePage(api, tries + 1);
+  }
   const page = loaded?.default;
   if (!page) throw new Error("Stash has no scene page to show");
   return page;

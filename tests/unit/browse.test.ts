@@ -48,7 +48,11 @@ beforeEach(() => {
     return { json: async () => ({ data: answer(query, variables) }) };
   });
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(async () => {
+  // What's still being asked for would go to a real server otherwise
+  await settled();
+  vi.unstubAllGlobals();
+});
 
 it("finds the newest VR videos to start with, by Stash's own tag for them", async () => {
   const browse = new Browse();
