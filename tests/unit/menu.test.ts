@@ -14,6 +14,7 @@ import {
   Stare,
   stareBoxOf,
   type Status,
+  type Tile,
   TIMELINE,
   tileAt,
   tilesFor,
@@ -298,13 +299,13 @@ describe("the menu", () => {
   it("rates in whole stars, and in smaller steps if that's how Stash is set", () => {
     const tiles = (status: Partial<Status>) => tilesFor("rate", { ...STATUS, ...status });
     const whole = tiles({ rating: 60 });
-    expect(whole.filter(({ selected }) => selected).map(({ label }) => label)).toEqual([
-      "1 star",
-      "2 stars",
-      "3 stars",
-    ]);
+    const stars = (from: Tile[]) => from.flatMap(({ star }) => star ?? []);
+    expect(stars(whole)).toEqual([1, 1, 1, 0, 0]);
+    expect(stars(tiles({}))).toEqual([0, 0, 0, 0, 0]);
     expect(whole.map(({ label }) => label)).not.toContain("1 stars more");
     const byHalves = tiles({ rating: 70, ratingSystem: { kind: "stars", step: 10 } });
+    expect(stars(byHalves)).toEqual([1, 1, 1, 0.5, 0]);
+    expect(stars(tiles({ rating: 80, ratingSystem: { kind: "decimal", step: 5 } }))).toEqual([]);
     const action = (label: string) => byHalves.find((tile) => tile.label === label)?.action;
     expect(action("0.5 stars more")).toEqual({ do: "rate", rating: 80 });
     expect(action("0.5 stars less")).toEqual({ do: "rate", rating: 60 });

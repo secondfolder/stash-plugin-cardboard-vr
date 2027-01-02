@@ -74,7 +74,7 @@ To take **VR** out of the menu, switch it off in Stash's settings, under **Inter
 - **Quality**, under **More**, plays the original file, or has Stash convert the video to a smaller size as it plays. That's for when the original is slow to load or to get around in, or your browser can't play it. What you choose is for that video only, and the plugin won't change it by itself.
 - **Centre what I watch**, under **More**, is for when the action moves to one side. Once you've kept looking at the same place there for a few seconds, it slowly comes round to the front. Follow the ring: its arrows point at a small cross, which is where it's going. Look outside the ring and it slows down, then stops if you don't look back in time. It's off until you turn it on, and that's remembered on your phone.
 - **Zoom in** and **Zoom out**, under **More**, work on every type of video, and **Normal size** puts it back. It's remembered on your phone, separately for VR and the big screen. VR goes from 70% to 200%, or to 150% in 3D, as the two eyes' pictures stop lining up beyond that. In 3D, zooming in also makes things seem nearer.
-- **More** also has the O count. Once you've added to the count, the same button takes it back. **Rate**, beside it, rates the scene, in stars or out of 10 as Stash is set to.
+- **More** also has the O count. Once you've added to the count, the same button takes it back. **Rate**, beside it, rates the scene, with five stars or out of 10 as Stash is set to.
 
 ![Going forward at 18 times the speed, with a timeline of how far through the video it is](docs/images/winding.webp)
 

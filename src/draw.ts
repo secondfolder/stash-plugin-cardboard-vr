@@ -34,6 +34,7 @@ const CARD_BUTTON = "rgb(12 16 20 / 75%)";
 const PREVIEW = "rgb(12 16 20)";
 /** Unlike the line for where it is, and seen on both parts of the timeline */
 const MARKER = "#ffc73a";
+const STAR = "#ffc73a";
 const DISABLED = "rgb(255 255 255 / 30%)";
 const SELECTED = "#6db3ff";
 const LEAVE = "rgb(240 243 246 / 96%)";
@@ -499,7 +500,8 @@ export function drawMenu(
       context.rect(x - 3, y - 3, width + 6, height + 6);
       context.clip();
     }
-    drawTile(context, tile, tile === lookedAt, progress, coverOf);
+    if (tile.star === undefined) drawTile(context, tile, tile === lookedAt, progress, coverOf);
+    else drawStar(context, tile, lookedAt, progress ?? 0);
     context.restore();
   }
   if (reasons) drawReasons(context, reasons);
@@ -551,6 +553,40 @@ function drawPlayButton(context: CanvasRenderingContext2D, tile: Tile, progress:
   context.fillStyle = "white";
   roundedBox(context, bar, 4);
   context.fill();
+}
+
+/** Filled in as far as the rating goes, and lightly as far as the one that's looked at */
+function drawStar(context: CanvasRenderingContext2D, tile: Tile, lookedAt: Tile | undefined, progress: number): void {
+  const { path, width, height } = ICONS.star;
+  const isLookedAt = tile === lookedAt;
+  const scale = ((isLookedAt ? 0.84 : 0.74) * tile.height) / height;
+  const shape = new Path2D(path);
+  context.save();
+  context.translate(tile.x + tile.width / 2 - (width * scale) / 2, tile.y + tile.height / 2 - (height * scale) / 2);
+  context.scale(scale, scale);
+  context.lineJoin = "round";
+  // Dark behind it, for bright videos
+  context.fillStyle = TILE;
+  context.strokeStyle = TILE;
+  context.lineWidth = 90;
+  context.stroke(shape);
+  context.fill(shape);
+  if (lookedAt?.star !== undefined && tile.x <= lookedAt.x) {
+    context.fillStyle = "rgb(255 255 255 / 30%)";
+    context.fill(shape);
+  }
+  context.save();
+  context.beginPath();
+  context.rect(0, 0, width * (tile.star ?? 0), height);
+  context.clip();
+  context.fillStyle = STAR;
+  context.fill(shape);
+  context.restore();
+  context.strokeStyle = tile.star ? STAR : "white";
+  context.lineWidth = 26;
+  context.stroke(shape);
+  context.restore();
+  if (isLookedAt) drawProgress(context, tile, progress);
 }
 
 /** @param progress Undefined if it's looked at, but not where it can be chosen */

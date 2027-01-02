@@ -82,6 +82,8 @@ export type Tile = Box & {
   corner?: string;
   /** The part of the menu that it's scrolled through, and can't be seen outside of */
   within?: Box;
+  /** It's one of a row of stars, and nothing else. This is how much of it is filled in, from 0 to 1 */
+  star?: number;
   /** For getting out of the page, so it looks nothing like the others */
   leaves?: boolean;
 };
@@ -643,11 +645,11 @@ function choicesFor(page: Page, status: Status): Tile[] {
         disabled: to === rating || (rating === undefined && direction < 0),
       };
     };
-    // All up to the rating are lit up, as Stash's stars are
     const whole = [20, 40, 60, 80, 100].map((each): Item => {
-      const label = isStars ? ratingWords(each, ratingSystem) : String(each / 10);
-      const selected = rating !== undefined && rating >= each;
-      return { label, icon: "star", selected, action: { do: "rate", rating: each } };
+      const action = { do: "rate", rating: each } as const;
+      if (!isStars) return { label: String(each / 10), icon: "star", selected: rating === each, action };
+      const star = Math.max(0, Math.min(1, ((rating ?? 0) - each + 20) / 20));
+      return { label: ratingWords(each, ratingSystem), star, action };
     });
     const none: Item = { label: "No rating", icon: "close", action: { do: "rate" }, disabled: rating === undefined };
     return place(whole, step < 20 ? [by(-1), none, by(1)] : [none]);
