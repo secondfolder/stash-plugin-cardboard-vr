@@ -81,6 +81,8 @@ export function coverPage(session: () => Startable | undefined, goesOn = false):
     const found = ready();
     const isStarting = () => performance.now() < startingUntil;
     if (found && !isStarting() && performance.now() - tappedAt < TAP_COUNTS_FOR_MS) begin(found);
+    // Stash plays one by itself if it's to start part of the way through
+    if (found && !isStarting()) found.pause();
     const canTap = !!found && !isStarting();
     say(isStarting() ? "Starting..." : !found ? "Loading..." : hasBeen ? "Tap to continue" : "Tap to start", canTap);
   };

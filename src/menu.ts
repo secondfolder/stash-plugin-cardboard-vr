@@ -4,7 +4,7 @@ import type { IconName } from "./icons.ts";
 import type { Quality } from "./lighter-stream.ts";
 import type { Queued } from "./queue.ts";
 import { type RatingSystem, ratingWords, stepped, USUAL_SYSTEM } from "./rating.ts";
-import type { SavedFilter } from "./saved-filters.ts";
+import type { Kind, SavedFilter } from "./saved-filters.ts";
 import type { Headset } from "./viewers.ts";
 import { type Layout, partsOf, type Screening, type Shape, screeningOf } from "./vr-kind.ts";
 
@@ -24,9 +24,12 @@ export type Action =
   | { do: "wind" }
   /** The one with this number */
   | { do: "queued"; number: number }
-  /** The video with this id */
+  /** From the marker that's playing to all of its video */
+  | { do: "whole" }
+  /** The video or marker with this id */
   | { do: "watch"; id: string }
   /** What to browse */
+  | { do: "kind"; kind: Kind }
   | { do: "find"; show: Show }
   | { do: "only"; the: "unwatched" | "favourites" }
   | { do: "sort"; by: Sort }
@@ -75,6 +78,8 @@ export type Tile = Box & {
   disabled?: boolean;
   /** Where a picture to show in it is. It's then a row of a list, with its words beside that */
   picture?: string;
+  /** What to show instead if Stash hasn't made that */
+  instead?: string;
   row?: boolean;
   /** A row with no picture, and room for its words instead */
   plain?: boolean;
@@ -86,6 +91,10 @@ export type Tile = Box & {
   vr?: boolean;
   /** In the corner of its picture */
   corner?: string;
+  /** Along the bottom of its picture */
+  caption?: string;
+  /** Which end it is of a group of buttons that are joined together, to choose one from */
+  joined?: "top" | "bottom";
   /** The part of the menu that it's scrolled through, and can't be seen outside of */
   within?: Box;
   /** It's one of a row of stars, and nothing else. This is how much of it is filled in, from 0 to 1 */
@@ -111,6 +120,8 @@ export type Status = {
   hasNext: boolean;
   hasPrevious: boolean;
   hasMarkers: boolean;
+  /** Whether it's markers that are being played, and not whole videos */
+  playsMarkers?: boolean;
   /** Whether there's one further on, and further back */
   nextMarker: boolean;
   previousMarker: boolean;
@@ -137,7 +148,9 @@ export type Status = {
   qualities?: Quality[];
   /** What's on the queue's page */
   queue?: { items: Queued[]; offset: number };
-  /** What's on the page for choosing from all videos, from the one at a place in them. Some may still be loading */
+  /** Whether it's videos or markers that are being browsed */
+  kind?: Kind;
+  /** What's on the page for choosing from all of them, from the one at a place in them. Some may still be loading */
   browse?: { items: (Found | undefined)[]; from: number; offset: number; current?: string };
   /** What's on the page of Stash's own filters */
   saved?: { filters: SavedFilter[]; offset: number };
@@ -326,7 +339,7 @@ export function tilesFor(page: Page, status: Status): Tile[] {
 }
 
 /** The ways out of a list's page, and what else there is to do there */
-function besideList(page: ListPage, { wanted }: Status): Tile[] {
+function besideList(page: ListPage, { wanted, kind = "scenes" }: Status): Tile[] {
   const middle = LIST.y + LIST.height / 2;
   const left = { ...SIDE, x: (LIST.x - SIDE.width) / 2 };
   const right = { ...left, x: WIDTH - left.x - SIDE.width };
@@ -356,7 +369,18 @@ function besideList(page: ListPage, { wanted }: Status): Tile[] {
     selected: !!wanted?.saved,
     action: { do: "open", page: "saved" },
   };
-  return [{ ...back, y: back.y - apart }, filter, saved, close];
+  const choice = { ...right, height: 110 };
+  const kinds = (["scenes", "markers"] as const).map(
+    (each, i): Tile => ({
+      ...choice,
+      y: back.y - 2 * GAP - (2 - i) * choice.height,
+      label: each === "scenes" ? "Scenes" : "Markers",
+      joined: i ? "bottom" : "top",
+      selected: each === kind,
+      action: { do: "kind", kind: each },
+    }),
+  );
+  return [{ ...back, y: back.y - apart }, filter, saved, ...kinds, close];
 }
 
 const SHOWS: Record<Show, string> = { vr: "VR videos", flat: "Non-VR videos", all: "All videos" };
@@ -369,6 +393,8 @@ const SORTS: Record<Sort, [string, string]> = {
   plays: ["Most played", "Least played"],
   title: ["A to Z", "Z to A"],
 };
+/** Those that Stash has for markers too */
+export const MARKER_SORTS: readonly Sort[] = ["saved", "added", "random", "title"];
 const FILTER = { top: EDGE, heading: 46, height: 104, gap: 16 };
 const filterRow = (i: number) => FILTER.top + i * (FILTER.heading + FILTER.height + FILTER.gap);
 
@@ -509,6 +535,7 @@ function choicesFor(page: Page, status: Status): Tile[] {
         status.hasQueue
           ? { label: "Next", icon: "next", action: { do: "next" }, disabled: !status.hasNext }
           : undefined,
+        status.playsMarkers ? { label: "Watch the whole video", icon: "whole", action: { do: "whole" } } : undefined,
         marker(1, status.nextMarker),
       ],
       [
@@ -552,9 +579,10 @@ function choicesFor(page: Page, status: Status): Tile[] {
   if (page === "queue") {
     const { items, offset } = status.queue ?? { items: [], offset: 0 };
     return items.map(
-      ({ number, title, picture, current }): Tile => ({
+      ({ number, title, picture, instead, current }): Tile => ({
         label: `${number}. ${title}`,
         picture,
+        instead,
         row: true,
         selected: current,
         action: { do: "queued", number },
@@ -573,6 +601,8 @@ function choicesFor(page: Page, status: Status): Tile[] {
       return {
         label: found?.title ?? "",
         picture: found?.picture,
+        instead: found?.clip?.cover,
+        caption: found?.clip?.sceneTitle,
         vr: found?.vr,
         corner: found?.seconds ? clock(found.seconds) : undefined,
         card: true,
@@ -607,7 +637,8 @@ function choicesFor(page: Page, status: Status): Tile[] {
     );
   }
   if (page === "filter") {
-    const { wanted, hasVrTag = true } = status;
+    const { wanted, hasVrTag = true, kind = "scenes" } = status;
+    const sorts = (Object.keys(SORTS) as Sort[]).filter((by) => kind === "scenes" || MARKER_SORTS.includes(by));
     const toggle = (label: string, the: "unwatched" | "favourites"): Item => ({
       label,
       selected: wanted?.[the],
@@ -620,7 +651,7 @@ function choicesFor(page: Page, status: Status): Tile[] {
         disabled: !hasVrTag && show !== "all",
         action: { do: "find", show },
       })),
-      (Object.keys(SORTS) as Sort[]).map(
+      sorts.map(
         (by): Item =>
           by === "saved" && !wanted?.saved
             ? undefined
@@ -692,7 +723,9 @@ function choicesFor(page: Page, status: Status): Tile[] {
         disabled: to === rating || (rating === undefined && direction < 0),
       };
     };
-    const whole = [20, 40, 60, 80, 100].map((each): Item => {
+    // Stash takes 0 as not having one
+    const whole = Array.from({ length: isStars ? 5 : 10 }, (_, i): Item => {
+      const each = (i + 1) * (isStars ? 20 : 10);
       const action = { do: "rate", rating: each } as const;
       if (!isStars) return { label: String(each / 10), icon: "star", selected: rating === each, action };
       const star = Math.max(0, Math.min(1, ((rating ?? 0) - each + 20) / 20));
@@ -754,6 +787,7 @@ export function stareMsFor(action: Action): number {
     case "close":
     case "pause":
     case "mute":
+    case "kind":
     case "find":
     case "only":
     case "sort":

@@ -99,6 +99,7 @@ export const ICONS = {
   ),
   sliders: ours("M2 7h7M15 7h7M12 4a3 3 0 100 6 3 3 0 000-6zM2 17h3M11 17h11M8 14a3 3 0 100 6 3 3 0 000-6z"),
   quality: ours("M2 5h20v14H2zM6 9v6M10 9v6M6 12h4M14 9v6h1a3 3 0 000-6z"),
+  whole: ours("M2 5v14M22 5v14M6 12h12M9 9l-3 3 3 3M15 9l3 3-3 3"),
   warning: ours("M12 3.500L1.500 21h21zM12 10v5M12 18h.010"),
   screen: ours("M2 5h20v12H2zM8 21h8"),
 } satisfies Record<string, Icon>;

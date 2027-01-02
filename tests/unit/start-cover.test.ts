@@ -38,13 +38,16 @@ it("can only be tapped once there's a video, and then starts it", async () => {
 it("is there again after Cardboard mode, with the video paused", async () => {
   const session = makeSession();
   coverPage(() => session);
+  // Stash may have started it by itself, and it'd be heard
+  expect(session.pause).toHaveBeenCalled();
   startButton()?.click();
+  session.pause.mockClear();
   session.isInCardboardMode.mockReturnValue(true);
   await vi.advanceTimersByTimeAsync(5000);
   expect(session.pause).not.toHaveBeenCalled();
   session.isInCardboardMode.mockReturnValue(false);
   await vi.advanceTimersByTimeAsync(100);
-  expect(session.pause).toHaveBeenCalledTimes(1);
+  expect(session.pause).toHaveBeenCalled();
   expect([words(), canTap()]).toEqual(["Tap to continue", true]);
   startButton()?.click();
   expect(session.startFromTap).toHaveBeenCalledTimes(2);

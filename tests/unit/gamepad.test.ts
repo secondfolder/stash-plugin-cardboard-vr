@@ -32,7 +32,7 @@ function setUp(has = { hasNext: true, hasPrevious: true }) {
     },
     seeking: () => false,
   };
-  const actions = { player, next: vi.fn(), previous: vi.fn(), ...has };
+  const actions = { player, span: { from: 0, to: 600 }, next: vi.fn(), previous: vi.fn(), ...has };
   const speeds: number[] = [];
   const say = vi.fn();
   const starting = vi.fn();

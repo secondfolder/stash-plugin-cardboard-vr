@@ -60,7 +60,11 @@ export class Winder {
   private tooFast = Infinity;
   private trial?: { at: number; time: number; rate: number };
 
-  constructor(private readonly player: Windable) {
+  constructor(
+    private readonly player: Windable,
+    /** The part of the video to stay in, in seconds */
+    private readonly span = () => ({ from: 0, to: player.duration() }),
+  ) {
     this.normalRate = player.playbackRate();
     this.wasPlaying = !player.paused();
   }
@@ -97,10 +101,10 @@ export class Winder {
   private jump(speed: number, elapsed: number, now: number): void {
     this.trial = undefined;
     if (!this.player.paused()) this.player.pause();
-    const duration = this.player.duration();
+    const { from, to } = this.span();
     // There's no telling for some
-    const end = duration > 0 ? Math.max(0, duration - 0.5) : Infinity;
-    this.position = Math.max(0, Math.min(end, (this.position ?? this.player.currentTime()) + speed * elapsed));
+    const end = to > 0 ? Math.max(from, to - 0.5) : Infinity;
+    this.position = Math.max(from, Math.min(end, (this.position ?? this.player.currentTime()) + speed * elapsed));
     if (this.player.seeking() || now - this.jumpedAt < JUMP_MS) return;
     this.jumpedAt = now;
     this.player.currentTime(this.position);

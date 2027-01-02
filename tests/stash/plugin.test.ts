@@ -418,6 +418,80 @@ test("finds what Stash does for a filter that's saved in it", async ({ page, sta
   expect(cardboard.errors).toEqual([]);
 });
 
+test("plays a marker found with a filter that's saved in Stash, and then the whole video", async ({ page, stash }) => {
+  const { findTags } = await stash.gql<{ findTags: { tags: { id: string; name: string }[] } }>(
+    "{ findTags { tags { id name } } }",
+  );
+  const vr = findTags.tags.find(({ name }) => name === "VR")?.id ?? "";
+  const make = async (title: string, seconds: number) => {
+    const input = { title, scene_id: stash.sceneId, seconds, end_seconds: seconds + 1, primary_tag_id: vr };
+    const create = "mutation ($input: SceneMarkerCreateInput!) { sceneMarkerCreate(input: $input) { id } }";
+    return (await stash.gql<{ sceneMarkerCreate: { id: string } }>(create, { input })).sceneMarkerCreate.id;
+  };
+  const made = [await make("Early", 0.5), await make("Late", 2)];
+  const chosen = (id: string) => ({
+    value: { items: [{ id, label: "" }], excluded: [], depth: 0 },
+    modifier: "INCLUDES",
+  });
+  const rules = {
+    tags: chosen(vr),
+    scene_tags: chosen(vr),
+    scenes: { value: [{ id: stash.sceneId, label: "" }], modifier: "INCLUDES" },
+    performers: { value: { items: [], excluded: [] }, modifier: "IS_NULL" },
+    duration: { value: { value: 0.5 }, modifier: "GREATER_THAN" },
+    created_at: { value: { value: "2020-01-02 03:04" }, modifier: "GREATER_THAN" },
+    scene_created_at: { value: { value: "2020-01-02 03:04" }, modifier: "GREATER_THAN" },
+  };
+  await stash.gql("mutation ($input: SaveFilterInput!) { saveFilter(input: $input) { id } }", {
+    input: {
+      ...{ mode: "SCENE_MARKERS", name: "Both", object_filter: rules },
+      find_filter: { sort: "title", direction: "DESC" },
+    },
+  });
+  await stash.configure({ allVideos: true });
+  await poseAsPhone(page);
+  const cardboard = new CardboardPage(page, stash.url, { videoJs: "", videoJsVr: "" });
+  await page.goto(`${stash.url}/scenes/${stash.ordinaryId}`);
+  await findPlayer(page);
+  await tapVrButton(page);
+  await cardboard.poll(() => cardboard.presenting()).toBe(true);
+  await cardboard.wearHeadset();
+  await cardboard.tap(0.3, 0.3);
+  await cardboard.tapTile("left", "main", "More");
+  await cardboard.untilAnswered("findScenes(", () =>
+    cardboard.tapTile("left", "more", "Browse", { screening: "Screen" }),
+  );
+  await cardboard.untilAnswered("findSceneMarkers(", () => cardboard.tapTile("left", "browse", "Markers"));
+  await cardboard.untilAnswered("findSavedFilters", () => cardboard.tapTile("left", "browse", "Saved filters"));
+  await cardboard.wait(300);
+  const answer = page.waitForResponse((each) => !!each.request().postData()?.includes("findSceneMarkers("));
+  const saved = { filters: [{ id: "", name: "Both" }], offset: 0 };
+  await cardboard.tapTile("left", "saved", "Both", { saved });
+  const { data, errors } = await (await answer).json();
+  expect(errors).toBeUndefined();
+  expect(data.findSceneMarkers.scene_markers.map(({ id }: { id: string }) => id)).toEqual(made.toReversed());
+  await cardboard.wait(1000);
+  await picture(page, "markers");
+
+  const items = ["Late", "Early"].map((title) => ({ id: "", title, vr: true }));
+  await cardboard.tapTile("right", "browse", "Early", { browse: { items, from: 0, offset: 0 } });
+  await cardboard.poll(() => sceneIn(page)).toBe(stash.sceneId);
+  await cardboard.poll(() => cardboard.showingOwnCanvas()).toBe(true);
+  const state = () => page.evaluate(() => ({ paused: window.player.paused(), time: window.player.currentTime() }));
+  // It's the last of them, so then it waits at its start
+  await cardboard.poll(async () => (await state()).paused && (await state()).time).toBeCloseTo(0.5, 1);
+  expect(await cardboard.presenting()).toBe(true);
+
+  await cardboard.moveHead({ to: [0, 0], ms: 300 });
+  await cardboard.tap(0.3, 0.3);
+  const status = { hasQueue: true, hasPrevious: true, playsMarkers: true, paused: true };
+  await cardboard.tapTile("left", "main", "Watch the whole video", status);
+  await cardboard.tapTile("left", "main", "Play", { paused: true });
+  await cardboard.poll(async () => (await state()).time).toBeGreaterThan(1.8);
+  for (const id of made) await stash.gql("mutation ($id: ID!) { sceneMarkerDestroy(id: $id) }", { id });
+  expect(cardboard.errors).toEqual([]);
+});
+
 test("goes to a video found by browsing, with the rest as the queue", async ({ page, stash }) => {
   await stash.configure({ allVideos: true });
   await poseAsPhone(page);

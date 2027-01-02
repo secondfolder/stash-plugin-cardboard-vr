@@ -1,4 +1,6 @@
+import { clips, type ClipList } from "./clips.ts";
 import { doNothing } from "./do-nothing.ts";
+import type { Clip } from "./find-markers.ts";
 import { KeepingUp } from "./keeping-up.ts";
 import {
   isConverted,
@@ -13,8 +15,10 @@ import {
 } from "./lighter-stream.ts";
 import { groupMarkers, type MarkerGroup, markerFrom } from "./markers.ts";
 import { play } from "./play.ts";
-import { Queue } from "./queue.ts";
+import { Queue, type Queued } from "./queue.ts";
 import { type RatingSystem, ratingWords, USUAL_SYSTEM } from "./rating.ts";
+import { stayAt } from "./resume.ts";
+import { goToScene } from "./scene-links.ts";
 import {
   loadRatingSystem,
   loadScene,
@@ -31,13 +35,17 @@ import type { Player, Stream } from "./vr-internals.ts";
 /** Flicks closer together than this are shown added up */
 const SAME_SKIP_MS = 1500;
 const SKIP_MINUTES = 1;
+/** A marker at the end of its video is over this much before that, in seconds, as Stash does things of its own at the end */
+const END_EARLY = 0.25;
+/** Going to a marker isn't exact, so this close to it is there */
+const INEXACT = 1;
 
 /** What there is to do about a server that can't convert the video as fast as it plays */
 export type TooSlow = "lower the quality" | "play the original" | "nothing";
 
 /** What the head controls can do to the video. What's worth telling the viewer is returned */
 export class VideoActions {
-  readonly queue = new Queue();
+  private readonly stashQueue = new Queue();
   private scene?: SceneInfo;
   private asked?: string;
   sprites?: SpriteSheet;
@@ -49,6 +57,8 @@ export class VideoActions {
   private changingRating = false;
   /** Whether the viewer has gone to another part of the video, which is then where it stays */
   hasMoved = false;
+  /** Counts up each time it's gone to another part */
+  private moves = 0;
   private skipped = { minutes: 0, at: 0, direction: 1 };
 
   /** Which of Stash's streams this changed to, as the viewer may also have chosen one */
@@ -111,17 +121,21 @@ export class VideoActions {
   }
   /** Stash always has something for its button to do, even if that's nothing. So this goes by the queue */
   get hasNext(): boolean {
+    if (this.clip) return this.queue.goesOn(1, 0);
     return !!this.skipButtons?.onNext && this.queue.goesOn(1, performance.now());
   }
   get hasPrevious(): boolean {
+    if (this.clip) return this.queue.goesOn(-1, 0);
     return !!this.skipButtons?.onPrevious && this.queue.goesOn(-1, performance.now());
   }
   /** As Stash shows it: the file's name if it has none */
   get title(): string | undefined {
+    if (this.clip) return `${this.clip.title} · ${this.clip.sceneTitle}`;
     return this.scene?.title || this.scene?.files[0]?.basename;
   }
   get hasMarkers(): boolean {
-    return this.markers.length > 0;
+    // Next and Previous are for markers then
+    return !this.clip && this.markers.length > 0;
   }
   /** @param direction 1 for the next one, -1 for the previous */
   hasMarker(direction: 1 | -1): boolean {
@@ -129,10 +143,110 @@ export class VideoActions {
   }
 
   next(): void {
+    if (this.clip) return this.toClip(clips.at + 1);
     this.skipButtons?.onNext?.();
   }
   previous(): void {
+    if (this.clip) return this.toClip(clips.at - 1);
     this.skipButtons?.onPrevious?.();
+  }
+
+  /** The marker that's being played, if it's those and not whole videos */
+  get clip(): Clip | undefined {
+    const { video } = clips.current ? this : {};
+    return video ? clips.in(sceneOf(video)) : undefined;
+  }
+
+  /** Stash's queue, or the markers that are being played */
+  get queue(): Pick<Queue, "exists" | "known" | "goesOn" | "between" | "play"> {
+    return this.clip ? this.clipQueue : this.stashQueue;
+  }
+  private readonly clipQueue = {
+    exists: () => clips.all.length > 1 || clips.hasMore,
+    known: () => ({ first: 1, last: clips.all.length, current: clips.at + 1 }),
+    goesOn: (direction: 1 | -1) => !!clips.all[clips.at + direction],
+    between: (from: number, to: number): Queued[] => {
+      if (to > clips.all.length) void clips.loadMore();
+      const first = Math.max(1, from);
+      return clips.all.slice(first - 1, Math.max(0, to)).map(({ title, sceneTitle, picture, cover }, i) => ({
+        number: first + i,
+        title: `${title} · ${sceneTitle}`,
+        picture,
+        instead: cover,
+        current: first + i === clips.at + 1,
+      }));
+    },
+    play: (number: number) => this.toClip(number - 1),
+  };
+
+  /** The part of the video that's being watched, in seconds, which is what the timeline's for */
+  get span(): { from: number; to: number } {
+    const { clip } = this;
+    const duration = this.player.duration() || 0;
+    if (!clip) return { from: 0, to: duration };
+    return { from: clip.from, to: Math.max(clip.from, duration ? Math.min(clip.to, duration) : clip.to) };
+  }
+
+  /** Plays markers one after another, from one of them */
+  playClips(list: ClipList): void {
+    if (clips.start(list)) this.goToClip(false);
+  }
+
+  private toClip(at: number): void {
+    if (clips.goTo(at)) this.goToClip(true);
+  }
+
+  private goToClip(instead: boolean): void {
+    const { current } = clips;
+    if (!current) return;
+    // It's in the video that's there already
+    if (this.clip) {
+      clips.isPlaced = true;
+      this.replayClip();
+    } else goToScene(current.scene, [], { time: current.from, instead });
+  }
+
+  private replayClip(): void {
+    this.seek(this.span.from);
+    if (this.player.paused()) play(this.player);
+  }
+
+  /** Call for every frame. Whether the marker that's being played has got to its end */
+  isClipOver(): boolean {
+    const { clip, video, player } = this;
+    if (!clip || !video) return false;
+    if (!clips.isPlaced) {
+      clips.isPlaced = true;
+      const { moves } = this;
+      void stayAt(player, clip.from, () => this.clip === clip && this.moves === moves);
+    }
+    if (video.seeking || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return false;
+    const time = player.currentTime();
+    const end = Math.min(clip.to, (player.duration() || Infinity) - END_EARLY);
+    if (time > clip.from - INEXACT && time < Math.max(end, clip.from + INEXACT)) clips.hasBegun = true;
+    const isPast = time >= end || video.ended;
+    if (isPast && !clips.hasBegun) {
+      // It's where Stash last left the video, or it all went by while the page was busy
+      player.currentTime(clip.from);
+      if (player.paused()) play(player);
+      return false;
+    }
+    return isPast;
+  }
+
+  /** @param stays Whether to play it again, rather than go on to the next */
+  finishClip(stays: boolean): void {
+    if (!stays && this.hasNext) return this.next();
+    // Getting the others failed, or isn't done yet
+    if (clips.hasMore) void clips.loadMore();
+    if (stays || clips.hasMore) return this.replayClip();
+    this.seek(this.span.from);
+    this.player.pause();
+  }
+
+  /** Goes on with the video that a marker's in */
+  watchWhole(): void {
+    clips.stop();
   }
 
   togglePlaying(): void {
@@ -142,7 +256,10 @@ export class VideoActions {
 
   /** By loading it again, as going back to the start can have to wait for what it's stuck on. See docs/vr-internals.md */
   playFromStart(): void {
+    // The start of a marker is what it couldn't get to
+    clips.stop();
     this.hasMoved = true;
+    this.moves++;
     const original = this.isConverted && this.streams.find(isOriginal);
     if (original) return this.changeStream(original, 0);
     this.video?.load();
@@ -262,8 +379,9 @@ export class VideoActions {
 
   seek(seconds: number): void {
     this.hasMoved = true;
-    const end = this.player.duration() || Infinity;
-    this.player.currentTime(Math.max(0, Math.min(end - 0.5, seconds)));
+    this.moves++;
+    const { from, to } = this.span;
+    this.player.currentTime(Math.max(from, Math.min((to || Infinity) - 0.5, seconds)));
   }
 
   /** @param direction 1 for forwards, -1 for back */

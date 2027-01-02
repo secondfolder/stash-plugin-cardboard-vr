@@ -1,17 +1,31 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { shuffledLink, shuffleVr, startWith } from "../../src/shuffle.ts";
+import { shuffledLink, shuffleMarkers, shuffleVr, startWith } from "../../src/shuffle.ts";
 
 let vrTag: string | undefined;
 let scenes: { id: string }[];
+let markers: { id: string }[];
 let asked: { filter: { sort: string } } | undefined;
 
 beforeEach(() => {
   vrTag = "VR";
   scenes = [{ id: "5" }];
+  markers = ["1", "2", "3"].map((id) => ({
+    id,
+    seconds: Number(id) - 1,
+    scene: { id: `${id}0`, files: [{}], paths: {}, tags: [] },
+  }));
   asked = undefined;
   vi.stubGlobal("fetch", async (_: unknown, { body }: { body: string }) => {
     const { query, variables } = JSON.parse(body);
     const answer = () => {
+      if (query.includes("general")) return { configuration: { general: {} } };
+      if (query.includes("findSceneMarkers"))
+        return {
+          findSceneMarkers: {
+            count: markers.length,
+            scene_markers: markers.filter((each) => !variables.ids || variables.ids.includes(each.id)),
+          },
+        };
       if (query.includes("configuration")) return { configuration: { ui: { vrTag } } };
       if (query.includes("findTags"))
         return {
@@ -69,4 +83,19 @@ it("starts with the one that's asked for, and has the others follow", async () =
   expect(await startWith("404")).toEqual({ problem: "not-found" });
   vrTag = undefined;
   expect(await startWith("7")).toEqual({ link: "/scenes/7" });
+});
+
+it("starts with markers, or with one of them and has the others follow", async () => {
+  const ids = (found: Awaited<ReturnType<typeof shuffleMarkers>>) =>
+    "link" in found ? [found.link, ...(found.clips?.clips.map(({ id }) => id) ?? [])] : found;
+  // To Stash, 0 would be wherever it was last left
+  expect(ids(await shuffleMarkers())).toEqual(["/scenes/10?t=0.001", "1", "2", "3"]);
+  expect(ids(await shuffleMarkers("2"))).toEqual(["/scenes/20?t=1", "2", "1", "3"]);
+  expect(await shuffleMarkers("404")).toEqual({ problem: "marker-not-found" });
+  vrTag = undefined;
+  expect(ids(await shuffleMarkers("2"))).toEqual(["/scenes/20?t=1", "2"]);
+  expect(await shuffleMarkers()).toEqual({ problem: "no-tag" });
+  vrTag = "VR";
+  markers = [];
+  expect(await shuffleMarkers()).toEqual({ problem: "no-markers" });
 });

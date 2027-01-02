@@ -51,20 +51,22 @@ export class GamepadControls {
     if (Math.abs(x) < LOOSE) return this.stop();
     if (!this.winder) {
       this.starting();
-      this.winder = new Winder(this.actions.player);
+      this.winder = new Winder(this.actions.player, () => this.actions.span);
     }
     const part = Math.min(1, (Math.abs(x) - LOOSE) / (1 - LOOSE));
-    const speed = Math.sign(x) * speedForPush(part, fastestFor(this.actions.player.duration()));
+    const { from, to } = this.actions.span;
+    const speed = Math.sign(x) * speedForPush(part, fastestFor(to - from));
     this.winder.wind(speed, now);
     this.winding(speed, this.winder.time, now);
   }
 
   private change(to: "next" | "previous", now: number): void {
     const { actions } = this;
-    if (!(to === "next" ? actions.hasNext : actions.hasPrevious)) return this.say(`No ${to} video`, now);
+    const what = actions.clip ? "marker" : "video";
+    if (!(to === "next" ? actions.hasNext : actions.hasPrevious)) return this.say(`No ${to} ${what}`, now);
     // Winding with the head would carry on in the other video, from where this one was
     this.starting();
-    this.say(to === "next" ? "Next video" : "Previous video", now);
+    this.say(`${to === "next" ? "Next" : "Previous"} ${what}`, now);
     actions[to]();
   }
 

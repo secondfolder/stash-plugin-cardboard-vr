@@ -1,3 +1,4 @@
+import { clips } from "./clips.ts";
 import { addMenuItem } from "./menu-item.ts";
 import { needsOwnPage, openOwnPage, useOwnManifest } from "./own-page.ts";
 import { phone, poseAsPhone } from "./platform.ts";
@@ -5,7 +6,7 @@ import { type PluginApi, pluginApi, type RouteProps } from "./plugin-api.ts";
 import { isOnlyHere, qrCode } from "./qr-code.ts";
 import { toBeResumed } from "./resume.ts";
 import { showScenesHere, shownHere } from "./scene-links.ts";
-import { type Shuffled, shuffleVr, startWith } from "./shuffle.ts";
+import { type Shuffled, shuffleMarkers, shuffleVr, startWith } from "./shuffle.ts";
 import { coverPage, type Startable } from "./start-cover.ts";
 import { isDevBuild } from "./test-builds.ts";
 import { warnOnce } from "./vr-internals.ts";
@@ -13,6 +14,9 @@ import { warnOnce } from "./vr-internals.ts";
 const PATH = "/vr";
 /** Like Stash's own address for a video. Stash's router gives the page everything that starts with its path */
 const ONE_VIDEO = /^\/vr\/scenes\/(\d+)\/?$/;
+
+/** All those in VR videos, or starting with the one that has this number */
+const MARKERS = /^\/vr\/markers(?:\/(\d+))?\/?$/;
 
 type Problem = Exclude<Shuffled, { link: string }> | { problem: "failed" };
 
@@ -68,6 +72,15 @@ function makeProblemPage({ React, libraries }: PluginApi) {
     }
     if (found.problem === "not-found") {
       return say("There's no video with the number in this address.", h(Link, { to: PATH }, "All VR videos"));
+    }
+    if (found.problem === "no-markers") {
+      return say("There are no markers in your VR videos yet.", h(Link, { to: PATH }, "All VR videos"));
+    }
+    if (found.problem === "marker-not-found") {
+      return say(
+        "There's no marker with the number in this address.",
+        h(Link, { to: `${PATH}/markers` }, "All markers in VR videos"),
+      );
     }
     return say("Couldn't get your videos.", h("button", { type: "button", onClick: retry }, "Try again"));
   };
@@ -146,7 +159,10 @@ function makeShownPage(api: PluginApi, session: () => Startable | undefined) {
       let wanted = true;
       const show = (found: Shuffled | { problem: "failed" }) => {
         if (!wanted) return;
-        if ("link" in found) return setLink(found.link);
+        if ("link" in found) {
+          if (found.clips) clips.start(found.clips);
+          return setLink(found.link);
+        }
         setRound(undefined);
         setProblem(found);
       };
@@ -158,13 +174,16 @@ function makeShownPage(api: PluginApi, session: () => Startable | undefined) {
       if (left?.link) show({ link: left.link });
       else {
         const scene = ONE_VIDEO.exec(location.pathname)?.[1];
-        (scene ? startWith(scene, location.search) : shuffleVr()).then(show, (error) => {
+        const markers = MARKERS.exec(location.pathname);
+        const finding = markers ? shuffleMarkers(markers[1]) : scene ? startWith(scene, location.search) : shuffleVr();
+        finding.then(show, (error) => {
           warnOnce(`Couldn't get the videos: ${error}`);
           show({ problem: "failed" });
         });
       }
       return () => {
         wanted = false;
+        clips.stop();
       };
     }, [location.key, tries]);
 

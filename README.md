@@ -39,6 +39,8 @@ Choose **VR** in Stash's menu, or go to `/vr` in your Stash, such as `https://st
 
 To start with a particular video, put `/vr` before its address in Stash, such as `https://stash.example.com/vr/scenes/123`. The VR videos then follow it in a random order.
 
+To play markers instead of whole videos, go to `/vr/markers`. It plays all the markers in your VR videos in a random order, each from its start to its end. To start with a particular one, add its number, such as `https://stash.example.com/vr/markers/123`. See [playing markers](#playing-markers).
+
 To have it as an app of its own:
 
 1. Open `/vr` in Safari, or in Chrome on Android, rather than in Stash's own app.
@@ -69,14 +71,25 @@ To take **VR** out of the menu, switch it off in Stash's settings, under **Inter
 - **The timeline**, along the bottom of the menu, goes to wherever on it you stare at or tap. The rest of the menu then gets out of the way, so you can see the video while you look for the right place. **Back** brings it back. The scene's markers are marked on it in yellow, and looking at one shows its name.
 - **Previous marker** and **Next marker** are there if the scene has markers. The marker's name shows in the middle of the menu once you're at it, or all the names if there are several together.
 - **Queue**, under **More**, lists the videos in Stash's queue, to go straight to one of them. Stare at the play button at the end of a row to choose it, so you can read the names for as long as you like. Tapping the screen chooses whichever row you're looking at.
-- **Browse**, under **More**, has all of Stash's videos to choose from, with **Filter & sort** to narrow them down. As in the queue, stare at the play button on a picture to choose it, or tap the screen while looking anywhere on it. **Saved filters** has the filters for scenes that you've saved in Stash. Choosing one finds what it does in Stash, in the same order, and **Filter & sort** then narrows that down: it's still only VR videos unless you choose otherwise there. It starts with the newest VR videos, going by the VR tag in Stash's settings. The others around the one you choose become the queue.
+- **Browse**, under **More**, has all of Stash's videos to choose from, with **Filter & sort** to narrow them down. As in the queue, stare at the play button on a picture to choose it, or tap the screen while looking anywhere on it. **Saved filters** has the filters for scenes that you've saved in Stash. Choosing one finds what it does in Stash, in the same order, and **Filter & sort** then narrows that down: it's still only VR videos unless you choose otherwise there. It starts with the newest VR videos, going by the VR tag in Stash's settings. The others around the one you choose become the queue. **Scenes** and **Markers**, at the side, choose which of them to browse. Each has filters, an order and saved filters of its own.
 - To scroll through a list, look above or below its middle. The further you look the faster it scrolls, while the view follows your head less. Look back at the middle to stop.
 - **Quality**, under **More**, plays the original file, or has Stash convert the video to a smaller size as it plays. That's for when the original is slow to load or to get around in, or your browser can't play it. What you choose is for that video only, and the plugin won't change it by itself.
 - **Centre what I watch**, under **More**, is for when the action moves to one side. Once you've kept looking at the same place there for a few seconds, it slowly comes round to the front. Follow the ring: its arrows point at a small cross, which is where it's going. Look outside the ring and it slows down, then stops if you don't look back in time. It's off until you turn it on, and that's remembered on your phone.
 - **Zoom in** and **Zoom out**, under **More**, work on every type of video, and **Normal size** puts it back. It's remembered on your phone, separately for VR and the big screen. VR goes from 70% to 200%, or to 150% in 3D, as the two eyes' pictures stop lining up beyond that. In 3D, zooming in also makes things seem nearer.
-- **More** also has the O count. Once you've added to the count, the same button takes it back. **Rate**, beside it, rates the scene, with five stars or out of 10 as Stash is set to.
+- **More** also has the O count. Once you've added to the count, the same button takes it back. **Rate**, beside it, rates the scene, with five stars or from 1 to 10 as Stash is set to.
 
 ![Going forward at 18 times the speed, with a timeline of how far through the video it is](docs/images/winding.webp)
+
+### Playing markers
+
+Choose one under **Browse** and then **Markers**, or go to [`/vr/markers`](#all-your-vr-videos-in-a-random-order). It plays from its start to its end, and then the next one in the list does, whichever video that's in. Meanwhile:
+
+- **Next**, **Previous**, the queue and flicks go from marker to marker.
+- The timeline and **Fast / rewind** are for the marker only.
+- While the menu's open, the marker starts again at its end rather than going on.
+- **Watch the whole video**, in the menu, leaves the markers and carries on with the video from there.
+
+A marker with no end plays for as long as **Default marker preview duration** in Stash's settings, under **System**, or 20 seconds if your version of Stash doesn't have that.
 
 ### Non-VR videos
 

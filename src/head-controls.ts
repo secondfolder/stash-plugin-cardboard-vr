@@ -1,4 +1,5 @@
 import { Browse } from "./browse.ts";
+import { clips } from "./clips.ts";
 import { Covers } from "./covers.ts";
 import { type Looking, MenuDepth } from "./depth.ts";
 import { Dimmer } from "./dimmer.ts";
@@ -339,6 +340,7 @@ export class HeadControls {
       this.say(words, now, undefined, undefined, RESULT_MS);
     }
     this.waiting.tooSlow = this.actions.tooSlow;
+    if (this.actions.isClipOver()) this.goOn();
     // Or it'd go round the pointer
     const isChoosing = this.page === "stuck" && now - this.aimedAt < LOOKED_AT_MS;
     this.panels.spinner.frame(this.waiting.isLoading, isCovered || isChoosing, camera, this.depth.now, now);
@@ -419,8 +421,17 @@ export class HeadControls {
     this.hasHead = true;
   }
 
+  /** The marker that was playing is over. It starts again while the menu's in use, as another video would close it */
+  private goOn(): void {
+    if (this.page === "wind") this.close();
+    this.gamepad.stop();
+    this.actions.finishClip(!!this.recentring || (!!this.page && !isAside(this.page)));
+  }
+
   /** Cardboard mode is over */
   stop(): void {
+    // On Stash's own page it's then just a video. On ours there's nothing but what's to go on with
+    if (!isOurPageOpen()) clips.stop();
     this.close();
     this.panels?.dimmer.stop();
     this.panels?.spinner.stop();
@@ -465,6 +476,8 @@ export class HeadControls {
 
   /** Shows the timeline for a while too, to see where that is and to go on from there */
   private skip(direction: 1 | -1, from: Quaternion, camera: Quaternion, now: number): void {
+    // Most markers are shorter than what it'd skip
+    if (this.actions.clip) return this.skipClip(direction, now);
     this.say(this.actions.skip(direction, now), now, undefined, undefined, SKIPPED_MS);
     this.skippedAt = now;
     this.skippedFrom = from;
@@ -474,6 +487,15 @@ export class HeadControls {
     }
     this.panels?.menu.place(camera, -SKIPPED_ABOVE);
     if (!isAfterSkip(this.page)) this.turnTo("skipped");
+  }
+
+  private skipClip(direction: 1 | -1, now: number): void {
+    const { actions } = this;
+    if (!(direction === 1 ? actions.hasNext : actions.hasPrevious))
+      return this.say(direction === 1 ? "No next marker" : "No previous marker", now);
+    if (direction === 1) actions.next();
+    else actions.previous();
+    this.say(clips.current?.title ?? "", now, direction === 1 ? "next" : "previous", undefined, RESULT_MS);
   }
 
   /** Has Stash convert the video from here on */
@@ -580,7 +602,8 @@ export class HeadControls {
 
   private wind(head: Quaternion, now: number): void {
     const { left, up } = turnFrom(this.openedFrom, head, this.showing.base());
-    const sideways = speedFor(-left, fastestFor(this.actions.player.duration()));
+    const { from, to } = this.actions.span;
+    const sideways = speedFor(-left, fastestFor(to - from));
     const wanted = up < LOOKING_DOWN ? 1 : sideways;
     this.windSide ??= left;
     if (Math.abs(left) < AHEAD || left * this.windSide < 0) this.windReady = true;
@@ -623,9 +646,11 @@ export class HeadControls {
   }
 
   private saySpeed(speed: number, time: number, now: number): void {
-    const duration = this.actions.player.duration();
-    const times = `${clock(time)} / ${clock(duration)}`;
-    const played = duration > 0 ? Math.round(Math.min(1, time / duration) * PLAYED_STEPS) / PLAYED_STEPS : 0;
+    const { from, to } = this.actions.span;
+    const duration = to - from;
+    const since = Math.max(0, time - from);
+    const times = `${clock(since)} / ${clock(duration)}`;
+    const played = duration > 0 ? Math.round(Math.min(1, since / duration) * PLAYED_STEPS) / PLAYED_STEPS : 0;
     if (speed === 1) this.say(`Look left or right   ${times}`, now, undefined, played);
     else this.say(`${Math.round(Math.abs(speed))}×   ${times}`, now, speed > 0 ? "forward" : "rewind", played);
   }
@@ -652,7 +677,8 @@ export class HeadControls {
     const rows = Math.ceil((this.browse.count ?? 0) / ACROSS);
     // While it's being searched for, it stays where it was
     const range = { from: 0, to: this.browse.count === undefined ? offset : (rows - 1) * CARD_PITCH };
-    return { shows: { browse: { items, from, offset, current: this.actions.sceneId } }, range };
+    const current = this.browse.kind === "markers" ? this.actions.clip?.id : this.actions.sceneId;
+    return { shows: { browse: { items, from, offset, current } }, range };
   }
 
   /**
@@ -677,11 +703,12 @@ export class HeadControls {
 
   /** What to say where the videos would be, if there aren't any */
   private get browseSays(): string | undefined {
-    const { count, failed } = this.browse;
-    if (failed && this.browse.wanted.saved) return "Couldn't get this filter's videos from Stash";
-    if (failed) return "Couldn't get the videos from Stash";
-    if (count === undefined) return "Finding videos...";
-    return count ? undefined : "No videos match the filters";
+    const { count, failed, kind } = this.browse;
+    const what = kind === "scenes" ? "videos" : "markers";
+    if (failed && this.browse.wanted.saved) return `Couldn't get this filter's ${what} from Stash`;
+    if (failed) return `Couldn't get the ${what} from Stash`;
+    if (count === undefined) return `Finding ${what}...`;
+    return count ? undefined : `No ${what} match the filters`;
   }
 
   /** The same for Stash's filters */
@@ -689,7 +716,7 @@ export class HeadControls {
     const { savedFilters, savedFailed } = this.browse;
     if (savedFilters?.length) return undefined;
     if (savedFailed) return "Couldn't get the filters from Stash";
-    return savedFilters ? "There are no filters for scenes saved in Stash" : "Finding filters...";
+    return savedFilters ? `There are no filters for ${this.browse.kind} saved in Stash` : "Finding filters...";
   }
 
   private look(camera: Quaternion, now: number, tapped?: Tapped): void {
@@ -722,6 +749,7 @@ export class HeadControls {
     const tiles = tilesFor(page, {
       ...list?.shows,
       wanted: this.browse.wanted,
+      kind: this.browse.kind,
       hasVrTag: this.browse.hasVrTag,
       hasQueue: this.actions.queue.exists(now),
       cantExit: isOurPageOpen(),
@@ -738,6 +766,7 @@ export class HeadControls {
       hasNext: this.actions.hasNext,
       hasPrevious: this.actions.hasPrevious,
       hasMarkers: this.actions.hasMarkers,
+      playsMarkers: !!this.actions.clip,
       nextMarker: this.actions.hasMarker(1),
       previousMarker: this.actions.hasMarker(-1),
       addedO: this.actions.addedO,
@@ -795,7 +824,8 @@ export class HeadControls {
     const frameAddress = aim?.marker?.picture;
     const markerFrame = frameAddress ? this.covers.frame(frameAddress, screening) : undefined;
     const markers = this.markerParts();
-    const [time, duration] = [player.currentTime(), player.duration() || 0];
+    const { from, to } = this.actions.span;
+    const [time, duration] = [Math.max(0, player.currentTime() - from), to - from];
 
     // Not by its label: Pause becomes Play once chosen, and staring on would choose that too
     const keyOf = ({ action }: Tile) => JSON.stringify(action);
@@ -808,9 +838,9 @@ export class HeadControls {
     // All of one of a list's lights up, though it can't all be stared at
     const lit = list ? (lookedAt ?? stared) : stared;
     if (isKinds(page)) this.previews.frame(this.actions.video, now);
-    const coverOf = ({ picture, vr, preview }: Tile) => {
+    const coverOf = ({ picture, instead, vr, preview }: Tile) => {
       if (preview) return this.previews.get(preview);
-      return picture ? this.covers.get(picture, vr) : undefined;
+      return picture ? this.covers.get(picture, vr, instead) : undefined;
     };
     const onTime = this.timeStare.look(part, now);
     // Up, so that it's there from the start, and doesn't go between one time and the next if it repeats
@@ -825,6 +855,7 @@ export class HeadControls {
       names,
       markers,
       Math.floor(time),
+      from,
       duration,
       !!this.actions.sprites,
       !!markerFrame,
@@ -843,7 +874,7 @@ export class HeadControls {
         page,
         tiles,
         lit,
-        { time, duration, lookedAt: part, markers, names, sprites, picture: markerFrame, screening },
+        { from, time, duration, lookedAt: part, markers, names, sprites, picture: markerFrame, screening },
         lit && lit === stared ? progress : undefined,
         middle === undefined ? [] : [middle],
         coverOf,
@@ -895,22 +926,26 @@ export class HeadControls {
   /** What's there on the timeline, if that's where it is */
   private aimAt(x: number, y: number): Aim | undefined {
     const part = timelineAt(x, y);
-    const duration = this.actions.player.duration() || 0;
+    const { from, to } = this.actions.span;
+    const duration = to - from;
     if (part === undefined || !duration) return part === undefined ? undefined : { part };
-    const marker = markerNear(this.actions.markers, part * duration, MARKER_REACH * duration);
-    return marker ? { part: Math.min(1, marker.seconds / duration), marker } : { part };
+    const marker = markerNear(this.actions.markers, from + part * duration, MARKER_REACH * duration);
+    return marker ? { part: Math.max(0, Math.min(1, (marker.seconds - from) / duration)), marker } : { part };
   }
 
   /** Where the markers are on the timeline, from 0 to 1 */
   private markerParts(): number[] {
-    const duration = this.actions.player.duration() || 0;
-    if (!duration) return [];
-    return this.actions.markers.map(({ seconds }) => seconds / duration).filter((part) => part <= 1);
+    const { from, to } = this.actions.span;
+    if (from === to) return [];
+    return this.actions.markers
+      .map(({ seconds }) => (seconds - from) / (to - from))
+      .filter((part) => part >= 0 && part <= 1);
   }
 
   /** Goes to a place on the timeline, and leaves only that showing, so the video can be seen */
   private goTo({ part, marker }: Aim): void {
-    this.actions.seek(marker?.seconds ?? part * (this.actions.player.duration() || 0));
+    const { from, to } = this.actions.span;
+    this.actions.seek(marker?.seconds ?? from + part * (to - from));
     if (this.page === "main") this.turnTo("timeline");
     if (!isAside(this.page)) return;
     this.jumped = true;
@@ -1001,10 +1036,21 @@ export class HeadControls {
         this.scrollers.browse.start(0);
         this.browse.use(action.filter, performance.now());
         return this.turnTo("browse");
-      case "watch":
+      case "watch": {
         this.close();
+        const list = this.browse.kind === "markers" ? this.browse.clipsFrom(action.id) : undefined;
+        if (list) return actions.playClips(list);
+        actions.watchWhole();
         if (action.id !== actions.sceneId) this.browse.play(action.id);
         return;
+      }
+      case "kind":
+        if (action.kind === this.browse.kind) return;
+        this.scrollers.browse.start(0);
+        return this.browse.turnTo(action.kind, performance.now());
+      case "whole":
+        actions.watchWhole();
+        return say("Playing the whole video");
       case "queued":
         this.close();
         return this.actions.queue.play(action.number);
@@ -1040,7 +1086,7 @@ export class HeadControls {
       case "wind":
         // Or the speed it was winding at would be taken for the normal one
         this.gamepad.stop();
-        this.winder = new Winder(actions.player);
+        this.winder = new Winder(actions.player, () => actions.span);
         this.windReady = false;
         this.windSide = undefined;
         this.view.hold(this.openedFrom);

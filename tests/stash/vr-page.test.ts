@@ -375,3 +375,54 @@ test("starts with the video in the address, even if it isn't a VR one", async ({
   await expect(start(page)).toBeEnabled();
   expect(pathOf(page)).toBe("/vr");
 });
+
+test("plays markers from their start to their end, going from video to video", async ({ page, stash }) => {
+  const { findTags } = await stash.gql<{ findTags: { tags: { id: string }[] } }>("{ findTags { tags { id } } }");
+  const make = async (scene_id: string, seconds: number, end_seconds?: number) => {
+    const input = { title: `From ${seconds}`, scene_id, seconds, end_seconds, primary_tag_id: findTags.tags[0]?.id };
+    const create = "mutation ($input: SceneMarkerCreateInput!) { sceneMarkerCreate(input: $input) { id } }";
+    return (await stash.gql<{ sceneMarkerCreate: { id: string } }>(create, { input })).sceneMarkerCreate.id;
+  };
+  const made = [await make(stash.ordinaryId, 10), await make(stash.sceneId, 1, 2)];
+  await poseAsPhone(page);
+  const cardboard = new CardboardPage(page, stash.url, { videoJs: "", videoJsVr: "" });
+  const time = () => page.evaluate(() => window.player.currentTime());
+
+  // One that isn't in a VR video, and has no end, so it's as long as Stash plays those for
+  await page.goto(`${stash.url}/vr/markers/${made[0]}`);
+  await expect(start(page)).toBeEnabled();
+  await findPlayer(page);
+  await mute(page);
+  expect(await sceneIn(page)).toBe(stash.ordinaryId);
+  await tapStart(page);
+  await cardboard.poll(() => cardboard.presenting()).toBe(true);
+  await cardboard.poll(time).toBeGreaterThan(9.9);
+  expect(await time()).toBeLessThan(25);
+  await cardboard.wearHeadset();
+  await cardboard.tap(0.3, 0.3);
+  await cardboard.wait(500);
+  await picture(page, "marker");
+  await cardboard.tapTile("left", "main", "Close menu", { cantExit: true, hasQueue: true, playsMarkers: true });
+  // It goes on to the one in a VR video by itself once this one's over, though there's more of its video
+  await page.evaluate(() => {
+    const { player } = window as unknown as { player: { currentTime(to: number): void } };
+    player.currentTime(29.5);
+  });
+  await cardboard.poll(() => sceneIn(page)).toBe(stash.sceneId);
+  const paused = () => page.evaluate(() => window.player.paused());
+  // It stops at the start of the last, rather than play the rest of its video
+  await cardboard.poll(async () => (await paused()) && (await time())).toBeCloseTo(1, 1);
+  expect(await cardboard.presenting()).toBe(true);
+  expect(pathOf(page)).toBe(`/vr/markers/${made[0]}`);
+  expect(cardboard.errors).toEqual([]);
+
+  await page.goto(`${stash.url}/vr/markers`);
+  await expect(start(page)).toBeEnabled();
+  await cardboard.poll(() => sceneIn(page)).toBe(stash.sceneId);
+  await page.goto(`${stash.url}/vr/markers/999999`);
+  await expect(page.getByText("There's no marker with the number")).toBeVisible();
+  for (const id of made) await stash.gql("mutation ($id: ID!) { sceneMarkerDestroy(id: $id) }", { id });
+  await page.getByRole("link", { name: "All markers in VR videos" }).click();
+  await expect(page.getByText("There are no markers in your VR videos yet.")).toBeVisible();
+  expect(pathOf(page)).toBe("/vr/markers");
+});

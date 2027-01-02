@@ -1,4 +1,5 @@
 import { isTagged } from "./all-videos.ts";
+import { clips } from "./clips.ts";
 import { fillScreen, giveDisplay } from "./android.ts";
 import { KindDetector } from "./detect-kind.ts";
 import type { Guess } from "./guess-kind.ts";
@@ -115,6 +116,8 @@ export class PlayerSession {
   private readonly headControls: HeadControls;
   private readonly actions: VideoActions;
   private entering = false;
+  /** Whether it's been playing since it was last asked to */
+  private hasBegun = false;
   private readonly turned = new TurnedPicture(
     () => this.recentreIn(SETTLE_AFTER_TURNING_MS),
     () => this.exit(),
@@ -201,6 +204,14 @@ export class PlayerSession {
       if (this.unfinished) void this.resume();
       else void this.showNextVideo();
     });
+    player.on("playing", () => {
+      this.hasBegun = true;
+    });
+    for (const event of ["pause", "loadstart"]) {
+      player.on(event, () => {
+        this.hasBegun = false;
+      });
+    }
     player.on("timeupdate", () => {
       if (!player.paused()) showVideoNotPoster(vr);
     });
@@ -229,7 +240,8 @@ export class PlayerSession {
     if (!scene || this.disposed || !this.player.hasStarted?.()) return undefined;
     const { player } = this;
     const as = this.state === "idle" ? undefined : this.screening();
-    return { scene, time: player.currentTime(), paused: player.paused(), muted: player.muted(), as };
+    const { left } = clips;
+    return { scene, time: player.currentTime(), paused: player.paused(), muted: player.muted(), as, clips: left };
   }
 
   /** Goes on where the last page left off */
@@ -237,6 +249,7 @@ export class PlayerSession {
     const { unfinished: left, player } = this;
     this.unfinished = undefined;
     if (!left || this.scene() !== left.scene) return;
+    clips.restore(left.clips);
     player.muted(left.muted);
     player.currentTime(left.time);
     if (left.as === "unknown") {
@@ -326,8 +339,9 @@ export class PlayerSession {
     return this.enterFromTap();
   }
 
+  /** Once it's begun, as what asked for it to play is otherwise told that failed. So this may have to be called again */
   pause(): void {
-    if (!this.disposed && !this.player.paused()) this.player.pause();
+    if (!this.disposed && !this.player.paused() && this.hasBegun) this.player.pause();
   }
 
   /** Goes into Cardboard mode in one tap. Shows the video as its most likely kind, and then makes sure of it */

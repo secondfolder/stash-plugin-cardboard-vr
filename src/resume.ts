@@ -1,3 +1,4 @@
+import type { ClipList } from "./clips.ts";
 import { readScreening, type Screening } from "./vr-kind.ts";
 import type { Player } from "./vr-internals.ts";
 
@@ -11,6 +12,8 @@ export type Resume = {
   as?: Screening | "unknown";
   /** The link to it, if that was in our own page and so isn't the page's address */
   link?: string;
+  /** The markers that were being played, if they were */
+  clips?: ClipList;
 };
 
 /** What to tell the viewer that a tap would get them, out of what the browser only allows from one */

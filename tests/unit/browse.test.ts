@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Browse } from "../../src/browse.ts";
 
-type Asked = { filter: Record<string, unknown>; scenes: Record<string, unknown> };
+type Asked = { filter: Record<string, unknown>; scenes: Record<string, unknown>; markers?: object };
 let asked: Asked[] = [];
 let vrTag: string | undefined;
 let fails = false;
@@ -10,7 +10,7 @@ const COUNT = 100;
 
 /** A Stash with so many videos, the first page of which is 1 to 40 */
 function answer(query: string, variables: Asked) {
-  if (query.includes("configuration")) return { configuration: { ui: { vrTag } } };
+  if (query.includes("ui")) return { configuration: { ui: { vrTag } } };
   if (query.includes("findTags")) {
     return {
       findTags: {
@@ -22,7 +22,16 @@ function answer(query: string, variables: Asked) {
     };
   }
   if (query.includes("findSavedFilters")) return { findSavedFilters: saved };
+  if (query.includes("general")) return { configuration: { general: {} } };
   asked.push(variables);
+  if (query.includes("findSceneMarkers")) {
+    const scene = { id: "5", title: "Sea", files: [], paths: { screenshot: "/cover" }, tags: [{ id: "9" }] };
+    const start = (Number(variables.filter.page) - 1) * 40 + 1;
+    const scene_markers = Array.from({ length: 40 }, (_, i) => ({
+      ...{ id: `${start + i}`, title: `Marker ${start + i}`, seconds: 10, end_seconds: 25, scene },
+    }));
+    return { findSceneMarkers: { count: COUNT, scene_markers } };
+  }
   const first = (Number(variables.filter.page) - 1) * 40 + 1;
   const scenes = Array.from({ length: Math.min(40, COUNT - first + 1) }, (_, i) => ({
     id: `${first + i}`,
@@ -189,4 +198,52 @@ it("finds what one of Stash's saved filters does, in its order, and narrows that
   await settled();
   expect(next.wanted).toMatchObject({ saved: undefined, sort: "added" });
   expect(asked.at(-1)?.scenes).toEqual({});
+});
+
+it("finds markers too, with filters and an order of their own, and plays on from one", async () => {
+  const browse = new Browse();
+  browse.sortBy("rating", 0);
+  await settled();
+  browse.turnTo("markers", 0);
+  await settled();
+  const inVr = {
+    file_count: { value: 0, modifier: "GREATER_THAN" },
+    tags: { value: ["9"], modifier: "INCLUDES", depth: 0 },
+  };
+  expect(asked.at(-1)).toEqual({
+    filter: { page: 1, per_page: 40, sort: "created_at", direction: "DESC" },
+    markers: { scene_filter: inVr },
+  });
+  expect(browse.items(0, 1, 0)).toMatchObject([
+    { id: "1", title: "Marker 1", seconds: 15, vr: true, clip: { scene: "5", sceneTitle: "Sea", cover: "/cover" } },
+  ]);
+  browse.items(38, 44, 0);
+  await settled();
+  const list = browse.clipsFrom("42");
+  expect([list?.at, list?.clips.length, list?.next?.page]).toEqual([41, 80, 3]);
+
+  // Stash's own filters for markers start with another order, and have rules about the scenes as well
+  const rules = { scene_date: { value: { value: "2026-01-02 03:04" }, modifier: "GREATER_THAN" } };
+  saved = [{ id: "1", name: "Beach", object_filter: rules }];
+  browse.use({ id: "1", name: "Beach" }, 0);
+  await settled();
+  expect(asked.at(-1)).toMatchObject({
+    filter: { sort: "title", direction: "ASC" },
+    markers: { scene_date: { value: "2026-01-02T03:04" }, scene_filter: inVr },
+  });
+
+  const next = new Browse();
+  expect([next.kind, next.wanted.saved?.name]).toEqual(["markers", "Beach"]);
+  next.turnTo("scenes", 0);
+  await settled();
+  expect(next.wanted).toMatchObject({ sort: "rating" });
+});
+
+it("keeps what was chosen before there were markers", async () => {
+  localStorage.setItem("cardboard-vr-browse", JSON.stringify({ show: "all", sort: "title" }));
+  const browse = new Browse();
+  expect([browse.kind, browse.wanted.show, browse.wanted.sort]).toEqual(["scenes", "all", "title"]);
+  browse.turnTo("markers", 0);
+  await settled();
+  expect([browse.wanted.show, browse.wanted.sort]).toEqual(["vr", "added"]);
 });

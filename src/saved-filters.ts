@@ -1,32 +1,43 @@
 import { type Order, tagged } from "./find-scenes.ts";
 import { graphql } from "./settings.ts";
 
-/** A filter for scenes that's been saved in Stash */
+/** What to look for */
+export type Kind = "scenes" | "markers";
+/** A filter that's been saved in Stash */
 export type SavedFilter = { id: string; name: string };
 /** What it finds, as Stash's API has it */
-export type Finds = { q?: string; sort: string; direction: Order["direction"]; scenes: object };
+export type Finds = { q?: string; sort: string; direction: Order["direction"]; rules: object };
 
-export async function listSavedFilters(): Promise<SavedFilter[]> {
-  const query = "{ findSavedFilters(mode: SCENES) { id name } }";
+const MODES: Record<Kind, string> = { scenes: "SCENES", markers: "SCENE_MARKERS" };
+/** What Stash's own lists start with */
+const USUAL_ORDER = {
+  scenes: { sort: "date", direction: "DESC" },
+  markers: { sort: "title", direction: "ASC" },
+} as const;
+
+export async function listSavedFilters(kind: Kind): Promise<SavedFilter[]> {
+  const query = `{ findSavedFilters(mode: ${MODES[kind]}) { id name } }`;
   const { findSavedFilters } = await graphql<{ findSavedFilters: SavedFilter[] }>(query);
   return findSavedFilters.toSorted((a, b) => a.name.localeCompare(b.name));
 }
 
 /** Undefined if it's no longer there */
-export async function loadSavedFilter(id: string): Promise<(SavedFilter & Finds) | undefined> {
+export async function loadSavedFilter(id: string, kind: Kind): Promise<(SavedFilter & Finds) | undefined> {
   type Saved = SavedFilter & {
     find_filter?: { q?: string; sort?: string; direction?: Order["direction"] };
     object_filter?: Record<string, unknown>;
   };
   // By the list, as Stash can count asking for one that isn't there as an error
-  const query = "{ findSavedFilters(mode: SCENES) { id name find_filter { q sort direction } object_filter } }";
+  const query = `{
+    findSavedFilters(mode: ${MODES[kind]}) { id name find_filter { q sort direction } object_filter }
+  }`;
   const { findSavedFilters } = await graphql<{ findSavedFilters: Saved[] }>(query);
   const saved = findSavedFilters.find((each) => each.id === id);
   if (!saved) return undefined;
   const { name, find_filter: find, object_filter: rules } = saved;
-  // Those are what Stash's own list starts with
-  const order = { sort: find?.sort || "date", direction: find?.direction ?? "DESC" };
-  return { id, name, q: find?.q || undefined, ...order, scenes: asInput(rules ?? {}) };
+  const { sort, direction } = USUAL_ORDER[kind];
+  const order = { sort: find?.sort || sort, direction: find?.direction ?? direction };
+  return { id, name, q: find?.q || undefined, ...order, rules: asInput(rules ?? {}) };
 }
 
 const RESOLUTIONS: Record<string, string> = {
@@ -81,7 +92,11 @@ function chosen({ modifier, value }: Rule): object {
 const asTime = (value: unknown) =>
   typeof value === "string" ? value.trim().replace(/^(\d{4}-\d\d-\d\d) (\d\d:\d\d)$/, "$1T$2") : value;
 
-const TIMES = ["last_played_at", "created_at", "updated_at", "date", "production_date"];
+const TIMES = [
+  ...["last_played_at", "created_at", "updated_at", "date", "production_date"],
+  // Markers' own
+  ...["scene_date", "scene_created_at", "scene_updated_at"],
+];
 
 function usual(name: string, rule: Rule): object {
   const { modifier, value } = rule;

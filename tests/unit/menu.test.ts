@@ -251,7 +251,14 @@ describe("the menu", () => {
     ]);
     expect(tilesFor("quality", STATUS).filter(({ selected }) => selected)).toMatchObject([{ label: "720p" }]);
     expect(rows("queue").map(([label]) => label)).toEqual([3, 4, 5, 6, 7].map((n) => `${n}. Video ${n}`));
-    expect(rows("browse")).toEqual([["Video 3", "Video 4"], ["Video 5"], ["Filter & sort"], ["Saved filters"]]);
+    expect(rows("browse")).toEqual([
+      ["Video 3", "Video 4"],
+      ["Video 5"],
+      ["Filter & sort"],
+      ["Saved filters"],
+      ["Scenes"],
+      ["Markers"],
+    ]);
     expect(rows("saved")).toEqual([["No saved filter"], ["Long ones"], ["New"]]);
     expect(rows("saved", { saved: { filters: [], offset: 0 } })).toEqual([]);
     expect(rows("filter")).toEqual([
@@ -262,7 +269,7 @@ describe("the menu", () => {
     // It has an order of its own
     const wanted = { ...DEFAULT_WANTED, sort: "saved", saved: { id: "2", name: "New" } } as const;
     expect(rows("filter", { wanted })[1]?.slice(0, 2)).toEqual(["As saved", "Newest"]);
-    expect(rows("browse", { wanted }).at(-1)).toEqual(["New"]);
+    expect(rows("browse", { wanted })).toContainEqual(["New"]);
     expect(tilesFor("saved", { ...STATUS, wanted }).filter(({ selected }) => selected)).toMatchObject([
       { label: "New" },
     ]);
@@ -330,6 +337,29 @@ describe("the menu", () => {
     expect(action("No rating")).toEqual({ do: "rate" });
     const disabled = tiles({ ratingSystem: { kind: "decimal", step: 5 } }).filter((tile) => tile.disabled);
     expect(disabled.map(({ label }) => label)).toEqual(["0.5 less", "No rating"]);
+  });
+
+  it("rates out of 10 if that's how Stash is set", () => {
+    const tiles = tilesFor("rate", { ...STATUS, rating: 80, ratingSystem: { kind: "decimal", step: 5 } });
+    const whole = tiles.slice(1, 11);
+    expect(whole.map(({ label }) => label)).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
+    expect(whole[0]?.action).toEqual({ do: "rate", rating: 10 });
+    expect(whole.filter(({ selected }) => selected)).toMatchObject([{ label: "8" }]);
+  });
+
+  it("only sorts markers by what Stash can, and can leave them for the whole video", () => {
+    const labels = (page: Page, status: Partial<Status>) =>
+      tilesFor(page, { ...STATUS, ...status }).map((t) => t.label);
+    const sorted = labels("filter", { kind: "markers" });
+    expect(sorted).toEqual(expect.arrayContaining(["Newest", "Random", "Z to A"]));
+    expect(sorted).not.toContain("Highest rated");
+    expect(labels("main", { playsMarkers: true })).toContain("Watch the whole video");
+    expect(labels("main", {})).not.toContain("Watch the whole video");
+    const kinds = tilesFor("browse", { ...STATUS, kind: "markers" }).filter(({ joined }) => joined);
+    expect(kinds).toMatchObject([
+      { label: "Scenes", selected: false },
+      { label: "Markers", selected: true },
+    ]);
   });
 
   it("offers to take back what's been added to the O count", () => {

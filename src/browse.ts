@@ -1,16 +1,34 @@
+import { MARKER_SORTS } from "./menu.ts";
+import type { ClipList } from "./clips.ts";
+import { type Clip, findMarkers, inScenes, type MarkerSearch } from "./find-markers.ts";
 import { findScenes, findVrTag, type Order, randomly, tagged } from "./find-scenes.ts";
-import { type Finds, listSavedFilters, loadSavedFilter, narrowed, type SavedFilter } from "./saved-filters.ts";
+import {
+  type Finds,
+  type Kind,
+  listSavedFilters,
+  loadSavedFilter,
+  narrowed,
+  type SavedFilter,
+} from "./saved-filters.ts";
 import { goToScene } from "./scene-links.ts";
 import { storage } from "./storage.ts";
 import { warnOnce } from "./vr-internals.ts";
 
-/** One of Stash's videos */
-export type Found = { id: string; title: string; seconds?: number; picture?: string; vr: boolean };
+/** One of Stash's videos or markers */
+export type Found = {
+  id: string;
+  title: string;
+  seconds?: number;
+  picture?: string;
+  vr: boolean;
+  /** What to play, if it's a marker */
+  clip?: Clip;
+};
 
 export type Show = "vr" | "flat" | "all";
 /** "saved" is the order that the saved filter has */
 export type Sort = "saved" | "added" | "random" | "rating" | "plays" | "title";
-/** Which videos to show, and in what order */
+/** Which videos to show, or whose markers, and in what order */
 export type Wanted = {
   show: Show;
   sort: Sort;
@@ -47,17 +65,33 @@ const RETRY_MS = 5000;
 /** How many of those around the chosen one go in the queue */
 const QUEUED = { before: 20, after: 60 };
 
-function remembered(): Wanted {
+type Remembered = { kind: Kind; wanted: Record<Kind, Wanted> };
+
+function readWanted(kept: Partial<Wanted> | undefined, sorts: readonly string[]): Wanted {
+  const { show, sort, ...rest } = { ...DEFAULT_WANTED, ...kept };
+  return {
+    ...rest,
+    show: ["vr", "flat", "all"].includes(show) ? show : DEFAULT_WANTED.show,
+    sort: sorts.includes(sort) && (sort !== "saved" || rest.saved) ? sort : DEFAULT_WANTED.sort,
+  };
+}
+
+function remembered(): Remembered {
+  let kept: Partial<Wanted> & { kind?: Kind; markers?: Partial<Wanted>; scenes?: Partial<Wanted> } = {};
   try {
-    const { show, sort, ...rest } = { ...DEFAULT_WANTED, ...JSON.parse(storage.get(KEY) ?? "{}") };
-    return {
-      ...rest,
-      show: ["vr", "flat", "all"].includes(show) ? show : DEFAULT_WANTED.show,
-      sort: sort in SORTS || (sort === "saved" && rest.saved) ? sort : DEFAULT_WANTED.sort,
-    };
+    kept = JSON.parse(storage.get(KEY) ?? "{}") ?? {};
   } catch {
-    return DEFAULT_WANTED;
+    // Then it's as if there was nothing
   }
+  const { kind, markers, scenes = kept } = kept;
+  return {
+    kind: kind === "markers" ? kind : "scenes",
+    wanted: {
+      // By themselves, from before there were markers
+      scenes: readWanted(scenes, ["saved", ...Object.keys(SORTS)]),
+      markers: readWanted(markers, MARKER_SORTS),
+    },
+  };
 }
 
 /** Shuffled orders are made here, to be the same for every page */
@@ -66,9 +100,9 @@ const savedOrder = (finds: Finds | undefined): { by: string; direction: Order["d
     ? { by: finds.sort.startsWith("random") ? "random" : finds.sort, direction: finds.direction }
     : SORTS[DEFAULT_ORDER];
 
-/** Chooses from all of Stash's videos, which are loaded as they're got to */
+/** Chooses from all of Stash's videos or markers, which are loaded as they're got to */
 export class Browse {
-  wanted = remembered();
+  private readonly remembered = remembered();
   /** How many there are, once that's known */
   count?: number;
   failed = false;
@@ -79,6 +113,8 @@ export class Browse {
   savedFailed = false;
   /** What the one that's wanted finds */
   private finds?: Finds;
+  /** How the markers that are there were found, if it's those */
+  private markerSearch?: MarkerSearch;
   private vrTag?: string;
   private order = randomly();
   private pages = new Map<number, Found[]>();
@@ -88,6 +124,14 @@ export class Browse {
   /** Counts up with each search, so that what's found for the one before is dropped */
   private search = 0;
 
+  get kind(): Kind {
+    return this.remembered.kind;
+  }
+  /** Each kind has its own */
+  get wanted(): Wanted {
+    return this.remembered.wanted[this.kind];
+  }
+
   /** @returns Whether it's started again, from the first */
   open(now: number): boolean {
     if (!this.failed && now - this.startedAt < STALE_MS) return false;
@@ -96,10 +140,22 @@ export class Browse {
   }
 
   change(to: Partial<Wanted>, now: number): void {
-    this.wanted = { ...this.wanted, ...to };
-    storage.set(KEY, JSON.stringify(this.wanted));
-    this.order = randomly();
+    this.remembered.wanted[this.kind] = { ...this.wanted, ...to };
+    this.remember();
     this.begin(now);
+  }
+
+  /** Between videos and markers */
+  turnTo(kind: Kind, now: number): void {
+    this.remembered.kind = kind;
+    this.savedFilters = undefined;
+    this.remember();
+    this.begin(now);
+  }
+
+  private remember(): void {
+    const { kind, wanted } = this.remembered;
+    storage.set(KEY, JSON.stringify({ kind, ...wanted }));
   }
 
   /** Choosing the same order again turns it round, or shuffles it again */
@@ -108,7 +164,7 @@ export class Browse {
     this.change({ sort, reversed: again && !this.wanted.reversed }, now);
   }
 
-  /** In the order that it was saved with, until another's chosen. Without one, it's back to all videos */
+  /** In the order that it was saved with, until another's chosen. Without one, it's back to all of them */
   use(saved: SavedFilter | undefined, now: number): void {
     const sort = saved ? "saved" : this.wanted.sort === "saved" ? DEFAULT_WANTED.sort : this.wanted.sort;
     this.change({ saved, sort, ...(saved && { reversed: false }) }, now);
@@ -117,8 +173,10 @@ export class Browse {
   /** Each time they're looked at, as they may have been changed since */
   async findSaved(): Promise<void> {
     this.savedFailed = false;
+    const { kind } = this;
     try {
-      this.savedFilters = await listSavedFilters();
+      const found = await listSavedFilters(kind);
+      if (this.kind === kind) this.savedFilters = found;
     } catch (error) {
       warnOnce(`Couldn't get the saved filters: ${error}`);
       this.savedFailed = true;
@@ -127,6 +185,7 @@ export class Browse {
 
   private begin(now: number): void {
     this.search++;
+    this.order = randomly();
     this.startedAt = now;
     this.pages.clear();
     this.count = undefined;
@@ -161,7 +220,7 @@ export class Browse {
         this.vrTag = (await findVrTag())?.id;
         this.hasVrTag = this.vrTag !== undefined;
         const { saved } = this.wanted;
-        const finds = saved && (await loadSavedFilter(saved.id));
+        const finds = saved && (await loadSavedFilter(saved.id, this.kind));
         if (this.search !== search) return;
         this.finds = finds;
         // It's been deleted
@@ -174,7 +233,7 @@ export class Browse {
       this.pages.set(page, found);
     } catch (error) {
       if (this.search !== search) return;
-      warnOnce(`Couldn't get the videos: ${error}`);
+      warnOnce(`Couldn't get the ${this.kind}: ${error}`);
       // What's there already can still be chosen from
       if (this.count === undefined) this.failed = true;
       this.retryAt = now + RETRY_MS;
@@ -187,9 +246,8 @@ export class Browse {
     const { finds } = this;
     const { by, direction } = sort === "saved" ? savedOrder(finds) : SORTS[sort];
     const other = direction === "ASC" ? "DESC" : "ASC";
-    const filter: Order = {
+    const filter: Omit<Order, "page"> = {
       ...(finds?.q && { q: finds.q }),
-      page: page + 1,
       per_page: PAGE,
       sort: by === "random" ? this.order : by,
       direction: reversed ? other : direction,
@@ -199,8 +257,19 @@ export class Browse {
       ...(unwatched && { play_count: { value: 0, modifier: "EQUALS" } }),
       ...(favourites && { performer_favorite: true }),
     };
+    if (this.kind === "markers") {
+      const markers = inScenes(finds?.rules ?? {}, rest, byTag);
+      const search: MarkerSearch = { filter, markers, vrTag: this.vrTag };
+      const { count, clips } = await findMarkers(search, page + 1);
+      this.markerSearch = search;
+      const found = clips.map((clip) => {
+        const { id, title, from, to, picture, vr } = clip;
+        return { id, title, seconds: to - from, picture, vr, clip };
+      });
+      return { count, found };
+    }
     const scenes = finds
-      ? narrowed(finds.scenes, rest, byTag)
+      ? narrowed(finds.rules, rest, byTag)
       : { ...(byTag && { tags: tagged(byTag.tag, byTag.has ? "INCLUDES" : "EXCLUDES") }), ...rest };
     type Scene = {
       id: string;
@@ -210,7 +279,7 @@ export class Browse {
       tags: { id: string }[];
     };
     const fields = "id title files { basename duration } paths { screenshot } tags { id }";
-    const { count, scenes: all } = await findScenes<Scene>(fields, filter, scenes);
+    const { count, scenes: all } = await findScenes<Scene>(fields, { ...filter, page: page + 1 }, scenes);
     const found = all.map(({ id, title, files, paths, tags }) => ({
       id,
       title: title || files[0]?.basename || "Untitled",
@@ -227,5 +296,23 @@ export class Browse {
     const place = all.indexOf(id);
     const queue = all.slice(Math.max(0, place - QUEUED.before), place + QUEUED.after);
     goToScene(id, queue);
+  }
+
+  /** Markers to play from one of them on, in the order they're in */
+  clipsFrom(id: string): ClipList | undefined {
+    const { pages, markerSearch: search } = this;
+    const from = [...pages].find(([, found]) => found.some((each) => each.id === id))?.[0];
+    if (from === undefined || !search) return undefined;
+    // Pages can have been scrolled past without loading
+    let [first, last] = [from, from];
+    while (pages.has(first - 1)) first--;
+    while (pages.has(last + 1)) last++;
+    const clips = Array.from({ length: last - first + 1 }, (_, i) => pages.get(first + i) ?? [])
+      .flat()
+      .flatMap(({ clip }) => clip ?? []);
+    const hasMore = (last + 1) * PAGE < (this.count ?? 0);
+    // Stash counts them from 1
+    const next = hasMore ? { search, page: last + 2 } : undefined;
+    return { clips, at: clips.findIndex((clip) => clip.id === id), next };
   }
 }

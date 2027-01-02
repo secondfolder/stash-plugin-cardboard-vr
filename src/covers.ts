@@ -14,7 +14,8 @@ const KEPT = 120;
 
 /** What to show of a picture: what it is if that's known, or only whether Stash has the video down as VR */
 type Of = Screening | { tagged: boolean };
-type Wanted = { key: string; address: string; of: Of };
+/** `instead` is for if Stash hasn't made the other */
+type Wanted = { key: string; address: string; of: Of; instead?: string };
 
 /** Which part of a cover to show. VR videos' are often a frame of the video, with a picture for each eye */
 function oneEye(image: HTMLImageElement, of: Of): { width: number; height: number } {
@@ -43,9 +44,9 @@ export class Covers {
   private waiting: Wanted[] = [];
   private loading = 0;
 
-  /** A video's. Undefined until it's loaded */
-  get(address: string, tagged = false): HTMLCanvasElement | undefined {
-    return this.find({ key: address, address, of: { tagged } });
+  /** A video's, or a marker's with its video's to show instead. Undefined until it's loaded */
+  get(address: string, tagged = false, instead?: string): HTMLCanvasElement | undefined {
+    return this.find({ key: address, address, of: { tagged }, instead });
   }
 
   /** A frame of a video that's shown as this. Undefined until it's loaded, or if Stash hasn't made it */
@@ -91,10 +92,13 @@ export class Covers {
     this.loadNext();
   }
 
-  private async load({ key, address, of }: Wanted): Promise<void> {
-    const { href } = here(address);
+  private async load({ key, address, of, instead }: Wanted): Promise<void> {
+    let { href } = here(address);
     // Stash has a stand-in for a frame it hasn't made, which is a PNG
-    if (typeof of === "string" && !(await isPhoto(href))) return;
+    if ((typeof of === "string" || instead) && !(await isPhoto(href))) {
+      if (!instead) return;
+      ({ href } = here(instead));
+    }
     const image = new Image();
     image.src = href;
     await image.decode();

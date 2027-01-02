@@ -97,6 +97,8 @@ function icon(
 }
 
 export type Timeline = {
+  /** Where it starts in the video, in seconds. The times are from there */
+  from?: number;
   time: number;
   duration: number;
   lookedAt?: number;
@@ -129,7 +131,7 @@ function frameAt(
  */
 function preview(context: CanvasRenderingContext2D, timeline: Timeline, time: number, place: number): void {
   const { names } = timeline;
-  const frame = frameAt(timeline, time);
+  const frame = frameAt(timeline, (timeline.from ?? 0) + time);
   context.font = `600 32px ${FONT}`;
   const named = names && shorten(context, names, 560);
   const namesWide = named ? context.measureText(named).width + 40 : 0;
@@ -298,6 +300,44 @@ function drawCorner(context: CanvasRenderingContext2D, picture: Box, words: stri
   text(context, words, corner.x + width / 2, corner.y + height / 2 + 1, size);
 }
 
+/** Along the bottom of a picture, for the video that a marker's in */
+function drawCaption(context: CanvasRenderingContext2D, picture: Box, words: string): void {
+  const size = 26;
+  const height = 42;
+  context.save();
+  roundedBox(context, picture, 18);
+  context.clip();
+  context.fillStyle = "rgb(12 16 20 / 75%)";
+  const y = picture.y + picture.height - height;
+  context.fillRect(picture.x, y, picture.width, height);
+  context.restore();
+  context.font = `600 ${size}px ${FONT}`;
+  text(context, shorten(context, words, picture.width - 36), picture.x + picture.width / 2, y + height / 2 + 1, size);
+}
+
+/** One of several that are joined together, of which one's chosen */
+function drawJoined(context: CanvasRenderingContext2D, tile: Tile, lookedAt: boolean, progress: number): void {
+  const { x, y, width, height, joined, selected } = tile;
+  context.save();
+  context.beginPath();
+  context.rect(x, y, width, height);
+  context.clip();
+  // Its other end is where the next one starts, and so isn't round
+  roundedBox(context, { x, y: joined === "top" ? y : y - height, width, height: 2 * height }, 24);
+  context.fillStyle = lookedAt ? TILE_LOOKED_AT : selected ? SELECTED : TILE;
+  context.fill();
+  context.restore();
+  text(
+    context,
+    tile.label,
+    x + width / 2,
+    y + height / 2 - (lookedAt ? 8 : 0),
+    34,
+    selected && !lookedAt ? DARK : "white",
+  );
+  if (lookedAt) drawProgress(context, tile, progress);
+}
+
 /** One of many: a big picture, with how long it is in the corner, and its name below */
 function drawCard(context: CanvasRenderingContext2D, tile: Tile, picture: HTMLCanvasElement | undefined): void {
   const inset = 6;
@@ -309,6 +349,7 @@ function drawCard(context: CanvasRenderingContext2D, tile: Tile, picture: HTMLCa
   };
   drawCover(context, box, 18, picture);
   if (tile.corner) drawCorner(context, box, tile.corner, 26);
+  if (tile.caption) drawCaption(context, box, tile.caption);
   context.font = `600 32px ${FONT}`;
   const name = shorten(context, tile.label, tile.width - 30);
   text(context, name, tile.x + tile.width / 2, tile.y + tile.height - CARD_NAME / 2 + 1, 32);
@@ -599,6 +640,7 @@ function drawTile(
   coverOf?: (tile: Tile) => HTMLCanvasElement | undefined,
 ): void {
   if (tile.leaves) return drawLeaving(context, tile, lookedAt, progress ?? 0);
+  if (tile.joined) return drawJoined(context, tile, lookedAt, progress ?? 0);
   context.fillStyle = lookedAt && !tile.preview ? TILE_LOOKED_AT : TILE;
   roundedBox(context, tile, 24);
   context.fill();

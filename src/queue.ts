@@ -5,6 +5,8 @@ export type Queued = {
   title: string;
   /** Where its cover is */
   picture?: string;
+  /** What to show if Stash hasn't made that */
+  instead?: string;
   current: boolean;
 };
 
