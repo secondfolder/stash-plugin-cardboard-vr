@@ -257,6 +257,7 @@ export class HeadControls {
 
   /** The VR player has started, with a new scene for it all to be put in */
   attach(vr: Vr): void {
+    const open = this.openMenu();
     this.close();
     this.view.reset();
     this.short = 0;
@@ -289,6 +290,22 @@ export class HeadControls {
     this.noteDrawn = "";
     // So that it's known by the time the menu's opened
     void this.actions.prepare();
+    if (!open) return;
+    this.panels.menu.place(open.from);
+    this.matchDepth(open.from);
+    this.turnTo(open.page);
+    this.closesOnPlay = open.closesOnPlay;
+  }
+
+  /**
+   * The menu that's open, if it's to stay as the VR player starts again for the same video. It does once that's loaded, and
+   * a viewer who's already choosing something would otherwise choose from nothing, or from another page
+   */
+  private openMenu(): { page: Page; from: Quaternion; closesOnPlay: boolean } | undefined {
+    const { page, closesOnPlay } = this;
+    const from = this.panels?.menu.placedFrom;
+    if (!page || !from || page === "wind" || isAside(page) || !this.actions.isSameScene) return undefined;
+    return { page, from, closesOnPlay };
   }
 
   /** Whether the head is being used for this, so looking around shouldn't also drag the video */

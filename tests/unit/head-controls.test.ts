@@ -18,6 +18,7 @@ vi.mock("../../src/draw.ts", async (original) => ({
 vi.mock("../../src/panel.ts", () => ({
   Panel: class {
     visible = false;
+    placedFrom = AHEAD;
     context = new Proxy({}, { get: () => () => undefined, set: () => true });
     place() {}
     replace() {}
@@ -510,5 +511,26 @@ describe("recentring from the menu", () => {
       expect(centring.cancelHold).toHaveBeenCalled();
       expect(controls.busy).toBe(false);
     }
+  });
+});
+
+describe("the VR player starting again", () => {
+  it.each([
+    [true, "more"],
+    [false, undefined],
+  ])("keeps the menu only if it's for the same video: %s", (isSame, page) => {
+    const { controls, look, actions } = setUp();
+    vi.spyOn(actions, "isSameScene", "get").mockReturnValue(isSame);
+    const tile = tilesFor("main", STATUS).find(({ label }) => label === "More");
+    if (!tile) throw new Error("There's no button for it");
+    Object.assign(gaze, { x: tile.x + tile.width / 2, y: tile.y + tile.height / 2 });
+    controls.tap(AHEAD);
+    look(AHEAD);
+    controls.tap(AHEAD);
+    look(AHEAD);
+    controls.attach({} as Vr);
+    vi.mocked(drawMenu).mockClear();
+    look(AHEAD);
+    expect(vi.mocked(drawMenu).mock.lastCall?.[1]).toBe(page);
   });
 });
