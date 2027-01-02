@@ -1,4 +1,5 @@
 import { addMenuItem } from "./menu-item.ts";
+import { needsOwnPage, openOwnPage, useOwnManifest } from "./own-page.ts";
 import { phone, poseAsPhone } from "./platform.ts";
 import { type PluginApi, pluginApi, type RouteProps } from "./plugin-api.ts";
 import { isOnlyHere, qrCode } from "./qr-code.ts";
@@ -111,7 +112,7 @@ function makePhoneNeededPage({ React }: PluginApi) {
   };
 }
 
-function makePage(api: PluginApi, session: () => Startable | undefined) {
+function makeShownPage(api: PluginApi, session: () => Startable | undefined) {
   const { createElement: h, useState, useEffect, useMemo } = api.React;
   const Catcher = makeCatcher(api);
   const ProblemPage = makeProblemPage(api);
@@ -125,6 +126,7 @@ function makePage(api: PluginApi, session: () => Startable | undefined) {
     /** A new one for each shuffle, and for going on after the page is reloaded. There's a cover for as long as there's one */
     const [round, setRound] = useState<{ goesOn: boolean } | undefined>(undefined);
 
+    useEffect(() => useOwnManifest(), []);
     useEffect(() => showScenesHere(setLink), []);
     useEffect(() => void shownHere(link), [link]);
 
@@ -199,6 +201,17 @@ function makePage(api: PluginApi, session: () => Startable | undefined) {
         match: { ...match, params: { id } },
       }),
     );
+  };
+}
+
+/** Opens it again first, if adding it to the Home Screen wouldn't add the plugin's app */
+function makePage(api: PluginApi, session: () => Startable | undefined) {
+  const { createElement: h, useState, useEffect } = api.React;
+  const shownPage = makeShownPage(api, session);
+  return (props: RouteProps) => {
+    const [isLeaving] = useState(needsOwnPage);
+    useEffect(() => void (isLeaving && openOwnPage()), []);
+    return isLeaving ? null : h(shownPage, props);
   };
 }
 

@@ -83,19 +83,6 @@ it("goes away by itself with the page", () => {
   expect(vi.getTimerCount()).toBe(0);
 });
 
-it("stays away once the page has been asked for", () => {
-  const session = makeSession();
-  coverPage(() => session);
-  const [uncover] = document.querySelectorAll<HTMLButtonElement>(".cardboard-vr-start-others button");
-  uncover?.click();
-  session.isInCardboardMode.mockReturnValue(true);
-  vi.advanceTimersByTime(100);
-  session.isInCardboardMode.mockReturnValue(false);
-  vi.advanceTimersByTime(100);
-  expect(startButton()).toBeNull();
-  expect(session.pause).not.toHaveBeenCalled();
-});
-
 it("still counts a tap from when the player had lost its video for a moment", () => {
   const session = makeSession();
   coverPage(() => session);

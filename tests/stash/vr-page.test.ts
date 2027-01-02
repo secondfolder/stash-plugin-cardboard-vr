@@ -110,7 +110,7 @@ test("browsing from there stays there, in Cardboard mode", async ({ page, stash 
   await expect(page.locator(".video-js > video")).toBeVisible();
 
   await cardboard.pressBackArrow();
-  await page.getByRole("button", { name: "Show the page" }).click();
+  await expect(page.getByRole("button", { name: "Tap to continue" })).toBeEnabled();
   await expect(page.locator(".scene-header")).toBeVisible();
   expect(cardboard.errors).toEqual([]);
 });
@@ -134,16 +134,14 @@ test("it's in the menu, which shuffles again", async ({ page, stash }) => {
   await expect(start(page)).toBeEnabled();
   expect(pathOf(page)).toBe("/vr");
   await picture(page, "cover-upright");
-  await page.getByRole("button", { name: "Show the page" }).click();
-  await expect(cover(page)).toHaveCount(0);
-  await choose();
-  await expect(start(page)).toBeEnabled();
   await expect(queue(page)).toHaveCount(2);
 
   // Going elsewhere takes the cover along with the page
   await page.goBack();
   await expect(cover(page)).toHaveCount(0);
   expect(pathOf(page)).toBe("/stats");
+  await choose();
+  await expect(start(page)).toBeEnabled();
 });
 
 test("is switched on in Stash's setting for the menu the first time, and can be switched off", async ({
@@ -296,6 +294,27 @@ test("can be added to the Home Screen, to open there", async ({ page, stash }) =
   await expect(start(page)).toBeEnabled();
 });
 
+test("adds the plugin's app when it's the page itself that's added to the Home Screen", async ({ page, stash }) => {
+  await poseAsPhone(page);
+  const manifest = page.locator('link[rel="manifest"]');
+  const ours = /\/plugin\/cardboard-vr\/assets\/app\.json$/;
+  // An iPhone goes by what the page it loaded has, so that has to be one of the plugin's
+  const loaded: string[] = [];
+  page.on("request", (request) => {
+    if (request.isNavigationRequest()) loaded.push(new URL(request.url()).pathname);
+  });
+  await page.goto(`${stash.url}/vr/scenes/${stash.stereoId}`);
+  await expect(start(page)).toBeEnabled();
+  expect(pathOf(page)).toBe(`/vr/scenes/${stash.stereoId}`);
+  const from = isAndroid(page) ? `/vr/scenes/${stash.stereoId}` : "/plugin/cardboard-vr/assets/install.html";
+  expect(loaded.at(-1)).toBe(from);
+  await expect(manifest).toHaveCount(1);
+  expect(await manifest.evaluate((link: HTMLLinkElement) => link.href)).toMatch(ours);
+  await page.reload();
+  await expect(start(page)).toBeEnabled();
+  expect(pathOf(page)).toBe(`/vr/scenes/${stash.stereoId}`);
+});
+
 test("goes on with the same video there after reloading for a new test build", async ({ page, stash }) => {
   await poseAsPhone(page);
   let version = "0.0.0-dev.1.a";
@@ -304,13 +323,15 @@ test("goes on with the same video there after reloading for a new test build", a
     return route.fulfill({ json: { data: { plugins: [{ id: "cardboard-vr", version }] } } });
   });
   const cardboard = new CardboardPage(page, stash.url, { videoJs: "", videoJsVr: "" });
+  // From as soon as there's a video, or on a busy computer it could be on to the next before it's looked at
+  await page.addInitScript(() => {
+    const loop = ({ target }: Event) => target instanceof HTMLVideoElement && target.setAttribute("loop", "");
+    document.addEventListener("loadstart", loop, { capture: true });
+  });
   await page.goto(`${stash.url}/vr`);
   await expect(start(page)).toBeEnabled();
   await findPlayer(page);
-  await page.evaluate(() => {
-    window.player.muted(true);
-    window.player.loop(true);
-  });
+  await page.evaluate(() => window.player.muted(true));
   await tapStart(page);
   await cardboard.poll(() => cardboard.presenting()).toBe(true);
   await expect(queue(page)).toHaveCount(2);
@@ -320,7 +341,6 @@ test("goes on with the same video there after reloading for a new test build", a
   version = "0.0.0-dev.2.b";
   await untilReloaded(page);
   await findPlayer(page);
-  await page.evaluate(() => window.player.loop(true));
   await cardboard.poll(() => cardboard.presenting()).toBe(true);
   expect(await sceneIn(page)).toBe(scene);
   await expect(page.locator(".queue-scene-title")).toHaveText(before);

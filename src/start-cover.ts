@@ -1,6 +1,5 @@
 import { blackAround } from "./page-chrome.ts";
-import { phone } from "./platform.ts";
-import { PLUGIN_ID } from "./settings.ts";
+import { installPage, isApp } from "./own-page.ts";
 
 /** What a tap on the cover starts */
 export type Startable = {
@@ -18,10 +17,6 @@ const TAP_COUNTS_FOR_MS = 1000;
 const SHOWS_WITHIN_MS = 1500;
 /** How long going on by itself after the page was reloaded can take. It has to load the video first */
 const GOES_ON_WITHIN_MS = 10_000;
-
-/** Opened from the Home Screen, rather than in the browser */
-const isApp = () =>
-  (navigator as { standalone?: boolean }).standalone === true || matchMedia("(display-mode: standalone)").matches;
 
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = ""): HTMLElementTagNameMap[K] {
   const element = document.createElement(tag);
@@ -47,18 +42,12 @@ export function coverPage(session: () => Startable | undefined, goesOn = false):
   start.setAttribute("aria-disabled", "true");
   const words = make("strong", "", "Loading...");
   start.append(words, make("span", "", "Then put your phone in the headset"));
-  const others = make("div", "cardboard-vr-start-others");
-  const uncover = make("button", "", "Show the page");
-  uncover.type = "button";
-  others.append(uncover);
+  cover.append(start);
   if (!isApp()) {
     const install = make("a", "cardboard-vr-install", "Add to Home Screen");
-    install.href = new URL(`plugin/${PLUGIN_ID}/assets/install.html`, document.baseURI).href;
-    // First, as it's easily missed, and adding this page from the Share menu looks as if it should do the same
-    others.prepend(install);
-    if (phone === "iphone") install.after(make("p", "", "Use this, not the Share menu here, which adds Stash itself"));
+    install.href = installPage();
+    cover.append(install);
   }
-  cover.append(start, others);
 
   const ready = () => {
     const found = session();
@@ -114,7 +103,6 @@ export function coverPage(session: () => Startable | undefined, goesOn = false):
     if (performance.now() >= startingUntil) tappedAt = performance.now();
     look();
   });
-  uncover.addEventListener("click", remove);
   look();
   document.body.append(cover);
   return remove;
