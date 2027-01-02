@@ -40,6 +40,7 @@ import {
 import { Panel } from "./panel.ts";
 import { Previews } from "./previews.ts";
 import { aboutX, angleBetween, DEGREES, multiply, type Quaternion, rollBetween } from "./quaternion.ts";
+import { ratingWords } from "./rating.ts";
 import { Recentring } from "./recentring.ts";
 import { isOurPageOpen } from "./scene-links.ts";
 import { beyondBand, type Range, Scroller, viewBeyond } from "./scroller.ts";
@@ -113,13 +114,14 @@ const SAYS_ITSELF: (Page | undefined)[] = [
   "more",
   "display",
   "quality",
+  "rate",
   "timeline",
   "skipped",
   "kept",
   "stuck",
 ];
 /** These say above their buttons what the video's waiting for */
-const HAS_STATUS: (Page | undefined)[] = ["main", "more", "display", "quality", "timeline"];
+const HAS_STATUS: (Page | undefined)[] = ["main", "more", "display", "quality", "rate", "timeline"];
 /** The rest are for changing what the video looks like or where it's up to, so that has to be seen */
 const DIMMED: (Page | undefined)[] = ["main", "more", "queue", "browse", "filter"];
 /** The timeline goes away by itself this long after skipping, unless it's looked at */
@@ -723,6 +725,8 @@ export class HeadControls {
       nextMarker: this.actions.hasMarker(1),
       previousMarker: this.actions.hasMarker(-1),
       addedO: this.actions.addedO,
+      rating: this.actions.rating,
+      ratingSystem: this.actions.ratingSystem,
       screening,
       detected,
     });
@@ -736,6 +740,9 @@ export class HeadControls {
     const tile = at && lookedAt && contains(stareBoxOf(lookedAt), at.x, at.y) ? lookedAt : undefined;
     const said = this.note && now <= this.note.until ? this.note.words : undefined;
     const fitted = fit && `Lenses ${fit.lensesMm} mm apart, picture ${fit.picturePercent}%`;
+    const { rating, ratingSystem } = this.actions;
+    const rated =
+      page === "rate" ? (rating === undefined ? "Not rated yet" : ratingWords(rating, ratingSystem)) : undefined;
     const title = page === "browse" ? this.browseSays : isAside(page) ? undefined : this.actions.title;
     const waits = needsTap(player) ? NEEDS_TAP : isSlow || this.waiting.isLong ? this.waiting.words : undefined;
     const isIssue = !needsTap(player) && this.waiting.isLong;
@@ -745,7 +752,7 @@ export class HeadControls {
     // That page has no middle to say what's just been done in
     const status = page === "timeline" && said ? { words: said, isIssue: false } : waitStatus;
     // Those over the video have no title or other place for it
-    const middle = (isAside(page) && !isAbove ? waits : undefined) ?? said ?? fitted ?? quality ?? title;
+    const middle = (isAside(page) && !isAbove ? waits : undefined) ?? said ?? fitted ?? quality ?? rated ?? title;
     if (tapped) {
       const right = (tapped.eye * this.showing.fit().lensesMm) / 2000;
       const on = panels.menu.lookedAt(multiply(camera, tapped.toward), { right, head: camera });
@@ -943,6 +950,8 @@ export class HeadControls {
         return say(actions.toMarker(action.direction));
       case "o":
         return void actions.toggleO().then(say);
+      case "rate":
+        return void actions.rate(action.rating).then(say);
       case "zoom":
         showing.zoomBy(action.by);
         return say(`Zoom ${Math.round(showing.zoom().now * 100)}%`);

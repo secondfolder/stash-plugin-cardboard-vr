@@ -3,6 +3,7 @@ import type { Because, Guess } from "./guess-kind.ts";
 import type { IconName } from "./icons.ts";
 import type { Quality } from "./lighter-stream.ts";
 import type { Queued } from "./queue.ts";
+import { type RatingSystem, ratingWords, stepped, USUAL_SYSTEM } from "./rating.ts";
 import type { Headset } from "./viewers.ts";
 import { type Layout, partsOf, type Screening, type Shape, screeningOf } from "./vr-kind.ts";
 
@@ -30,6 +31,8 @@ export type Action =
   | { do: "sort"; by: Sort }
   /** By the address of its stream */
   | { do: "quality"; src: string }
+  /** From 0 to 100, or without one to have none */
+  | { do: "rate"; rating?: number }
   | { do: "close" }
   | { do: "show"; as: Screening };
 
@@ -42,6 +45,7 @@ export type Page =
   | "more"
   | "display"
   | "quality"
+  | "rate"
   | "queue"
   | "browse"
   | "filter"
@@ -104,6 +108,9 @@ export type Status = {
   previousMarker: boolean;
   /** Whether the O count has been added to from here */
   addedO: boolean;
+  /** From 0 to 100, if it has one, and how Stash shows them */
+  rating?: number;
+  ratingSystem?: RatingSystem;
   screening?: Screening;
   /** What the video seems to be, and why */
   detected?: Guess;
@@ -257,6 +264,7 @@ const BACK_TO: Partial<Record<Page, Page>> = {
   moreKinds: "kind",
   display: "more",
   quality: "more",
+  rate: "more",
   queue: "more",
   browse: "more",
   filter: "browse",
@@ -509,6 +517,7 @@ function choicesFor(page: Page, status: Status): Tile[] {
           ? { label: "Quality", icon: "quality", action: { do: "open", page: "quality" } }
           : undefined,
         { label: status.addedO ? "Remove from O count" : "Add to O count", icon: "o", action: { do: "o" } },
+        { label: "Rate", icon: "star", action: { do: "open", page: "rate" } },
         status.noMotion
           ? undefined
           : { label: "Centre what I watch", icon: "drift", selected: !!status.drifts, action: { do: "drift" } },
@@ -619,6 +628,29 @@ function choicesFor(page: Page, status: Status): Tile[] {
       items.filter(({ size }) => !size).map(({ item }) => item),
       items.filter(({ size }) => size).map(({ item }) => item),
     );
+  }
+  if (page === "rate") {
+    const { rating, ratingSystem = USUAL_SYSTEM } = status;
+    const { kind, step } = ratingSystem;
+    const isStars = kind === "stars";
+    const by = (direction: 1 | -1): Item => {
+      const to = stepped(rating ?? 0, direction, ratingSystem);
+      const size = isStars ? `${step / 20} stars` : `${step / 10}`;
+      return {
+        label: `${size} ${direction > 0 ? "more" : "less"}`,
+        icon: direction > 0 ? "plus" : "minus",
+        action: { do: "rate", rating: to },
+        disabled: to === rating || (rating === undefined && direction < 0),
+      };
+    };
+    // All up to the rating are lit up, as Stash's stars are
+    const whole = [20, 40, 60, 80, 100].map((each): Item => {
+      const label = isStars ? ratingWords(each, ratingSystem) : String(each / 10);
+      const selected = rating !== undefined && rating >= each;
+      return { label, icon: "star", selected, action: { do: "rate", rating: each } };
+    });
+    const none: Item = { label: "No rating", icon: "close", action: { do: "rate" }, disabled: rating === undefined };
+    return place(whole, step < 20 ? [by(-1), none, by(1)] : [none]);
   }
   if (isKinds(page)) return kindTiles(page, screening ?? "180 LR", status.detected);
   if (page === "stuck") return waysOn(status, 772);

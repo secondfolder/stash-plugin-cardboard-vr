@@ -474,7 +474,7 @@ test("saves the distance between lenses in Stash's settings, and leaves the othe
   expect(cardboard.errors).toEqual([]);
 });
 
-test("adds to the O count, and takes it back", async ({ page, stash }) => {
+test("adds to the O count and takes it back, and rates it", async ({ page, stash }) => {
   await poseAsPhone(page);
   const asking = new Set<unknown>();
   page.on("request", (request) => request.postData()?.includes("scene_markers { seconds") && asking.add(request));
@@ -517,6 +517,16 @@ test("adds to the O count, and takes it back", async ({ page, stash }) => {
   );
   expect(await count()).toBe(before);
   await picture(page, "removed");
+
+  type Rated = { findScene: { rating100: number | null } };
+  const rating = async () =>
+    (await stash.gql<Rated>(`{ findScene(id: ${stash.sceneId}) { rating100 } }`)).findScene.rating100;
+  await cardboard.tapTile("left", "more", "Rate");
+  await cardboard.untilAnswered("sceneUpdate", () => cardboard.tapTile("left", "rate", "4 stars"));
+  expect(await rating()).toBe(80);
+  await picture(page, "rated");
+  await cardboard.untilAnswered("sceneUpdate", () => cardboard.tapTile("left", "rate", "No rating", { rating: 80 }));
+  expect(await rating()).toBeNull();
   expect(cardboard.errors).toEqual([]);
 });
 

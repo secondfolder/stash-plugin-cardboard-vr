@@ -226,11 +226,15 @@ describe("the menu", () => {
     expect(rows("main", { hasMarkers: false })[0]).toEqual(["Previous", "Pause", "Next"]);
     expect(rows("more")).toEqual([
       ["Browse", "Zoom out", "Normal size", "Zoom in", "Display settings"],
-      ["Queue", "Video type", "Quality", "Add to O count", "Centre what I watch"],
+      ["Queue", "Video type", "Quality", "Add to O count", "Rate", "Centre what I watch"],
     ]);
     // There's nothing to choose between with only one
     const qualities = STATUS.qualities?.slice(0, 1);
-    expect(rows("more", { hasQueue: false, noMotion: true, qualities })[1]).toEqual(["Video type", "Add to O count"]);
+    expect(rows("more", { hasQueue: false, noMotion: true, qualities })[1]).toEqual([
+      "Video type",
+      "Add to O count",
+      "Rate",
+    ]);
     expect(rows("quality")).toEqual([
       ["Original file", "Original size, converted"],
       ["1080p", "720p", "480p", "240p"],
@@ -289,6 +293,24 @@ describe("the menu", () => {
     expect(disabled({})).toEqual([]);
     expect(disabled({ nextMarker: false })).toEqual(["Next marker"]);
     expect(disabled({ previousMarker: false })).toEqual(["Previous marker"]);
+  });
+
+  it("rates in whole stars, and in smaller steps if that's how Stash is set", () => {
+    const tiles = (status: Partial<Status>) => tilesFor("rate", { ...STATUS, ...status });
+    const whole = tiles({ rating: 60 });
+    expect(whole.filter(({ selected }) => selected).map(({ label }) => label)).toEqual([
+      "1 star",
+      "2 stars",
+      "3 stars",
+    ]);
+    expect(whole.map(({ label }) => label)).not.toContain("1 stars more");
+    const byHalves = tiles({ rating: 70, ratingSystem: { kind: "stars", step: 10 } });
+    const action = (label: string) => byHalves.find((tile) => tile.label === label)?.action;
+    expect(action("0.5 stars more")).toEqual({ do: "rate", rating: 80 });
+    expect(action("0.5 stars less")).toEqual({ do: "rate", rating: 60 });
+    expect(action("No rating")).toEqual({ do: "rate" });
+    const disabled = tiles({ ratingSystem: { kind: "decimal", step: 5 } }).filter((tile) => tile.disabled);
+    expect(disabled.map(({ label }) => label)).toEqual(["0.5 less", "No rating"]);
   });
 
   it("offers to take back what's been added to the O count", () => {

@@ -1,3 +1,4 @@
+import { doNothing } from "./do-nothing.ts";
 import { KeepingUp } from "./keeping-up.ts";
 import {
   isConverted,
@@ -13,7 +14,16 @@ import {
 import { groupMarkers, type MarkerGroup, markerFrom } from "./markers.ts";
 import { play } from "./play.ts";
 import { Queue } from "./queue.ts";
-import { loadScene, loadSprites, type SceneInfo, type SpriteSheet, sceneOf } from "./scenes.ts";
+import { type RatingSystem, ratingWords, USUAL_SYSTEM } from "./rating.ts";
+import {
+  loadRatingSystem,
+  loadScene,
+  loadSprites,
+  saveRating,
+  type SceneInfo,
+  type SpriteSheet,
+  sceneOf,
+} from "./scenes.ts";
 import { serverSpeed } from "./server-speed.ts";
 import { graphql } from "./settings.ts";
 import type { Player, Stream } from "./vr-internals.ts";
@@ -35,6 +45,8 @@ export class VideoActions {
   /** Whether this has added to the scene's O count, so that it can be taken back */
   addedO = false;
   private changingO = false;
+  ratingSystem: RatingSystem = USUAL_SYSTEM;
+  private changingRating = false;
   /** Whether the viewer has gone to another part of the video, which is then where it stays */
   hasMoved = false;
   private skipped = { minutes: 0, at: 0, direction: 1 };
@@ -65,6 +77,13 @@ export class VideoActions {
     this.markers = [];
     this.addedO = false;
     this.hasChosen = false;
+    loadRatingSystem().then(
+      (system) => {
+        this.ratingSystem = system;
+      },
+      // Then it's whole stars, as it is for most
+      doNothing,
+    );
     try {
       const scene = await loadScene(id);
       if (this.asked !== id) return;
@@ -262,6 +281,28 @@ export class VideoActions {
     if (!marker) return undefined;
     this.seek(marker.seconds);
     return marker.names.join(", ");
+  }
+
+  /** From 0 to 100. Undefined if it hasn't one */
+  get rating(): number | undefined {
+    return this.scene?.rating100 ?? undefined;
+  }
+
+  /** @param rating Undefined to have none */
+  async rate(rating: number | undefined): Promise<string | undefined> {
+    const { scene } = this;
+    if (!scene) return "Couldn't find the scene";
+    if (this.changingRating) return undefined;
+    this.changingRating = true;
+    try {
+      await saveRating(scene.id, rating);
+      scene.rating100 = rating;
+      return rating === undefined ? "Rating removed" : `Rated ${ratingWords(rating, this.ratingSystem)}`;
+    } catch {
+      return "Couldn't change the rating";
+    } finally {
+      this.changingRating = false;
+    }
   }
 
   /** Adds to the O count, or takes back what this added. Without a time, Stash takes the latest away */

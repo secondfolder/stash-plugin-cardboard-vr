@@ -1,9 +1,12 @@
+import { type RatingSystem, readSystem } from "./rating.ts";
 import { graphql } from "./settings.ts";
 
 /** What Stash knows about a scene */
 export type SceneInfo = {
   id: string;
   title?: string;
+  /** From 0 to 100 */
+  rating100?: number | null;
   files: { basename: string; width: number; height: number; video_codec?: string; frame_rate?: number }[];
   tags?: { name: string }[];
   paths: { sprite?: string; vtt?: string };
@@ -23,7 +26,7 @@ export const sceneOf = (video: HTMLVideoElement): string | undefined =>
 export async function loadScene(id: string): Promise<SceneInfo | undefined> {
   const query = `query ($id: ID!) {
     findScene(id: $id) {
-      id title files { basename width height video_codec frame_rate } tags { name } paths { sprite vtt }
+      id title rating100 files { basename width height video_codec frame_rate } tags { name } paths { sprite vtt }
       scene_markers { seconds title screenshot primary_tag { name } }
     }
   }`;
@@ -61,4 +64,14 @@ export async function loadSprites({ paths: { sprite, vtt } }: SceneInfo): Promis
   } catch {
     return undefined;
   }
+}
+
+export async function loadRatingSystem(): Promise<RatingSystem> {
+  type Setting = { configuration: { ui?: object } };
+  return readSystem((await graphql<Setting>("{ configuration { ui } }")).configuration.ui);
+}
+
+export async function saveRating(id: string, rating: number | undefined): Promise<void> {
+  const query = "mutation ($input: SceneUpdateInput!) { sceneUpdate(input: $input) { id } }";
+  await graphql(query, { input: { id, rating100: rating ?? null } });
 }
