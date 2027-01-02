@@ -5,6 +5,7 @@ type Asked = { filter: Record<string, unknown>; scenes: Record<string, unknown> 
 let asked: Asked[] = [];
 let vrTag: string | undefined;
 let fails = false;
+let saved: object[] = [];
 const COUNT = 100;
 
 /** A Stash with so many videos, the first page of which is 1 to 40 */
@@ -20,6 +21,7 @@ function answer(query: string, variables: Asked) {
       },
     };
   }
+  if (query.includes("findSavedFilters")) return { findSavedFilters: saved };
   asked.push(variables);
   const first = (Number(variables.filter.page) - 1) * 40 + 1;
   const scenes = Array.from({ length: Math.min(40, COUNT - first + 1) }, (_, i) => ({
@@ -37,6 +39,7 @@ beforeEach(() => {
   asked = [];
   vrTag = "VR";
   fails = false;
+  saved = [];
   const kept = new Map<string, string>();
   vi.stubGlobal("localStorage", {
     getItem: (key: string) => kept.get(key) ?? null,
@@ -147,4 +150,43 @@ it("goes to one with those around it as the queue, without loading the page", as
   expect(location.pathname).toBe("/scenes/30");
   const queue = new URLSearchParams(location.search).getAll("qs");
   expect([queue[0], queue.at(-1)]).toEqual(["10", "40"]);
+});
+
+it("finds what one of Stash's saved filters does, in its order, and narrows that down", async () => {
+  const rules = {
+    tags: { value: { items: [{ id: "3", label: "Beach" }], excluded: [], depth: 0 }, modifier: "INCLUDES" },
+  };
+  const find = { q: "sea", sort: "random_12345678", direction: "ASC" };
+  saved = [
+    { id: "2", name: "Long" },
+    { id: "1", name: "Beach", find_filter: find, object_filter: rules },
+  ];
+  const browse = new Browse();
+  await browse.findSaved();
+  expect(browse.savedFilters?.map(({ name }) => name)).toEqual(["Beach", "Long"]);
+
+  browse.use({ id: "1", name: "Beach" }, 0);
+  await settled();
+  const tags = { value: ["3"], excludes: [], modifier: "INCLUDES", depth: 0 };
+  expect(asked.at(-1)).toMatchObject({
+    filter: { q: "sea", sort: expect.stringMatching(/^random_/), direction: "ASC" },
+    scenes: { tags, AND: { NOT: { tags: { value: ["9"], modifier: "EXCLUDES" } } } },
+  });
+  browse.change({ show: "all" }, 0);
+  await settled();
+  expect(asked.at(-1)?.scenes).toEqual({ tags });
+  browse.sortBy("title", 0);
+  await settled();
+  expect(asked.at(-1)?.filter).toMatchObject({ q: "sea", sort: "title" });
+
+  // It's kept for the next time, until it's gone from Stash
+  const next = new Browse();
+  next.sortBy("saved", 0);
+  await settled();
+  expect(next.wanted.saved?.name).toBe("Beach");
+  saved = [];
+  next.change({}, 0);
+  await settled();
+  expect(next.wanted).toMatchObject({ saved: undefined, sort: "added" });
+  expect(asked.at(-1)?.scenes).toEqual({});
 });

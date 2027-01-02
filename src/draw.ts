@@ -375,8 +375,8 @@ function fadeEnds(context: CanvasRenderingContext2D): void {
 function drawRow(context: CanvasRenderingContext2D, tile: Tile, picture: HTMLCanvasElement | undefined): void {
   const inset = 7;
   const box = { x: tile.x + inset, y: tile.y + inset, width: 256, height: tile.height - 2 * inset };
-  drawCover(context, box, 14, picture);
-  const x = box.x + box.width + 24;
+  if (!tile.plain) drawCover(context, box, 14, picture);
+  const x = tile.plain ? tile.x + 36 : box.x + box.width + 24;
   context.font = `600 36px ${FONT}`;
   const lines = inTwoLines(context, tile.label, stareBoxOf(tile).x - 20 - x);
   context.fillStyle = "white";
@@ -513,7 +513,8 @@ export function drawMenu(
       page === "display" ||
       page === "quality" ||
       page === "rate" ||
-      page === "browse") &&
+      page === "browse" ||
+      page === "saved") &&
     middle.length
   ) {
     drawMiddle(context, middle, 36, isList(page) ? LIST.y + LIST.height / 2 : undefined);
@@ -547,7 +548,7 @@ function drawPlayButton(context: CanvasRenderingContext2D, tile: Tile, progress:
   context.fillStyle = progress === undefined ? (tile.card ? CARD_BUTTON : BUTTON) : TILE_LOOKED_AT;
   roundedBox(context, box, 20);
   context.fill();
-  icon(context, "play", box.x + box.width / 2, box.y + box.height / 2, 54);
+  icon(context, typeof tile.icon === "string" ? tile.icon : "play", box.x + box.width / 2, box.y + box.height / 2, 54);
   if (!progress) return;
   const bar = { x: box.x + 12, y: box.y + box.height - 18, width: (box.width - 24) * progress, height: 8 };
   context.fillStyle = "white";

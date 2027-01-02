@@ -65,6 +65,15 @@ test("browses videos, and chooses one by staring at its play button", { tag: "@o
     if (query.includes("findTags")) {
       return route.fulfill({ json: { data: { findTags: { tags: [{ id: "9", name: "VR" }] } } } });
     }
+    if (query.includes("findSavedFilters")) {
+      const names = [
+        "Beach",
+        "Mountains, but only the longer ones that haven't been watched yet",
+        "Newest from the sea",
+      ];
+      const findSavedFilters = names.map((name, i) => ({ id: `${i}`, name, find_filter: {}, object_filter: {} }));
+      return route.fulfill({ json: { data: { findSavedFilters } } });
+    }
     if (!query.includes("findScenes(")) {
       return route.fulfill({ json: { data: { configuration: { ui: { vrTag: "VR" }, plugins: {} } } } });
     }
@@ -98,6 +107,16 @@ test("browses videos, and chooses one by staring at its play button", { tag: "@o
   await cardboard.untilAnswered("findScenes(", () => cardboard.tapTile("left", "more", "Browse"));
   await cardboard.wait(1000);
   await cardboard.picture("browse");
+
+  await cardboard.untilAnswered("findSavedFilters", () => cardboard.tapTile("left", "browse", "Saved filters"));
+  await cardboard.wait(300);
+  await cardboard.picture("saved");
+  const filters = ["Beach", "Mountains", "Newest"].map((name, i) => ({ id: `${i}`, name }));
+  await cardboard.untilAnswered("findScenes(", () =>
+    cardboard.stareAt("saved", "Beach", { saved: { filters, offset: 0 } }, 1300),
+  );
+  await cardboard.wait(1000);
+  await cardboard.picture("filtered");
 
   const items = [1, 2, 3, 4].map((id) => ({ id: `${id}`, title: `Video ${id}`, vr: true }));
   const browse = { items, from: 0, offset: 0 };

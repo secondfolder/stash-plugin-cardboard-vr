@@ -47,6 +47,13 @@ const STATUS: Status = {
     offset: CARD_PITCH + 40,
     current: "4",
   },
+  saved: {
+    filters: [
+      { id: "1", name: "Long ones" },
+      { id: "2", name: "New" },
+    ],
+    offset: 0,
+  },
   wanted: { ...DEFAULT_WANTED, sort: "title", reversed: true },
 };
 
@@ -59,6 +66,7 @@ describe("the menu", () => {
     "queue",
     "browse",
     "filter",
+    "saved",
     "kind",
     "moreKinds",
     "timeline",
@@ -171,7 +179,7 @@ describe("the menu", () => {
   });
 
   it("only takes staring at part of a list's videos, clear of their names and of the ways out", () => {
-    for (const page of ["queue", "browse"] as const) {
+    for (const page of ["queue", "browse", "saved"] as const) {
       const tiles = tilesFor(page, STATUS);
       const close = tiles.find(({ label }) => label === "Close");
       for (const tile of tiles.filter(({ within }) => within)) {
@@ -242,11 +250,20 @@ describe("the menu", () => {
     ]);
     expect(tilesFor("quality", STATUS).filter(({ selected }) => selected)).toMatchObject([{ label: "720p" }]);
     expect(rows("queue").map(([label]) => label)).toEqual([3, 4, 5, 6, 7].map((n) => `${n}. Video ${n}`));
-    expect(rows("browse")).toEqual([["Video 3", "Video 4"], ["Video 5"], ["Filter & sort"]]);
+    expect(rows("browse")).toEqual([["Video 3", "Video 4"], ["Video 5"], ["Filter & sort"], ["Saved filters"]]);
+    expect(rows("saved")).toEqual([["No saved filter"], ["Long ones"], ["New"]]);
+    expect(rows("saved", { saved: { filters: [], offset: 0 } })).toEqual([]);
     expect(rows("filter")).toEqual([
       ["VR videos", "Non-VR videos", "All videos"],
       ["Newest", "Random", "Highest rated", "Most played", "Z to A"],
       ["Unwatched", "Favourite performers"],
+    ]);
+    // It has an order of its own
+    const wanted = { ...DEFAULT_WANTED, sort: "saved", saved: { id: "2", name: "New" } } as const;
+    expect(rows("filter", { wanted })[1]?.slice(0, 2)).toEqual(["As saved", "Newest"]);
+    expect(rows("browse", { wanted }).at(-1)).toEqual(["New"]);
+    expect(tilesFor("saved", { ...STATUS, wanted }).filter(({ selected }) => selected)).toMatchObject([
+      { label: "New" },
     ]);
   });
 

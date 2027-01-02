@@ -24,7 +24,7 @@ export const tagged = (tag: string, modifier: "INCLUDES" | "EXCLUDES" = "INCLUDE
   depth: 0,
 });
 
-export type Order = { page: number; per_page: number; sort: string; direction: "ASC" | "DESC" };
+export type Order = { q?: string; page: number; per_page: number; sort: string; direction: "ASC" | "DESC" };
 
 /** @param fields What to get of each scene, as GraphQL has it */
 export async function findScenes<Scene>(

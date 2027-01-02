@@ -4,6 +4,7 @@ import type { IconName } from "./icons.ts";
 import type { Quality } from "./lighter-stream.ts";
 import type { Queued } from "./queue.ts";
 import { type RatingSystem, ratingWords, stepped, USUAL_SYSTEM } from "./rating.ts";
+import type { SavedFilter } from "./saved-filters.ts";
 import type { Headset } from "./viewers.ts";
 import { type Layout, partsOf, type Screening, type Shape, screeningOf } from "./vr-kind.ts";
 
@@ -29,6 +30,8 @@ export type Action =
   | { do: "find"; show: Show }
   | { do: "only"; the: "unwatched" | "favourites" }
   | { do: "sort"; by: Sort }
+  /** One of Stash's own filters, or without one to use none */
+  | { do: "saved"; filter?: SavedFilter }
   /** By the address of its stream */
   | { do: "quality"; src: string }
   /** From 0 to 100, or without one to have none */
@@ -49,6 +52,7 @@ export type Page =
   | "queue"
   | "browse"
   | "filter"
+  | "saved"
   | "kind"
   | "moreKinds"
   | "unsure"
@@ -72,6 +76,8 @@ export type Tile = Box & {
   /** Where a picture to show in it is. It's then a row of a list, with its words beside that */
   picture?: string;
   row?: boolean;
+  /** A row with no picture, and room for its words instead */
+  plain?: boolean;
   /** Its picture fills it instead, with its words below that */
   card?: boolean;
   /** What its picture is of, if that's the video that's playing */
@@ -133,6 +139,8 @@ export type Status = {
   queue?: { items: Queued[]; offset: number };
   /** What's on the page for choosing from all videos, from the one at a place in them. Some may still be loading */
   browse?: { items: (Found | undefined)[]; from: number; offset: number; current?: string };
+  /** What's on the page of Stash's own filters */
+  saved?: { filters: SavedFilter[]; offset: number };
   /** What those are chosen by, and whether there's any telling which are VR */
   wanted?: Wanted;
   hasVrTag?: boolean;
@@ -217,6 +225,9 @@ const ROW_HEIGHT = 158;
 const ROW_GAP = 12;
 /** From one row of the queue to the next */
 export const QUEUE_PITCH = ROW_HEIGHT + ROW_GAP;
+const PLAIN_HEIGHT = 124;
+/** From one of Stash's filters to the next */
+export const SAVED_PITCH = PLAIN_HEIGHT + ROW_GAP;
 /** How many videos are side by side */
 export const ACROSS = 2;
 const CARD_WIDTH = (LIST.width - GAP * (ACROSS - 1)) / ACROSS;
@@ -225,7 +236,9 @@ export const CARD_NAME = 48;
 const CARD_HEIGHT = Math.round((CARD_WIDTH * 9) / 16) + CARD_NAME;
 export const CARD_PITCH = CARD_HEIGHT + GAP;
 
-export const isList = (page: Page | undefined): page is "queue" | "browse" => page === "queue" || page === "browse";
+export type ListPage = "queue" | "browse" | "saved";
+export const isList = (page: Page | undefined): page is ListPage =>
+  page === "queue" || page === "browse" || page === "saved";
 
 /** Which rows of a list can be seen, from 0, for how far it's been scrolled. At 0, the first is in the middle */
 export function rowsSeen(pitch: number, offset: number): { from: number; to: number } {
@@ -270,6 +283,7 @@ const BACK_TO: Partial<Record<Page, Page>> = {
   queue: "more",
   browse: "more",
   filter: "browse",
+  saved: "browse",
 };
 
 /** "timeline" has nothing else unless it's stuck, so the video can be seen while going through it */
@@ -285,7 +299,7 @@ export const isAside = (page: Page | undefined): boolean => isAfterSkip(page) ||
 export function tilesFor(page: Page, status: Status): Tile[] {
   const choices = choicesFor(page, status);
   if (page === "wind" || page === "skipped" || page === "stuck") return choices;
-  if (isList(page)) return [...choices, ...besideList(page)];
+  if (isList(page)) return [...choices, ...besideList(page, status)];
   const to = BACK_TO[page];
   const back: Tile[] = to
     ? [{ ...LEAVING, y: EDGE - 120, label: "Back", icon: "back", action: { do: "open", page: to } }]
@@ -312,7 +326,7 @@ export function tilesFor(page: Page, status: Status): Tile[] {
 }
 
 /** The ways out of a list's page, and what else there is to do there */
-function besideList(page: Page): Tile[] {
+function besideList(page: ListPage, { wanted }: Status): Tile[] {
   const middle = LIST.y + LIST.height / 2;
   const left = { ...SIDE, x: (LIST.x - SIDE.width) / 2 };
   const right = { ...left, x: WIDTH - left.x - SIDE.width };
@@ -321,25 +335,34 @@ function besideList(page: Page): Tile[] {
     y: middle - SIDE.height / 2,
     label: "Back",
     icon: "back",
-    action: { do: "open", page: "more" },
+    action: { do: "open", page: BACK_TO[page] ?? "more" },
     leaves: true,
   };
   const close: Tile = { ...right, y: back.y, label: "Close", icon: "close", action: { do: "close" }, leaves: true };
-  if (page === "queue") return [back, close];
-  const apart = (SIDE.height + 2 * GAP) / 2;
+  if (page !== "browse") return [back, close];
+  const apart = SIDE.height + 2 * GAP;
   const filter: Tile = {
     ...left,
-    y: back.y + apart,
+    y: back.y,
     label: "Filter & sort",
     icon: "filter",
     action: { do: "open", page: "filter" },
   };
-  return [{ ...back, y: back.y - apart }, filter, close];
+  const saved: Tile = {
+    ...left,
+    y: back.y + apart,
+    label: wanted?.saved?.name ?? "Saved filters",
+    icon: "list",
+    selected: !!wanted?.saved,
+    action: { do: "open", page: "saved" },
+  };
+  return [{ ...back, y: back.y - apart }, filter, saved, close];
 }
 
 const SHOWS: Record<Show, string> = { vr: "VR videos", flat: "Non-VR videos", all: "All videos" };
 /** Each way round */
 const SORTS: Record<Sort, [string, string]> = {
+  saved: ["As saved", "As saved, reversed"],
   added: ["Newest", "Oldest"],
   random: ["Random", "Random"],
   rating: ["Highest rated", "Lowest rated"],
@@ -564,6 +587,25 @@ function choicesFor(page: Page, status: Status): Tile[] {
       };
     });
   }
+  if (page === "saved") {
+    const { filters, offset } = status.saved ?? { filters: [], offset: 0 };
+    const all = filters.length ? [undefined, ...filters] : [];
+    return all.map(
+      (filter, i): Tile => ({
+        label: filter?.name ?? "No saved filter",
+        icon: filter ? "filter" : "close",
+        row: true,
+        plain: true,
+        selected: filter?.id === status.wanted?.saved?.id,
+        action: { do: "saved", filter },
+        within: LIST,
+        x: LIST.x,
+        y: rowTop(i, SAVED_PITCH, PLAIN_HEIGHT, offset),
+        width: LIST.width,
+        height: PLAIN_HEIGHT,
+      }),
+    );
+  }
   if (page === "filter") {
     const { wanted, hasVrTag = true } = status;
     const toggle = (label: string, the: "unwatched" | "favourites"): Item => ({
@@ -578,11 +620,16 @@ function choicesFor(page: Page, status: Status): Tile[] {
         disabled: !hasVrTag && show !== "all",
         action: { do: "find", show },
       })),
-      (Object.keys(SORTS) as Sort[]).map((by) => ({
-        label: SORTS[by][by === wanted?.sort && wanted.reversed ? 1 : 0],
-        selected: by === wanted?.sort,
-        action: { do: "sort", by },
-      })),
+      (Object.keys(SORTS) as Sort[]).map(
+        (by): Item =>
+          by === "saved" && !wanted?.saved
+            ? undefined
+            : {
+                label: SORTS[by][by === wanted?.sort && wanted.reversed ? 1 : 0],
+                selected: by === wanted?.sort,
+                action: { do: "sort", by },
+              },
+      ),
       [toggle("Unwatched", "unwatched"), toggle("Favourite performers", "favourites")],
     ];
     return rows.flatMap((items, i) => row(items, filterRow(i) + FILTER.heading, FILTER.height));

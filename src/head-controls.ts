@@ -20,6 +20,7 @@ import {
   qualityWords,
   reasonsFor,
   isList,
+  type ListPage,
   rowsSeen,
   GAP,
   sizeOf,
@@ -30,6 +31,7 @@ import {
   LIST,
   type Page,
   QUEUE_PITCH,
+  SAVED_PITCH,
   Stare,
   type Status,
   type Tile,
@@ -123,7 +125,7 @@ const SAYS_ITSELF: (Page | undefined)[] = [
 /** These say above their buttons what the video's waiting for */
 const HAS_STATUS: (Page | undefined)[] = ["main", "more", "display", "quality", "rate", "timeline"];
 /** The rest are for changing what the video looks like or where it's up to, so that has to be seen */
-const DIMMED: (Page | undefined)[] = ["main", "more", "queue", "browse", "filter"];
+const DIMMED: (Page | undefined)[] = ["main", "more", "queue", "browse", "filter", "saved"];
 /** The timeline goes away by itself this long after skipping, unless it's looked at */
 const SKIPPED_MS = 3000;
 /** The video's still what's being watched then, so it shows through unless the timeline's being used */
@@ -219,7 +221,7 @@ export class HeadControls {
   private readonly browse = new Browse();
   private readonly covers = new Covers();
   private readonly previews = new Previews();
-  private readonly scrollers = { queue: new Scroller(), browse: new Scroller() };
+  private readonly scrollers = { queue: new Scroller(), browse: new Scroller(), saved: new Scroller() };
   /** How many degrees above or below a list's still part is being looked at */
   private beyond = 0;
   /** How much less far up the view is than the head, for that. Also in degrees */
@@ -629,7 +631,7 @@ export class HeadControls {
   }
 
   /** What's in a list, where it's been scrolled to, and how far that can go */
-  private list(page: "queue" | "browse", now: number): { shows: Partial<Status>; range: Range } {
+  private list(page: ListPage, now: number): { shows: Partial<Status>; range: Range } {
     const { offset } = this.scrollers[page];
     if (page === "queue") {
       const { from, to } = rowsSeen(QUEUE_PITCH, offset);
@@ -638,6 +640,11 @@ export class HeadControls {
       const { first, last } = this.actions.queue.known(now);
       const range = { from: (first - 1) * QUEUE_PITCH, to: (last - 1) * QUEUE_PITCH };
       return { shows: { queue: { items, offset } }, range };
+    }
+    if (page === "saved") {
+      const filters = this.browse.savedFilters ?? [];
+      // With one more, for none of them
+      return { shows: { saved: { filters, offset } }, range: { from: 0, to: filters.length * SAVED_PITCH } };
     }
     const seen = rowsSeen(CARD_PITCH, offset);
     const from = seen.from * ACROSS;
@@ -671,9 +678,18 @@ export class HeadControls {
   /** What to say where the videos would be, if there aren't any */
   private get browseSays(): string | undefined {
     const { count, failed } = this.browse;
+    if (failed && this.browse.wanted.saved) return "Couldn't get this filter's videos from Stash";
     if (failed) return "Couldn't get the videos from Stash";
     if (count === undefined) return "Finding videos...";
     return count ? undefined : "No videos match the filters";
+  }
+
+  /** The same for Stash's filters */
+  private get savedSays(): string | undefined {
+    const { savedFilters, savedFailed } = this.browse;
+    if (savedFilters?.length) return undefined;
+    if (savedFailed) return "Couldn't get the filters from Stash";
+    return savedFilters ? "There are no filters for scenes saved in Stash" : "Finding filters...";
   }
 
   private look(camera: Quaternion, now: number, tapped?: Tapped): void {
@@ -743,7 +759,13 @@ export class HeadControls {
     const { rating, ratingSystem } = this.actions;
     const rated =
       page === "rate" ? (rating === undefined ? "Not rated yet" : ratingWords(rating, ratingSystem)) : undefined;
-    const title = page === "browse" ? this.browseSays : isAside(page) ? undefined : this.actions.title;
+    const title = isAside(page)
+      ? undefined
+      : page === "browse"
+        ? this.browseSays
+        : page === "saved"
+          ? this.savedSays
+          : this.actions.title;
     const waits = needsTap(player) ? NEEDS_TAP : isSlow || this.waiting.isLong ? this.waiting.words : undefined;
     const isIssue = !needsTap(player) && this.waiting.isLong;
     // Above the buttons for it
@@ -927,6 +949,10 @@ export class HeadControls {
           this.scrollers.queue.start((current - 1) * QUEUE_PITCH);
         }
         if (action.page === "browse" && this.browse.open(performance.now())) this.scrollers.browse.start(0);
+        if (action.page === "saved") {
+          this.scrollers.saved.start(0);
+          void this.browse.findSaved();
+        }
         return this.turnTo(action.page);
       case "close":
         return this.close();
@@ -964,6 +990,10 @@ export class HeadControls {
       case "sort":
         this.scrollers.browse.start(0);
         return this.browse.sortBy(action.by, performance.now());
+      case "saved":
+        this.scrollers.browse.start(0);
+        this.browse.use(action.filter, performance.now());
+        return this.turnTo("browse");
       case "watch":
         this.close();
         if (action.id !== actions.sceneId) this.browse.play(action.id);

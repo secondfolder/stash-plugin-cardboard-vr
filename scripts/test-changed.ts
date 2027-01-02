@@ -14,6 +14,7 @@ const TESTS_FOR: Record<string, string[]> = {
   "all-videos.ts": ["stash/plugin", "stash/vr-page"],
   "android.ts": ["render/modes", "stash/plugin"],
   "browse.ts": ["render/lists", "stash/plugin"],
+  "saved-filters.ts": ["render/lists", "stash/plugin"],
   "covers.ts": ["render/lists"],
   "depth.ts": ["render/menu"],
   "detect-kind.ts": ["stash/plugin"],

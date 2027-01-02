@@ -1,3 +1,4 @@
+import { narrowed } from "../../src/saved-filters.ts";
 import { CardboardPage, picture, poseAsPhone } from "../render/fixtures.ts";
 import { expect, findPlayer, hasPlayed, sceneIn, tapVrButton, test, untilReloaded } from "./fixtures.ts";
 
@@ -324,6 +325,96 @@ test("goes to another video in the queue", async ({ page, stash }) => {
   await cardboard.poll(() => hasPlayed(page)).toBe(true);
   expect(await cardboard.presenting()).toBe(true);
   await stash.configure({});
+  expect(cardboard.errors).toEqual([]);
+});
+
+test("narrows a saved filter down to VR videos as it says, though it's about tags too", async ({ stash }) => {
+  type Made = { tagCreate: { id: string } };
+  const make = async (name: string) =>
+    (await stash.gql<Made>(`mutation { tagCreate(input: { name: "${name}" }) { id } }`)).tagCreate.id;
+  type Tagged = { findScenes: { scenes: { id: string; tags: { id: string }[] }[] } };
+  const all = async (filter: object) => {
+    const query =
+      "query ($filter: SceneFilterType) { findScenes(scene_filter: $filter) { scenes { id tags { id } } } }";
+    return (await stash.gql<Tagged>(query, { filter })).findScenes.scenes;
+  };
+  const [vr = ""] = (await all({})).find(({ id }) => id === stash.sceneId)?.tags.map(({ id }) => id) ?? [];
+  const [beach, sea] = [await make("Beach"), await make("Sea")];
+  const tag = (id: string, tag_ids: string[]) =>
+    stash.gql("mutation ($input: SceneUpdateInput!) { sceneUpdate(input: $input) { id } }", { input: { id, tag_ids } });
+  // VR with one, VR with the other, and one that isn't with both
+  await tag(stash.sceneId, [vr, beach]);
+  await tag(stash.stereoId, [vr, sea]);
+  await tag(stash.ordinaryId, [beach, sea]);
+
+  const rule = (value: string[], excludes: string[] = [], modifier = "INCLUDES") => ({
+    tags: { value, excludes, modifier, depth: 0 },
+  });
+  const rules = [
+    rule([beach]),
+    rule([beach, sea]),
+    rule([beach, sea], [], "INCLUDES_ALL"),
+    rule([beach], [sea]),
+    rule([], [beach]),
+    rule([], [], "NOT_NULL"),
+    rule([], [], "IS_NULL"),
+  ];
+  for (const filter of rules) {
+    const found = await all(filter);
+    for (const has of [true, false]) {
+      const should = found.filter(({ tags }) => tags.some(({ id }) => id === vr) === has).map(({ id }) => id);
+      const does = (await all(narrowed(filter, {}, { tag: vr, has }))).map(({ id }) => id);
+      expect(does.sort(), JSON.stringify({ filter, has })).toEqual(should.sort());
+    }
+  }
+  await tag(stash.sceneId, [vr]);
+  await tag(stash.stereoId, [vr]);
+  await tag(stash.ordinaryId, []);
+});
+
+test("finds what Stash does for a filter that's saved in it", async ({ page, stash }) => {
+  const pattern = "pattern.webm";
+  const rules = {
+    path: { value: pattern, modifier: "INCLUDES" },
+    duration: { value: { value: 0 }, modifier: "GREATER_THAN" },
+    created_at: { value: { value: "2020-01-02 03:04" }, modifier: "GREATER_THAN" },
+    performers: { value: { items: [], excluded: [] }, modifier: "IS_NULL" },
+    tags: { value: { items: [], excluded: [], depth: 0 }, modifier: "NOT_NULL" },
+    resolution: { value: "144p", modifier: "GREATER_THAN" },
+    orientation: { value: ["Landscape", "Square"], modifier: "EQUALS" },
+    organized: { value: "false", modifier: "EQUALS" },
+    has_markers: { value: "false", modifier: "EQUALS" },
+    rating100: { value: {}, modifier: "IS_NULL" },
+    galleries: { value: [], modifier: "IS_NULL" },
+    captions: { value: "English", modifier: "EXCLUDES" },
+    stash_id_endpoint: { value: { endpoint: "", stashID: "" }, modifier: "IS_NULL" },
+  };
+  await stash.gql("mutation ($input: SaveFilterInput!) { saveFilter(input: $input) { id } }", {
+    input: { mode: "SCENES", name: "Only one", find_filter: { sort: "title", direction: "ASC" }, object_filter: rules },
+  });
+  await stash.configure({ allVideos: true });
+  await poseAsPhone(page);
+  const cardboard = new CardboardPage(page, stash.url, { videoJs: "", videoJsVr: "" });
+  await page.goto(`${stash.url}/scenes/${stash.ordinaryId}`);
+  await findPlayer(page);
+  await tapVrButton(page);
+  await cardboard.poll(() => cardboard.presenting()).toBe(true);
+  await cardboard.wearHeadset();
+  await cardboard.tap(0.3, 0.3);
+  await cardboard.tapTile("left", "main", "More");
+  await cardboard.untilAnswered("findScenes(", () =>
+    cardboard.tapTile("left", "more", "Browse", { screening: "Screen" }),
+  );
+  await cardboard.untilAnswered("findSavedFilters", () => cardboard.tapTile("left", "browse", "Saved filters"));
+  await cardboard.wait(300);
+  const saved = { filters: [{ id: "", name: "Only one" }], offset: 0 };
+  const answer = page.waitForResponse((each) => !!each.request().postData()?.includes("findScenes("));
+  await cardboard.tapTile("left", "saved", "Only one", { saved });
+  const { data, errors } = await (await answer).json();
+  expect(errors).toBeUndefined();
+  expect(data.findScenes.scenes.map(({ id }: { id: string }) => id)).toEqual([stash.sceneId]);
+  await cardboard.wait(1000);
+  await picture(page, "saved filter");
   expect(cardboard.errors).toEqual([]);
 });
 
